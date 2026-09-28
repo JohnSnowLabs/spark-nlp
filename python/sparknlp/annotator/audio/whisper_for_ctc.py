@@ -141,8 +141,17 @@ class WhisperForCTC(AnnotatorModel,
     language = Param(Params._dummy(), "language", "Optional parameter to set the language for the transcription.",
                      typeConverter=TypeConverters.toString)
 
+    task = Param(Params._dummy(), "task",
+                 "The formatted task for the audio. Either <|translate|> or <|transcribe|>.",
+                 typeConverter=TypeConverters.toString)
+
     isMultilingual = Param(Params._dummy(), "isMultilingual", "Whether the model is multilingual.",
                            typeConverter=TypeConverters.toBoolean)
+
+    outputTimestamps = Param(Params._dummy(), "outputTimestamps",
+                             "Whether to decode timestamp tokens and emit real-time segment "
+                             "begin/end (ms) instead of token-count placeholders",
+                             typeConverter=TypeConverters.toBoolean)
 
     def setConfigProtoBytes(self, b):
         """Sets configProto from tensorflow, serialized into byte array.
@@ -155,8 +164,8 @@ class WhisperForCTC(AnnotatorModel,
         return self._set(configProtoBytes=b)
 
     def getLanguage(self):
-        """Gets the langauge for the transcription."""
-        return self.getOrDefault(self.language)
+        """Gets the language for the transcription, or None if it was never set."""
+        return self.getOrDefault(self.language) if self.isSet(self.language) else None
 
     def getIsMultilingual(self):
         """Gets whether the model is multilingual."""
@@ -171,7 +180,8 @@ class WhisperForCTC(AnnotatorModel,
         value : String
             Formatted language code
         """
-        return self._call_java("setLanguage", value)
+        self._call_java("setLanguage", value)
+        return self._set(language=value)
 
     def setTask(self, value):
         """Sets the formatted task for the audio. Either `<|translate|>` or `<|transcribe|>`.
@@ -183,7 +193,28 @@ class WhisperForCTC(AnnotatorModel,
         value : String
             Formatted task
         """
-        return self._call_java("setTask", value)
+        self._call_java("setTask", value)
+        return self._set(task=value)
+
+    def getTask(self):
+        """Gets the task for the audio, or None if it was never set."""
+        return self.getOrDefault(self.task) if self.isSet(self.task) else None
+
+    def setOutputTimestamps(self, value):
+        """Sets whether to decode timestamp tokens and emit real-time segment begin/end (ms)
+        instead of token-count placeholders.
+
+        Parameters
+        ----------
+        value : bool
+            Whether to output real-time segment timestamps
+        """
+        self._call_java("setOutputTimestamps", value)
+        return self._set(outputTimestamps=value)
+
+    def getOutputTimestamps(self):
+        """Gets whether real-time segment timestamps are output."""
+        return self.getOrDefault(self.outputTimestamps)
 
     @keyword_only
     def __init__(self, classname="com.johnsnowlabs.nlp.annotators.audio.WhisperForCTC",
@@ -205,6 +236,7 @@ class WhisperForCTC(AnnotatorModel,
             beamSize=1,
             nReturnSequences=1,
             isMultilingual=True,
+            outputTimestamps=False,
         )
 
     @staticmethod

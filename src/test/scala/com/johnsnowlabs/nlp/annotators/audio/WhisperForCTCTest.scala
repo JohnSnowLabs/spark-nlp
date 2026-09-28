@@ -258,3 +258,106 @@ trait WhisperForCTCBehaviors { this: AnyFlatSpec =>
     }
   }
 }
+
+class WhisperForCTCRepetitionParamsSpec extends AnyFlatSpec with ScratchAudioTestFixtures {
+
+  private val whisperPkgPath = s"$scratch/models/whisper_pkg"
+  private val spark = ResourceHelper.spark
+
+  private def freshModel(): WhisperForCTC =
+    WhisperForCTC
+      .loadSavedModel(whisperPkgPath, spark)
+      .setInputCols("audio_assembler")
+      .setOutputCol("document")
+
+  private def run(model: WhisperForCTC, samples: Array[Float]): Seq[Annotation] = {
+    val row = Array(AnnotationAudio(AnnotatorType.AUDIO, samples, Map.empty))
+    model.batchAnnotate(Seq(row)).head
+  }
+
+  private lazy val repeatedSpeech: Array[Float] = {
+    val clip = audio("single_speaker")
+    clip ++ clip
+  }
+
+  "WhisperForCTC.setRepetitionPenalty" should "change greedy output on speech that verbatim-repeats itself" taggedAs SlowTest in {
+    val baseline = run(freshModel().setRepetitionPenalty(1.0), repeatedSpeech)
+    val penalized = run(freshModel().setRepetitionPenalty(1.8), repeatedSpeech)
+
+    println(s"[WhisperForCTC repetitionPenalty] baseline=${text(baseline)}")
+    println(s"[WhisperForCTC repetitionPenalty] penalized=${text(penalized)}")
+    assert(text(baseline).nonEmpty && text(penalized).nonEmpty)
+    assert(
+      text(baseline) != text(penalized),
+      "the same fix verified through SpeakerDiarizer must also take effect through " +
+        "WhisperForCTC's own batchAnnotate path, since both share Whisper.getLogitProcessors")
+  }
+
+  it should "leave output unchanged at the default penalty of 1.0" taggedAs SlowTest in {
+    val a = run(freshModel(), repeatedSpeech)
+    val b = run(freshModel().setRepetitionPenalty(1.0), repeatedSpeech)
+    assert(text(a) == text(b))
+  }
+
+  "repetitionPenalty/noRepeatNgramSize" should "survive a WhisperForCTC save/load round trip" taggedAs SlowTest in {
+    val original = freshModel().setRepetitionPenalty(1.8).setNoRepeatNgramSize(3)
+    val path = s"$scratch/models/save_test_whisperctc_repetition_params"
+    original.write.overwrite().save(path)
+    val reloaded = WhisperForCTC.load(path)
+
+    assert(reloaded.getRepetitionPenalty == 1.8)
+    assert(reloaded.getNoRepeatNgramSize == 3)
+
+    val reloadedResult =
+      run(reloaded.setInputCols("audio_assembler").setOutputCol("document"), repeatedSpeech)
+    val baseline = run(freshModel().setRepetitionPenalty(1.0), repeatedSpeech)
+    println(s"[WhisperForCTC save/load] reloaded=${text(reloadedResult)}")
+    assert(
+      text(reloadedResult) != text(baseline),
+      "the reloaded model must actually apply the restored repetitionPenalty during inference, " +
+        "not just report the right value from a getter")
+  }
+}
+
+class WhisperForCTCOutputTimestampsSpec extends AnyFlatSpec with ScratchAudioTestFixtures {
+
+  private val whisperPkgPath = s"$scratch/models/whisper_pkg"
+  private val spark = ResourceHelper.spark
+
+  private def freshModel(): WhisperForCTC =
+    WhisperForCTC
+      .loadSavedModel(whisperPkgPath, spark)
+      .setInputCols("audio_assembler")
+      .setOutputCol("document")
+
+  private def run(model: WhisperForCTC, samples: Array[Float]): Seq[Annotation] = {
+    val row = Array(AnnotationAudio(AnnotatorType.AUDIO, samples, Map.empty))
+    model.batchAnnotate(Seq(row)).head
+  }
+
+  "WhisperForCTC.setOutputTimestamps" should "produce real, non-placeholder segment begin/end offsets" taggedAs SlowTest in {
+    val result = run(freshModel().setOutputTimestamps(true), audio("long_turn_45s"))
+
+    assert(result.nonEmpty, "expected at least one transcribed segment")
+    println(s"[outputTimestamps] segments=${result.map(a => (a.begin, a.end, a.result))}")
+    assert(
+      result.exists(a => a.end > a.begin),
+      s"expected at least one segment with a real, non-zero duration, got " +
+        s"${result.map(a => (a.begin, a.end))}")
+    assert(
+      result.forall(a => a.begin >= 0 && a.end >= a.begin),
+      s"begin/end must be valid non-negative millisecond offsets, got " +
+        s"${result.map(a => (a.begin, a.end))}")
+    assert(
+      text(result).nonEmpty,
+      "timestamped segments must still carry real transcribed text, not just timing")
+  }
+
+  it should "leave begin at the token-count placeholder of 0 when disabled (the default)" taggedAs SlowTest in {
+    val result = run(freshModel(), audio("single_speaker"))
+    assert(result.nonEmpty)
+    assert(
+      result.forall(_.begin == 0),
+      "without outputTimestamps, begin must stay the non-timestamp placeholder of 0")
+  }
+}
