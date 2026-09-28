@@ -983,6 +983,16 @@ class _WhisperForCTC(ExtendedJavaWrapper):
         )
 
 
+class _SpeakerDiarizer(ExtendedJavaWrapper):
+    def __init__(self, path, jspark, asr_model_path=None):
+        super(_SpeakerDiarizer, self).__init__(
+            "com.johnsnowlabs.nlp.annotators.audio.SpeakerDiarizer.loadSavedModel",
+            path,
+            jspark,
+            asr_model_path,
+        )
+
+
 class _CamemBertForTokenClassificationLoader(ExtendedJavaWrapper):
     def __init__(self, path, jspark):
         super(_CamemBertForTokenClassificationLoader, self).__init__(

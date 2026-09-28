@@ -1,0 +1,223 @@
+/*
+ * Copyright 2017-2024 John Snow Labs
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *    http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package com.johnsnowlabs.ml.ai.util.Diarization
+
+import com.johnsnowlabs.tags.FastTest
+import org.scalatest.flatspec.AnyFlatSpec
+
+class DiarizationUtilTestSpec extends AnyFlatSpec {
+
+  private val speakerA = Array(1.0f, 0.0f, 0.0f, 0.0f)
+  private val speakerB = Array(0.0f, 1.0f, 0.0f, 0.0f)
+
+  private def jitter(base: Array[Float], seed: Int): Array[Float] =
+    base.map(_ + 0.01f * ((seed % 5) - 2))
+
+  private def turnsFromTwoSpeakers(): Seq[SpeakerTurn] = Seq(
+    SpeakerTurn("t0", 0, 1000, jitter(speakerA, 0)),
+    SpeakerTurn("t1", 1000, 2000, jitter(speakerB, 1)),
+    SpeakerTurn("t2", 2000, 3000, jitter(speakerA, 2)),
+    SpeakerTurn("t3", 3000, 4000, jitter(speakerB, 3)))
+
+  "SpeakerClustering.cluster" should "be deterministic across repeated runs on identical input" taggedAs FastTest in {
+    val turns = turnsFromTwoSpeakers()
+    val (resultA, _) = SpeakerClustering.cluster(turns, threshold = 0.3)
+    val (resultB, _) = SpeakerClustering.cluster(turns, threshold = 0.3)
+    assert(resultA.map(_.speakerLabel) == resultB.map(_.speakerLabel))
+  }
+
+  it should "separate two well-separated speakers into two clusters" taggedAs FastTest in {
+    val turns = turnsFromTwoSpeakers()
+    val (result, _) = SpeakerClustering.cluster(turns, threshold = 0.3)
+    val labels = result.map(_.speakerLabel).distinct
+    assert(labels.length == 2)
+    assert(
+      result.find(_.turn.id == "t0").get.speakerLabel ==
+        result.find(_.turn.id == "t2").get.speakerLabel)
+    assert(
+      result.find(_.turn.id == "t1").get.speakerLabel ==
+        result.find(_.turn.id == "t3").get.speakerLabel)
+    assert(
+      result.find(_.turn.id == "t0").get.speakerLabel !=
+        result.find(_.turn.id == "t1").get.speakerLabel)
+  }
+
+  it should "respect an explicit numSpeakers, overriding the threshold" taggedAs FastTest in {
+    val turns = turnsFromTwoSpeakers()
+    val (result, _) = SpeakerClustering.cluster(turns, numSpeakers = Some(1), threshold = 0.01)
+    assert(result.map(_.speakerLabel).distinct.length == 1)
+  }
+
+  it should "force-split a single natural cluster up to numSpeakers when forceExactCount finds fewer natural clusters than requested" taggedAs FastTest in {
+    val turns = Seq(
+      SpeakerTurn("t0", 0, 1000, jitter(speakerA, 0)),
+      SpeakerTurn("t1", 1000, 2000, jitter(speakerA, 1)),
+      SpeakerTurn("t2", 2000, 3000, jitter(speakerA, 2)),
+      SpeakerTurn("t3", 3000, 4000, jitter(speakerA, 3)))
+    val (result, state) = SpeakerClustering.cluster(turns, numSpeakers = Some(2), threshold = 0.3)
+    assert(
+      result.map(_.speakerLabel).distinct.length == 2,
+      s"expected exactly 2 speakers forced via splitting, got ${result.map(_.speakerLabel).distinct}")
+    assert(state.centroids.length == 2)
+  }
+
+  it should "not fabricate more clusters than there are turns available to split" taggedAs FastTest in {
+    val turns = Seq(SpeakerTurn("t0", 0, 1000, speakerA))
+    val (result, _) = SpeakerClustering.cluster(turns, numSpeakers = Some(3), threshold = 0.3)
+    assert(result.length == 1)
+    assert(result.map(_.speakerLabel).distinct.length == 1)
+  }
+
+  it should "NOT split when forceExactCount is false, even with fewer natural clusters than numSpeakers" taggedAs FastTest in {
+    val turns = Seq(
+      SpeakerTurn("t0", 0, 1000, jitter(speakerA, 0)),
+      SpeakerTurn("t1", 1000, 2000, jitter(speakerA, 1)))
+    val (result, _) =
+      SpeakerClustering.cluster(
+        turns,
+        numSpeakers = Some(2),
+        threshold = 0.3,
+        forceExactCount = false)
+    assert(result.map(_.speakerLabel).distinct.length == 1)
+  }
+
+  it should "never produce fewer clusters than minSpeakers" taggedAs FastTest in {
+    val turns = turnsFromTwoSpeakers()
+    val (result, _) =
+      SpeakerClustering.cluster(turns, threshold = 1.0, minSpeakers = 2, maxSpeakers = 20)
+    assert(result.map(_.speakerLabel).distinct.length >= 2)
+  }
+
+  it should "never produce more clusters than maxSpeakers" taggedAs FastTest in {
+    val manyTurns = (0 until 10).map { i =>
+      SpeakerTurn(s"t$i", i * 1000, i * 1000 + 500, Array.fill(4)(scala.util.Random.nextFloat()))
+    }
+    val (result, _) =
+      SpeakerClustering.cluster(manyTurns, threshold = 0.0, minSpeakers = 1, maxSpeakers = 3)
+    assert(result.map(_.speakerLabel).distinct.length <= 3)
+  }
+
+  it should "assign a single cluster for single-speaker audio, not force a minimum of two" taggedAs FastTest in {
+    val turns = Seq(
+      SpeakerTurn("t0", 0, 1000, jitter(speakerA, 0)),
+      SpeakerTurn("t1", 1000, 2000, jitter(speakerA, 1)),
+      SpeakerTurn("t2", 2000, 3000, jitter(speakerA, 2)))
+    val (result, _) = SpeakerClustering.cluster(turns, threshold = 0.3, minSpeakers = 1)
+    assert(result.map(_.speakerLabel).distinct.length == 1)
+  }
+
+  it should "return no output for empty input rather than erroring" taggedAs FastTest in {
+    val (result, state) = SpeakerClustering.cluster(Seq.empty)
+    assert(result.isEmpty)
+    assert(state.centroids.isEmpty)
+  }
+
+  it should "produce higher confidence for turns farther from the decision boundary" taggedAs FastTest in {
+    val turns = turnsFromTwoSpeakers()
+    val (result, _) = SpeakerClustering.cluster(turns, threshold = 0.3)
+    result.foreach(r => assert(r.confidence > 0.5))
+  }
+
+  it should "carry cluster identity across chunks via priorState" taggedAs FastTest in {
+    val (_, stateAfterChunk1) =
+      SpeakerClustering.cluster(Seq(SpeakerTurn("c1t0", 0, 1000, speakerA)), threshold = 0.3)
+    val labelFromChunk1 = stateAfterChunk1.centroids.head.label
+
+    val (resultChunk2, _) = SpeakerClustering.cluster(
+      Seq(SpeakerTurn("c2t0", 5000, 6000, jitter(speakerA, 1))),
+      threshold = 0.3,
+      priorState = stateAfterChunk1)
+
+    assert(resultChunk2.head.speakerLabel == labelFromChunk1)
+  }
+
+  "SpeakerClustering.serializeState / deserializeState" should "round-trip cluster state" taggedAs FastTest in {
+    val turns = turnsFromTwoSpeakers()
+    val (_, state) = SpeakerClustering.cluster(turns, threshold = 0.3)
+
+    val blob = SpeakerClustering.serializeState(state)
+    val restored = SpeakerClustering.deserializeState(blob)
+
+    assert(restored.nextLabelIndex == state.nextLabelIndex)
+    assert(restored.centroids.length == state.centroids.length)
+    restored.centroids.zip(state.centroids).foreach { case (r, s) =>
+      assert(r.label == s.label)
+      assert(r.memberCount == s.memberCount)
+      assert(r.centroid.zip(s.centroid).forall { case (a, b) => math.abs(a - b) < 1e-6 })
+    }
+  }
+
+  it should "round-trip empty state" taggedAs FastTest in {
+    val blob = SpeakerClustering.serializeState(ClusterState.empty)
+    val restored = SpeakerClustering.deserializeState(blob)
+    assert(restored.centroids.isEmpty)
+    assert(restored.nextLabelIndex == 0)
+  }
+
+  "SpeakerClustering.cosineDistance" should "be 0 for identical vectors and >0 for orthogonal ones" taggedAs FastTest in {
+    assert(SpeakerClustering.cosineDistance(speakerA, speakerA) < 1e-9)
+    assert(SpeakerClustering.cosineDistance(speakerA, speakerB) > 0.9)
+  }
+
+  "SpeakerClustering.cluster at scale" should "handle hundreds of turns from many synthetic speakers without slowing down or misbehaving" taggedAs FastTest in {
+    val rng = new scala.util.Random(1234)
+    val numSpeakers = 15
+    val turnsPerSpeaker = 40
+    val dim = 32
+
+    val speakerBases =
+      Array.fill(numSpeakers)(Array.fill(dim)(rng.nextFloat() * 2 - 1))
+    val turns = (0 until numSpeakers).flatMap { speakerIdx =>
+      (0 until turnsPerSpeaker).map { t =>
+        val embedding = speakerBases(speakerIdx).map(_ + (rng.nextFloat() * 0.02f - 0.01f))
+        SpeakerTurn(
+          id = s"s${speakerIdx}_t$t",
+          beginMs = (speakerIdx * turnsPerSpeaker + t) * 1000,
+          endMs = (speakerIdx * turnsPerSpeaker + t) * 1000 + 900,
+          embedding = embedding)
+      }
+    }
+    assert(turns.length == numSpeakers * turnsPerSpeaker)
+
+    val start = System.nanoTime()
+    val (clustered, state) = SpeakerClustering.cluster(turns, threshold = 0.3)
+    val elapsedMs = (System.nanoTime() - start) / 1e6
+
+    assert(clustered.length == turns.length, "every input turn must produce exactly one output")
+    val distinctLabels = clustered.map(_.speakerLabel).distinct
+    assert(
+      distinctLabels.length == numSpeakers,
+      s"expected exactly $numSpeakers recovered clusters from $numSpeakers well-separated " +
+        s"synthetic speakers, got ${distinctLabels.length}: $distinctLabels")
+    assert(
+      state.centroids.length == numSpeakers,
+      "returned state must carry exactly one centroid per real cluster, not a stray leftover " +
+        "from a merged-away slot")
+    val labelByTurnId = clustered.map(ct => ct.turn.id -> ct.speakerLabel).toMap
+    (0 until numSpeakers).foreach { speakerIdx =>
+      val labelsForThisSpeaker =
+        (0 until turnsPerSpeaker).map(t => labelByTurnId(s"s${speakerIdx}_t$t")).distinct
+      assert(
+        labelsForThisSpeaker.length == 1,
+        s"all turns from synthetic speaker $speakerIdx should share one label, got $labelsForThisSpeaker")
+    }
+    println(s"[cluster at scale] ${turns.length} turns, $numSpeakers speakers, ${elapsedMs}ms")
+    assert(
+      elapsedMs < 10000,
+      s"clustering ${turns.length} turns took ${elapsedMs}ms - unexpectedly slow for O(n^2)")
+  }
+}
