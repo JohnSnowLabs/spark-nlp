@@ -208,7 +208,8 @@ object ResourceHelper {
         CloudResources.downloadBucketToLocalTmp(path)
       } else { // Use Source Stream
         val pathWithProtocol: String =
-          if (URI.create(path).getScheme == null) new File(path).toURI.toURL.toString else path
+          if (new Path(path).toUri.getScheme == null) new File(path).toURI.toURL.toString
+          else path
         val resource = SourceStream(pathWithProtocol)
         val localTmpPath = resource.copyToLocal()
         resource.close()
@@ -758,8 +759,23 @@ object ResourceHelper {
     *   Hadoop FileSystem
     */
   def fileSystemFromPath(path: String): FileSystem = {
-    val uri = new URI(path.replaceAllLiterally("\\", "/"))
-    FileSystem.get(uri, spark.sparkContext.hadoopConfiguration)
+    FileSystem.get(hadoopUriFromPath(path), spark.sparkContext.hadoopConfiguration)
+  }
+
+  /** Builds a URI from a raw filesystem path. A plain `new URI(String)` requires its input to
+    * already be percent-encoded and throws `URISyntaxException` on an ordinary path containing a
+    * space; escaping every path via Hadoop's `Path` unconditionally would instead double-encode a
+    * path that is already percent-encoded (e.g. an S3A URL). Trying the raw URI first preserves
+    * pre-encoded paths and only falls back to `Path`-based escaping for the common unescaped
+    * case.
+    */
+  def hadoopUriFromPath(path: String): URI = {
+    val normalized = path.replaceAllLiterally("\\", "/")
+    try {
+      new URI(normalized)
+    } catch {
+      case _: java.net.URISyntaxException => new Path(normalized).toUri
+    }
   }
 
   /** Resolves the given path to its absolute form, handling different file systems.
