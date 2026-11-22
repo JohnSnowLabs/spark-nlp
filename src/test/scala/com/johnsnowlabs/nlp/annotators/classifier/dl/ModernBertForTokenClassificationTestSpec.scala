@@ -44,6 +44,10 @@ import scala.io.Source
   * the special tokens). Only records with exactly one window are compared, as the annotator does
   * not split long inputs.
   *
+  * `MODERNBERT_TOKEN_CLASSIFIER_ADDED_TOKENS` is a second reference file for words that contain
+  * added tokens of the tokenizer: JSON lines with the fields `word` and `input_ids` (the ids of
+  * the reference tokenizer for that single word, including the special tokens).
+  *
   * Tests are canceled if the variables are not set.
   */
 class ModernBertForTokenClassificationTestSpec extends AnyFlatSpec {
@@ -52,6 +56,9 @@ class ModernBertForTokenClassificationTestSpec extends AnyFlatSpec {
 
   private val modelPath: Option[String] = sys.env.get("MODERNBERT_TOKEN_CLASSIFIER_PATH")
   private val goldenPath: Option[String] = sys.env.get("MODERNBERT_TOKEN_CLASSIFIER_GOLDEN")
+
+  private val addedTokensPath: Option[String] =
+    sys.env.get("MODERNBERT_TOKEN_CLASSIFIER_ADDED_TOKENS")
 
   private case class GoldenWord(w: String, s16: Int, e16: Int, tag: String)
   private case class GoldenNote(
@@ -146,6 +153,42 @@ class ModernBertForTokenClassificationTestSpec extends AnyFlatSpec {
     println(
       s"input ids: ${goldenNotes.length} notes, $totalIds ids, " +
         s"${goldenNotes.length - mismatches.length} notes equal to the reference")
+    assert(mismatches.isEmpty, s"input ids differ from the reference for: $mismatches")
+  }
+
+  "ModernBertForTokenClassification" should "encode words with added tokens like the reference tokenizer" taggedAs SlowTest in {
+
+    assume(addedTokensPath.isDefined, "MODERNBERT_TOKEN_CLASSIFIER_ADDED_TOKENS is not set")
+    implicit val formats: DefaultFormats.type = DefaultFormats
+    val model = tokenClassifier.getModelIfNotSet
+
+    val source = Source.fromFile(addedTokensPath.get, "UTF-8")
+    val cases =
+      try {
+        source
+          .getLines()
+          .filter(_.trim.nonEmpty)
+          .map { line =>
+            val json = parse(line)
+            ((json \ "word").extract[String], (json \ "input_ids").extract[List[Int]])
+          }
+          // a token that is a single space is dropped by the annotator, like in the other
+          // token classification annotators, and can not be compared
+          .filter { case (word, _) => word != " " }
+          .toList
+      } finally source.close()
+
+    val mismatches = cases.flatMap { case (word, expectedIds) =>
+      val sentence = TokenizedSentence(Array(IndexedToken(word, 0, word.length - 1)), 0)
+      val wordPieces = model.tokenizeWithAlignment(Seq(sentence), 512, caseSensitive = true)
+      val inputIds = model.encode(wordPieces.map(pieces => (pieces, 0)), 512).head.toSeq
+      if (inputIds == expectedIds) None else Some(word)
+    }
+
+    println(
+      s"added tokens: ${cases.length} words, " +
+        s"${cases.length - mismatches.length} words equal to the reference")
+    assert(cases.nonEmpty)
     assert(mismatches.isEmpty, s"input ids differ from the reference for: $mismatches")
   }
 
@@ -286,9 +329,22 @@ class ModernBertForTokenClassificationTestSpec extends AnyFlatSpec {
       .setOutputCol("label")
       .setMaxSentenceLength(512)
 
-    val labels = collectLabels(openvinoClassifier.transform(toDataFrame(notes)))
+    val data = toDataFrame(notes)
+    val labels = collectLabels(openvinoClassifier.transform(data))
     notes.foreach { note =>
       assert(labels(note.id).map(_.result) == note.words.map(_.tag), s"for ${note.id}")
     }
+
+    Benchmark.time("Time to save ModernBertForTokenClassification OpenVINO model") {
+      openvinoClassifier.write.overwrite().save("./tmp_modernbertfortoken_openvino_model")
+    }
+
+    val loadedModel =
+      ModernBertForTokenClassification.load("./tmp_modernbertfortoken_openvino_model")
+    assert(loadedModel.getEngine == "openvino")
+
+    val loaded = collectLabels(loadedModel.transform(data))
+    assert(loaded.nonEmpty)
+    assert(loaded == labels)
   }
 }

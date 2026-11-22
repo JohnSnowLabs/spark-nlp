@@ -138,11 +138,23 @@ class ModernBertTokenizer(
   protected val byteLevelPattern: Regex =
     raw"""(?U)'s|'t|'re|'ve|'m|'ll|'d| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+""".r
 
+  /** Matches the special and added tokens of the vocabulary. Longer tokens come first, so that
+    * the longest token wins when several of them start at the same position.
+    */
+  protected lazy val addedTokenPattern: Regex =
+    specialTokens.allTokens.toArray
+      .map(_.content)
+      .sortBy(content => (-content.length, content))
+      .map(java.util.regex.Pattern.quote)
+      .mkString("|")
+      .r
+
   /** Encodes a single, already tokenized word the way the HuggingFace tokenizer does when it is
-    * called with `is_split_into_words=True` and `add_prefix_space=True`: the word is NFC
-    * normalized, prefixed with a space (every word, including the first one of a sentence), split
-    * with the `ByteLevel` pattern and each of the resulting parts is BPE encoded on its own. A
-    * word that is itself a special or added token of the vocabulary is mapped to its id directly.
+    * called with `is_split_into_words=True` and `add_prefix_space=True`: special and added tokens
+    * of the vocabulary that occur in the word are mapped to their ids directly. Every remaining
+    * part of the word is NFC normalized, prefixed with a space (every word, including the first
+    * one of a sentence, and also the part that follows an added token), split with the
+    * `ByteLevel` pattern and each of the resulting parts is BPE encoded on its own.
     *
     * Both the NFC normalization and the character classes of the split pattern (`\p{L}`, `\p{N}`,
     * white space) use the Unicode tables of the running JVM. For characters that were added to
@@ -158,18 +170,38 @@ class ModernBertTokenizer(
     *   Array of TokenPieces, corresponding to the encoded word
     */
   def encodeWord(indToken: IndexedToken): Array[TokenPiece] = {
-    val normalized = Normalizer.normalize(indToken.token, Normalizer.Form.NFC)
-    val wordWithPrefix = if (normalized.startsWith(" ")) normalized else " " + normalized
 
-    val pieces =
-      if (specialTokens.contains(indToken.token)) encode(indToken)
-      else
-        byteLevelPattern
-          .findAllIn(wordWithPrefix)
-          .toArray
-          .flatMap(part => bpe(IndexedToken(part, indToken.begin, indToken.end)))
+    def encodeText(text: String): Array[TokenPiece] = {
+      val normalized = Normalizer.normalize(text, Normalizer.Form.NFC)
+      val textWithPrefix = if (normalized.startsWith(" ")) normalized else " " + normalized
 
-    pieces.zipWithIndex
+      byteLevelPattern
+        .findAllIn(textWithPrefix)
+        .toArray
+        .flatMap(part => bpe(IndexedToken(part, indToken.begin, indToken.end)))
+    }
+
+    def encodeAddedToken(content: String): TokenPiece =
+      TokenPiece(
+        content,
+        indToken.token,
+        vocab(content),
+        isWordStart = false,
+        indToken.begin,
+        indToken.end)
+
+    val word = indToken.token
+    val pieces = ListBuffer[TokenPiece]()
+    var lastEnd = 0
+    addedTokenPattern.findAllMatchIn(word).foreach { addedToken =>
+      if (addedToken.start > lastEnd)
+        pieces ++= encodeText(word.substring(lastEnd, addedToken.start))
+      pieces += encodeAddedToken(addedToken.matched)
+      lastEnd = addedToken.end
+    }
+    if (lastEnd < word.length) pieces ++= encodeText(word.substring(lastEnd))
+
+    pieces.toArray.zipWithIndex
       .map { case (piece, index) =>
         piece.copy(
           token = indToken.token,
