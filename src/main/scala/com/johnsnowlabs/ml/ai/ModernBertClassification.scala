@@ -17,7 +17,6 @@
 package com.johnsnowlabs.ml.ai
 
 import ai.onnxruntime.OnnxTensor
-import com.johnsnowlabs.ml.ai.util.PrepareEmbeddings
 import com.johnsnowlabs.ml.onnx.{OnnxSession, OnnxWrapper}
 import com.johnsnowlabs.ml.openvino.OpenvinoWrapper
 import com.johnsnowlabs.ml.util.{ONNX, Openvino}
@@ -141,6 +140,20 @@ private[johnsnowlabs] class ModernBertClassification(
     batchScores
   }
 
+  /** Builds the attention mask of a batch that was created by `encode`: 1 up to and including the
+    * last `[SEP]` of a sequence, 0 for the padding after it.
+    *
+    * The mask is derived from the length of each sequence and not from the ids, as the id of the
+    * padding token can also be the id of a real token: a word `[PAD]` in the text is encoded to
+    * it and has to be attended to, like in the HuggingFace implementation.
+    */
+  private[johnsnowlabs] def attentionMask(batch: Seq[Array[Int]]): Array[Array[Long]] =
+    batch.map { sentence =>
+      val lastEndToken = sentence.lastIndexOf(sentenceEndTokenId)
+      val unpaddedLength = if (lastEndToken < 0) sentence.length else lastEndToken + 1
+      Array.tabulate(sentence.length)(index => if (index < unpaddedLength) 1L else 0L)
+    }.toArray
+
   private def getRawScoresWithOnnx(batch: Seq[Array[Int]]): Array[Float] = {
 
     // [nb of encoded sentences , maxSentenceLength]
@@ -148,13 +161,7 @@ private[johnsnowlabs] class ModernBertClassification(
 
     val tokenTensors =
       OnnxTensor.createTensor(env, batch.map(x => x.map(x => x.toLong)).toArray)
-    // The padding token of ModernBERT is not 0, the mask has to be built from its real id
-    val maskTensors =
-      OnnxTensor.createTensor(
-        env,
-        batch
-          .map(sentence => sentence.map(x => if (x == sentencePadTokenId) 0L else 1L))
-          .toArray)
+    val maskTensors = OnnxTensor.createTensor(env, attentionMask(batch))
 
     val inputs =
       Map("input_ids" -> tokenTensors, "attention_mask" -> maskTensors).asJava
@@ -189,12 +196,10 @@ private[johnsnowlabs] class ModernBertClassification(
 
     val maxSentenceLength = batch.map(_.length).max
     val batchLength = batch.length
-    val (tokenTensors, maskTensors) =
-      PrepareEmbeddings.prepareOvLongBatchTensors(
-        batch,
-        maxSentenceLength,
-        batchLength,
-        sentencePadTokenId)
+    val shape = Array(batchLength, maxSentenceLength)
+    val tokenTensors =
+      new org.intel.openvino.Tensor(shape, batch.flatMap(x => x.map(xx => xx.toLong)).toArray)
+    val maskTensors = new org.intel.openvino.Tensor(shape, attentionMask(batch).flatten)
 
     val inferRequest = openvinoWrapper.get.getCompiledModel().create_infer_request()
     inferRequest.set_tensor("input_ids", tokenTensors)

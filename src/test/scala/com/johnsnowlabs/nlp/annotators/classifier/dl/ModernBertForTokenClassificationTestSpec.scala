@@ -48,6 +48,10 @@ import scala.io.Source
   * added tokens of the tokenizer: JSON lines with the fields `word` and `input_ids` (the ids of
   * the reference tokenizer for that single word, including the special tokens).
   *
+  * `MODERNBERT_TOKEN_CLASSIFIER_PAD_CASES` is a third reference file, with the fields of the
+  * first one plus `score` for every word (the probability of its label): sentences that contain
+  * the padding token `[PAD]` as a regular word.
+  *
   * Tests are canceled if the variables are not set.
   */
 class ModernBertForTokenClassificationTestSpec extends AnyFlatSpec {
@@ -60,7 +64,15 @@ class ModernBertForTokenClassificationTestSpec extends AnyFlatSpec {
   private val addedTokensPath: Option[String] =
     sys.env.get("MODERNBERT_TOKEN_CLASSIFIER_ADDED_TOKENS")
 
-  private case class GoldenWord(w: String, s16: Int, e16: Int, tag: String)
+  private val padCasesPath: Option[String] =
+    sys.env.get("MODERNBERT_TOKEN_CLASSIFIER_PAD_CASES")
+
+  private case class GoldenWord(
+      w: String,
+      s16: Int,
+      e16: Int,
+      tag: String,
+      score: Option[Double] = None)
   private case class GoldenNote(
       id: String,
       text: String,
@@ -80,8 +92,12 @@ class ModernBertForTokenClassificationTestSpec extends AnyFlatSpec {
   /** All records of the reference file that fit into a single window and have words */
   private lazy val goldenNotes: Seq[GoldenNote] = {
     assume(goldenPath.isDefined, "MODERNBERT_TOKEN_CLASSIFIER_GOLDEN is not set")
+    readNotes(goldenPath.get)
+  }
+
+  private def readNotes(path: String): Seq[GoldenNote] = {
     implicit val formats: DefaultFormats.type = DefaultFormats
-    val source = Source.fromFile(goldenPath.get, "UTF-8")
+    val source = Source.fromFile(path, "UTF-8")
     try {
       source
         .getLines()
@@ -96,7 +112,8 @@ class ModernBertForTokenClassificationTestSpec extends AnyFlatSpec {
                 (word \ "w").extract[String],
                 (word \ "s16").extract[Int],
                 (word \ "e16").extract[Int],
-                (word \ "tag").extract[String])
+                (word \ "tag").extract[String],
+                (word \ "score").extractOpt[Double])
             },
             (json \ "windows")
               .extract[List[JValue]]
@@ -211,6 +228,79 @@ class ModernBertForTokenClassificationTestSpec extends AnyFlatSpec {
     assert(mismatches.isEmpty, s"tags differ from the reference for: $mismatches")
   }
 
+  "ModernBertForTokenClassification" should "treat a [PAD] token inside a sentence like the reference" taggedAs SlowTest in {
+
+    assume(padCasesPath.isDefined, "MODERNBERT_TOKEN_CLASSIFIER_PAD_CASES is not set")
+    val notes = readNotes(padCasesPath.get)
+    val model = tokenClassifier.getModelIfNotSet
+
+    val sentences = notes.map { note =>
+      TokenizedSentence(
+        note.words.map(word => IndexedToken(word.w, word.s16, word.e16 - 1)).toArray,
+        0)
+    }
+    val wordPieces = model.tokenizeWithAlignment(sentences, 512, caseSensitive = true)
+    val padTokens = wordPieces.map(_.tokens.count(_.wordpiece == "[PAD]")).sum
+    assert(padTokens > 0)
+
+    // each sentence on its own: the ids of the reference, without padding
+    wordPieces.zip(notes).foreach { case (pieces, note) =>
+      assert(model.encode(Seq((pieces, 0)), 512).head.toSeq == note.inputIds.head, note.id)
+    }
+
+    // all sentences in one padded batch: a real [PAD] token is attended to, the padding is not
+    val batch = model.encode(wordPieces.map(pieces => (pieces, 0)), 512)
+    val mask = model.attentionMask(batch)
+    assert(batch.map(_.length).distinct.length == 1)
+    mask.zip(notes).foreach { case (sentenceMask, note) =>
+      val length = note.inputIds.head.length
+      assert(
+        sentenceMask.toSeq == Seq.fill(length)(1L) ++ Seq.fill(batch.head.length - length)(0L))
+    }
+    assert(mask.exists(_.contains(0L)))
+
+    // The sentences have different lengths, so they are padded when they are run in batches
+    val labels = collectLabels(tokenClassifier.transform(toDataFrame(notes)))
+
+    var totalTokens = 0
+    var maxScoreDifference = 0.0
+    val mismatches = notes.flatMap { note =>
+      val predicted = labels(note.id).map(label => (label.begin, label.end, label.result))
+      val expected = note.words.map(word => (word.s16, word.e16 - 1, word.tag))
+      totalTokens += expected.length
+      if (predicted == expected) {
+        labels(note.id).zip(note.words).foreach { case (label, word) =>
+          val difference = math.abs(label.metadata(label.result).toDouble - word.score.get)
+          maxScoreDifference = math.max(maxScoreDifference, difference)
+        }
+        None
+      } else Some(note.id)
+    }
+
+    println(
+      s"pad token: ${notes.length} sentences, $padTokens [PAD] tokens, $totalTokens tokens, " +
+        s"${notes.length - mismatches.length} sentences with the tags of the reference, " +
+        s"largest score difference $maxScoreDifference")
+    assert(mismatches.isEmpty, s"tags differ from the reference for: $mismatches")
+    assert(maxScoreDifference < 1e-3)
+  }
+
+  "ModernBertForTokenClassification" should "not accept a maxSentenceLength without room for a word piece" taggedAs SlowTest in {
+
+    val classifier = new ModernBertForTokenClassification()
+    Seq(0, 1, 2).foreach { value =>
+      val error = intercept[IllegalArgumentException](classifier.setMaxSentenceLength(value))
+      assert(error.getMessage.contains("at least 3"))
+    }
+    assert(intercept[IllegalArgumentException](classifier.setMaxSentenceLength(8193)) != null)
+    // values that are set without the setter, like the Python API does
+    Seq(2, 8193).foreach { value =>
+      intercept[IllegalArgumentException](classifier.set(classifier.maxSentenceLength, value))
+    }
+    assert(classifier.setMaxSentenceLength(3).getMaxSentenceLength == 3)
+    assert(classifier.setMaxSentenceLength(8192).getMaxSentenceLength == 8192)
+  }
+
   "ModernBertForTokenClassification" should "be saved and loaded correctly" taggedAs SlowTest in {
 
     val data = toDataFrame(goldenNotes.take(16))
@@ -321,7 +411,8 @@ class ModernBertForTokenClassificationTestSpec extends AnyFlatSpec {
   "ModernBertForTokenClassification" should "predict the same tags with OpenVINO" taggedAs SlowTest in {
 
     assume(modelPath.isDefined, "MODERNBERT_TOKEN_CLASSIFIER_PATH is not set")
-    val notes = goldenNotes.take(8)
+    // sentences with a real [PAD] token are included if their reference is available
+    val notes = goldenNotes.take(8) ++ padCasesPath.map(readNotes).getOrElse(Seq.empty)
 
     val openvinoClassifier = ModernBertForTokenClassification
       .loadSavedModel(modelPath.get, ResourceHelper.spark, useOpenvino = true)

@@ -61,6 +61,22 @@ class ModernBertForTokenClassificationTestSpec(unittest.TestCase):
         model = pipeline.fit(self.data)
         model.transform(self.data).show()
 
+    def test_max_sentence_length_without_room_for_a_word_piece_is_rejected(self):
+        document_assembler = DocumentAssembler() \
+            .setInputCol("text") \
+            .setOutputCol("document")
+        tokenizer = Tokenizer().setInputCols("document").setOutputCol("token")
+        data = tokenizer.fit(self.data).transform(document_assembler.transform(self.data))
+
+        # [CLS] and [SEP] are part of the sequence; the value is checked when it reaches the JVM
+        token_classifier = self.tested_annotator.setMaxSentenceLength(2)
+        with self.assertRaises(Exception) as error:
+            token_classifier.transform(data).collect()
+        self.assertIn("maxSentenceLength", str(error.exception))
+
+        token_classifier.setMaxSentenceLength(3)
+        self.assertGreater(token_classifier.transform(data).count(), 0)
+
     @unittest.skipIf(GOLDEN_PATH is None, "MODERNBERT_TOKEN_CLASSIFIER_GOLDEN is not set")
     def test_saved_model_predicts_reference_tags(self):
         notes = []

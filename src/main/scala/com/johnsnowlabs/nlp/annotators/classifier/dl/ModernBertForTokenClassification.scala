@@ -30,7 +30,7 @@ import com.johnsnowlabs.nlp._
 import com.johnsnowlabs.nlp.annotators.common._
 import com.johnsnowlabs.nlp.serialization.MapFeature
 import org.apache.spark.broadcast.Broadcast
-import org.apache.spark.ml.param.IntParam
+import org.apache.spark.ml.param.{IntParam, ParamValidators}
 import org.apache.spark.ml.util.Identifiable
 import org.apache.spark.sql.SparkSession
 import org.json4s._
@@ -225,14 +225,22 @@ class ModernBertForTokenClassification(override val uid: String)
     * @group param
     */
   val maxSentenceLength =
-    new IntParam(this, "maxSentenceLength", "Max sentence length to process")
+    new IntParam(
+      this,
+      "maxSentenceLength",
+      "Max sentence length to process, including [CLS] and [SEP] (3 to 8192)",
+      // also checks values that do not come through the setter, e.g. from the Python API
+      ParamValidators.inRange(3, 8192))
 
   /** @group setParam */
   def setMaxSentenceLength(value: Int): this.type = {
     require(
       value <= 8192,
       "ModernBERT models do not support sequences longer than 8192 because of trainable positional embeddings.")
-    require(value >= 1, "The maxSentenceLength must be at least 1")
+    require(
+      value >= 3,
+      "The maxSentenceLength must be at least 3: [CLS] and [SEP] are part of the sequence, " +
+        "so smaller values leave no room for a word piece.")
     set(maxSentenceLength, value)
     this
   }
