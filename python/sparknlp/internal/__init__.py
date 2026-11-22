@@ -1295,3 +1295,13 @@ class _ModernBertEmbeddingsLoader(ExtendedJavaWrapper):
             jspark,
             use_openvino,
         )
+
+
+class _ModernBertForTokenClassifierLoader(ExtendedJavaWrapper):
+    def __init__(self, path, jspark, use_openvino=False):
+        super(_ModernBertForTokenClassifierLoader, self).__init__(
+            "com.johnsnowlabs.nlp.annotators.classifier.dl.ModernBertForTokenClassification.loadSavedModel",
+            path,
+            jspark,
+            use_openvino,
+        )
