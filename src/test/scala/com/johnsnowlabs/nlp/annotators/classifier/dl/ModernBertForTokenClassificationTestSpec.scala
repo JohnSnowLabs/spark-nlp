@@ -1,0 +1,294 @@
+/*
+ * Copyright 2017-2022 John Snow Labs
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *    http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package com.johnsnowlabs.nlp.annotators.classifier.dl
+
+import com.johnsnowlabs.nlp.annotators.Tokenizer
+import com.johnsnowlabs.nlp.annotators.common.{IndexedToken, TokenizedSentence}
+import com.johnsnowlabs.nlp.base.DocumentAssembler
+import com.johnsnowlabs.nlp.util.io.ResourceHelper
+import com.johnsnowlabs.nlp.{Annotation, AnnotatorType}
+import com.johnsnowlabs.tags.SlowTest
+import com.johnsnowlabs.util.Benchmark
+import org.apache.spark.ml.{Pipeline, PipelineModel}
+import org.apache.spark.sql.functions.col
+import org.apache.spark.sql.types.MetadataBuilder
+import org.apache.spark.sql.{DataFrame, Row}
+import org.json4s._
+import org.json4s.jackson.JsonMethods._
+import org.scalatest.flatspec.AnyFlatSpec
+
+import scala.io.Source
+
+/** These tests need a ModernBERT token classifier that was exported for `loadSavedModel`
+  * (`model.onnx` and `assets/tokenizer.json`, `assets/labels.txt`). Its folder is read from the
+  * environment variable `MODERNBERT_TOKEN_CLASSIFIER_PATH`.
+  *
+  * The comparison against the HuggingFace implementation additionally needs a reference file,
+  * read from `MODERNBERT_TOKEN_CLASSIFIER_GOLDEN`: JSON lines with the fields `id`, `text`,
+  * `words` (`w`, `s16`, `e16`: the word and its begin and exclusive end in UTF-16 units, `tag`:
+  * the label of the reference) and `windows` (`input_ids` of the reference tokenizer, including
+  * the special tokens). Only records with exactly one window are compared, as the annotator does
+  * not split long inputs.
+  *
+  * Tests are canceled if the variables are not set.
+  */
+class ModernBertForTokenClassificationTestSpec extends AnyFlatSpec {
+
+  import ResourceHelper.spark.implicits._
+
+  private val modelPath: Option[String] = sys.env.get("MODERNBERT_TOKEN_CLASSIFIER_PATH")
+  private val goldenPath: Option[String] = sys.env.get("MODERNBERT_TOKEN_CLASSIFIER_GOLDEN")
+
+  private case class GoldenWord(w: String, s16: Int, e16: Int, tag: String)
+  private case class GoldenNote(
+      id: String,
+      text: String,
+      words: Seq[GoldenWord],
+      inputIds: Seq[Seq[Int]])
+
+  private lazy val tokenClassifier: ModernBertForTokenClassification = {
+    assume(modelPath.isDefined, "MODERNBERT_TOKEN_CLASSIFIER_PATH is not set")
+    ModernBertForTokenClassification
+      .loadSavedModel(modelPath.get, ResourceHelper.spark)
+      .setInputCols(Array("token", "document"))
+      .setOutputCol("label")
+      .setCaseSensitive(true)
+      .setMaxSentenceLength(512)
+  }
+
+  /** All records of the reference file that fit into a single window and have words */
+  private lazy val goldenNotes: Seq[GoldenNote] = {
+    assume(goldenPath.isDefined, "MODERNBERT_TOKEN_CLASSIFIER_GOLDEN is not set")
+    implicit val formats: DefaultFormats.type = DefaultFormats
+    val source = Source.fromFile(goldenPath.get, "UTF-8")
+    try {
+      source
+        .getLines()
+        .filter(_.trim.nonEmpty)
+        .map { line =>
+          val json = parse(line)
+          GoldenNote(
+            (json \ "id").extract[String],
+            (json \ "text").extract[String],
+            (json \ "words").extract[List[JValue]].map { word =>
+              GoldenWord(
+                (word \ "w").extract[String],
+                (word \ "s16").extract[Int],
+                (word \ "e16").extract[Int],
+                (word \ "tag").extract[String])
+            },
+            (json \ "windows")
+              .extract[List[JValue]]
+              .map(window => (window \ "input_ids").extract[List[Int]]))
+        }
+        .filter(note => note.inputIds.length == 1 && note.words.nonEmpty)
+        .toList
+    } finally source.close()
+  }
+
+  /** Creates a DataFrame with a `document` column and a `token` column that holds exactly the
+    * given words, so that no tokenizer of Spark NLP is involved.
+    */
+  private def toDataFrame(notes: Seq[GoldenNote]): DataFrame = {
+    val rows = notes.map { note =>
+      val tokens = note.words.map(word =>
+        Annotation(AnnotatorType.TOKEN, word.s16, word.e16 - 1, word.w, Map("sentence" -> "0")))
+      (note.id, note.text, tokens)
+    }
+
+    val document = new DocumentAssembler()
+      .setInputCol("text")
+      .setOutputCol("document")
+
+    val tokenMetadata =
+      new MetadataBuilder().putString("annotatorType", AnnotatorType.TOKEN).build
+    document
+      .transform(rows.toDF("id", "text", "token"))
+      .withColumn("token", col("token").as("token", tokenMetadata))
+  }
+
+  private def collectLabels(dataFrame: DataFrame): Map[String, Seq[Annotation]] =
+    dataFrame
+      .select("id", "label")
+      .collect()
+      .map(row => (row.getString(0), row.getSeq[Row](1).map(Annotation(_))))
+      .toMap
+
+  "ModernBertForTokenClassification" should "encode words like the reference tokenizer" taggedAs SlowTest in {
+
+    val model = tokenClassifier.getModelIfNotSet
+
+    var totalIds = 0
+    val mismatches = goldenNotes.flatMap { note =>
+      val sentence = TokenizedSentence(
+        note.words.map(word => IndexedToken(word.w, word.s16, word.e16 - 1)).toArray,
+        0)
+      val wordPieces = model.tokenizeWithAlignment(Seq(sentence), 512, caseSensitive = true)
+      val inputIds = model.encode(wordPieces.map(pieces => (pieces, 0)), 512).head.toSeq
+      totalIds += inputIds.length
+      if (inputIds == note.inputIds.head) None else Some(note.id)
+    }
+
+    println(
+      s"input ids: ${goldenNotes.length} notes, $totalIds ids, " +
+        s"${goldenNotes.length - mismatches.length} notes equal to the reference")
+    assert(mismatches.isEmpty, s"input ids differ from the reference for: $mismatches")
+  }
+
+  "ModernBertForTokenClassification" should "predict the tags of the reference" taggedAs SlowTest in {
+
+    val labels = collectLabels(tokenClassifier.transform(toDataFrame(goldenNotes)))
+
+    var totalTokens = 0
+    var equalTokens = 0
+    val mismatches = goldenNotes.flatMap { note =>
+      val predicted = labels(note.id).map(label => (label.begin, label.end, label.result))
+      val expected = note.words.map(word => (word.s16, word.e16 - 1, word.tag))
+      totalTokens += expected.length
+      equalTokens += expected.zip(predicted).count { case (e, p) => e == p }
+      if (predicted == expected) None else Some(note.id)
+    }
+
+    println(
+      s"tags: ${goldenNotes.length} notes, $equalTokens of $totalTokens tokens equal to the reference")
+    assert(mismatches.isEmpty, s"tags differ from the reference for: $mismatches")
+  }
+
+  "ModernBertForTokenClassification" should "be saved and loaded correctly" taggedAs SlowTest in {
+
+    val data = toDataFrame(goldenNotes.take(16))
+    val expected = collectLabels(tokenClassifier.transform(data))
+
+    Benchmark.time("Time to save ModernBertForTokenClassification model") {
+      tokenClassifier.write.overwrite().save("./tmp_modernbertfortoken_model")
+    }
+
+    val loadedModel = ModernBertForTokenClassification.load("./tmp_modernbertfortoken_model")
+    println(loadedModel.getClasses.mkString("Array(", ", ", ")"))
+    assert(loadedModel.getClasses.toSet == tokenClassifier.getClasses.toSet)
+    assert(loadedModel.getMaxSentenceLength == 512)
+
+    val loaded = collectLabels(loadedModel.transform(data))
+    assert(loaded.nonEmpty)
+    assert(loaded == expected)
+  }
+
+  "ModernBertForTokenClassification" should "work in a pipeline that is saved and loaded" taggedAs SlowTest in {
+
+    val ddd = Seq(
+      "John Lenon was born in London and lived in Paris. My name is Sarah and I live in London",
+      "Rare Hendrix song draft sells for almost $17,000.",
+      "EU rejects German call to boycott British lamb .",
+      "TORONTO 1996-08-21").toDF("text")
+
+    val document = new DocumentAssembler()
+      .setInputCol("text")
+      .setOutputCol("document")
+
+    val tokenizer = new Tokenizer()
+      .setInputCols(Array("document"))
+      .setOutputCol("token")
+
+    val pipeline = new Pipeline().setStages(Array(document, tokenizer, tokenClassifier))
+
+    val pipelineModel = pipeline.fit(ddd)
+    val pipelineDF = pipelineModel.transform(ddd)
+
+    pipelineDF.select("token.result").show(false)
+    pipelineDF.select("label.result").show(false)
+
+    val expected = pipelineDF.select("token.result", "label.result").collect().map { row =>
+      assert(row.getSeq[String](0).length == row.getSeq[String](1).length)
+      row.getSeq[String](1)
+    }
+
+    Benchmark.time("Time to save ModernBertForTokenClassification pipeline model") {
+      pipelineModel.write.overwrite().save("./tmp_modernbertfortoken_pipeline")
+    }
+
+    val loadedPipelineModel = PipelineModel.load("./tmp_modernbertfortoken_pipeline")
+    val loaded =
+      loadedPipelineModel.transform(ddd).select("label.result").collect().map(_.getSeq[String](0))
+
+    assert(loaded.toSeq == expected.toSeq)
+  }
+
+  "ModernBertForTokenClassification" should "return nothing for empty documents" taggedAs SlowTest in {
+
+    val ddd = Seq("", " ", "\n\n\t ", "Dr. Mary Jones saw John Smith.").toDF("text")
+
+    val document = new DocumentAssembler()
+      .setInputCol("text")
+      .setOutputCol("document")
+
+    val tokenizer = new Tokenizer()
+      .setInputCols(Array("document"))
+      .setOutputCol("token")
+
+    val pipeline = new Pipeline().setStages(Array(document, tokenizer, tokenClassifier))
+
+    val labelCounts = pipeline
+      .fit(ddd)
+      .transform(ddd)
+      .select("token.result", "label.result")
+      .collect()
+      .map(row => (row.getSeq[String](0).length, row.getSeq[String](1).length))
+
+    assert(labelCounts.take(3).forall(_ == (0, 0)))
+    assert(labelCounts.last._1 > 0 && labelCounts.last._1 == labelCounts.last._2)
+  }
+
+  "ModernBertForTokenClassification" should "truncate at maxSentenceLength" taggedAs SlowTest in {
+
+    val note = goldenNotes.maxBy(_.inputIds.head.length)
+    val model = tokenClassifier.getModelIfNotSet
+    val sentence = TokenizedSentence(
+      note.words.map(word => IndexedToken(word.w, word.s16, word.e16 - 1)).toArray,
+      0)
+    val pieces = model.tokenizeWithAlignment(Seq(sentence), 512, caseSensitive = true).head.tokens
+    // number of words whose first piece is within the first 14 pieces (16 minus [CLS] and [SEP])
+    val expectedLabels = pieces.take(14).count(_.isWordStart)
+
+    val truncating = ModernBertForTokenClassification
+      .load("./tmp_modernbertfortoken_model")
+      .setInputCols(Array("token", "document"))
+      .setOutputCol("label")
+      .setMaxSentenceLength(16)
+
+    val labels = collectLabels(truncating.transform(toDataFrame(Seq(note))))(note.id)
+    assert(expectedLabels < note.words.length)
+    assert(labels.length == expectedLabels)
+    assert(labels.map(_.begin) == note.words.take(expectedLabels).map(_.s16))
+  }
+
+  "ModernBertForTokenClassification" should "predict the same tags with OpenVINO" taggedAs SlowTest in {
+
+    assume(modelPath.isDefined, "MODERNBERT_TOKEN_CLASSIFIER_PATH is not set")
+    val notes = goldenNotes.take(8)
+
+    val openvinoClassifier = ModernBertForTokenClassification
+      .loadSavedModel(modelPath.get, ResourceHelper.spark, useOpenvino = true)
+      .setInputCols(Array("token", "document"))
+      .setOutputCol("label")
+      .setMaxSentenceLength(512)
+
+    val labels = collectLabels(openvinoClassifier.transform(toDataFrame(notes)))
+    notes.foreach { note =>
+      assert(labels(note.id).map(_.result) == note.words.map(_.tag), s"for ${note.id}")
+    }
+  }
+}

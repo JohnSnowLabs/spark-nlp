@@ -19,6 +19,7 @@ package com.johnsnowlabs.nlp.annotators.tokenizer.bpe
 import com.johnsnowlabs.nlp.annotators.common.{IndexedToken, TokenPiece}
 
 import java.nio.charset.Charset
+import java.text.Normalizer
 import scala.collection.mutable.ListBuffer
 import scala.util.matching.Regex
 
@@ -128,6 +129,54 @@ class ModernBertTokenizer(
             indToken.begin,
             indToken.end))
     }
+  }
+
+  /** Split pattern of the HuggingFace `ByteLevel` pre-tokenizer (`use_regex = true`), which is
+    * what ModernBERT's `tokenizer.json` declares. `(?U)` makes `\s` match Unicode white space
+    * like the original implementation.
+    */
+  protected val byteLevelPattern: Regex =
+    raw"""(?U)'s|'t|'re|'ve|'m|'ll|'d| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+""".r
+
+  /** Encodes a single, already tokenized word the way the HuggingFace tokenizer does when it is
+    * called with `is_split_into_words=True` and `add_prefix_space=True`: the word is NFC
+    * normalized, prefixed with a space (every word, including the first one of a sentence), split
+    * with the `ByteLevel` pattern and each of the resulting parts is BPE encoded on its own. A
+    * word that is itself a special or added token of the vocabulary is mapped to its id directly.
+    *
+    * Both the NFC normalization and the character classes of the split pattern (`\p{L}`, `\p{N}`,
+    * white space) use the Unicode tables of the running JVM. For characters that were added to
+    * Unicode, or changed class, after the Unicode version of the JVM (6.2 for Java 8), the result
+    * can therefore differ from the HuggingFace tokenizer.
+    *
+    * All returned pieces carry the indexes of the given token. Only the first piece is marked as
+    * word start.
+    *
+    * @param indToken
+    *   The word to encode, without a leading space
+    * @return
+    *   Array of TokenPieces, corresponding to the encoded word
+    */
+  def encodeWord(indToken: IndexedToken): Array[TokenPiece] = {
+    val normalized = Normalizer.normalize(indToken.token, Normalizer.Form.NFC)
+    val wordWithPrefix = if (normalized.startsWith(" ")) normalized else " " + normalized
+
+    val pieces =
+      if (specialTokens.contains(indToken.token)) encode(indToken)
+      else
+        byteLevelPattern
+          .findAllIn(wordWithPrefix)
+          .toArray
+          .flatMap(part => bpe(IndexedToken(part, indToken.begin, indToken.end)))
+
+    pieces.zipWithIndex
+      .map { case (piece, index) =>
+        piece.copy(
+          token = indToken.token,
+          isWordStart = index == 0,
+          begin = indToken.begin,
+          end = indToken.end)
+      }
   }
 
   val splitPattern: Regex = splitPatternRegex
