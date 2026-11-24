@@ -27,6 +27,9 @@ are truncated and their tokens do not get a label, like in the other token class
 For available pretrained models please see the
 [Models Hub](https://sparknlp.org/models?task=Named+Entity+Recognition).
 
+For an example of how to export a Hugging Face model and import it, see
+[HuggingFace ONNX in Spark NLP ModernBertForTokenClassification](https://github.com/JohnSnowLabs/spark-nlp/blob/master/examples/python/transformers/onnx/HuggingFace_ONNX_in_Spark_NLP_ModernBertForTokenClassification.ipynb).
+
 To see which models are compatible and how to import them see
 [Import Transformers into Spark NLP 🚀](https://github.com/JohnSnowLabs/spark-nlp/discussions/5669) and the
 [ModernBertForTokenClassificationTestSpec](https://github.com/JohnSnowLabs/spark-nlp/blob/master/src/test/scala/com/johnsnowlabs/nlp/annotators/classifier/dl/ModernBertForTokenClassificationTestSpec.scala).
