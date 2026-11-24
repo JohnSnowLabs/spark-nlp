@@ -31,6 +31,30 @@ MODEL_PATH = os.environ.get("MODERNBERT_TOKEN_CLASSIFIER_PATH")
 GOLDEN_PATH = os.environ.get("MODERNBERT_TOKEN_CLASSIFIER_GOLDEN")
 
 
+@pytest.mark.fast
+class ModernBertForTokenClassificationParamsTestSpec(unittest.TestCase):
+    """Needs no model: defaults, setters and annotator types of the wrapper."""
+
+    def setUp(self):
+        self.spark = SparkContextForTest.spark
+
+    def test_defaults_and_setters(self):
+        token_classifier = ModernBertForTokenClassification()
+        self.assertEqual(token_classifier.getMaxSentenceLength(), 512)
+        self.assertEqual(token_classifier.getBatchSize(), 8)
+        self.assertTrue(token_classifier.getCaseSensitive())
+        self.assertEqual(token_classifier.inputAnnotatorTypes, [AnnotatorType.DOCUMENT, AnnotatorType.TOKEN])
+        self.assertEqual(token_classifier.outputAnnotatorType, AnnotatorType.NAMED_ENTITY)
+
+        token_classifier.setMaxSentenceLength(128).setBatchSize(2).setCaseSensitive(False) \
+            .setInputCols(["document", "token"]).setOutputCol("ner")
+        self.assertEqual(token_classifier.getMaxSentenceLength(), 128)
+        self.assertEqual(token_classifier.getBatchSize(), 2)
+        self.assertFalse(token_classifier.getCaseSensitive())
+        self.assertEqual(token_classifier.getInputCols(), ["document", "token"])
+        self.assertEqual(token_classifier.getOutputCol(), "ner")
+
+
 @pytest.mark.slow
 @unittest.skipIf(MODEL_PATH is None, "MODERNBERT_TOKEN_CLASSIFIER_PATH is not set")
 class ModernBertForTokenClassificationTestSpec(unittest.TestCase):
@@ -76,6 +100,23 @@ class ModernBertForTokenClassificationTestSpec(unittest.TestCase):
 
         token_classifier.setMaxSentenceLength(3)
         self.assertGreater(token_classifier.transform(data).count(), 0)
+
+    def test_openvino_predicts_the_same_tags(self):
+        document_assembler = DocumentAssembler() \
+            .setInputCol("text") \
+            .setOutputCol("document")
+        tokenizer = Tokenizer().setInputCols("document").setOutputCol("token")
+        data = tokenizer.fit(self.data).transform(document_assembler.transform(self.data))
+
+        openvino_classifier = ModernBertForTokenClassification.loadSavedModel(MODEL_PATH, self.spark, True) \
+            .setInputCols(["document", "token"]) \
+            .setOutputCol("ner")
+        self.assertEqual(openvino_classifier.getEngine(), "openvino")
+
+        expected = [list(row[0]) for row in self.tested_annotator.transform(data).select("ner.result").collect()]
+        predicted = [list(row[0]) for row in openvino_classifier.transform(data).select("ner.result").collect()]
+        self.assertGreater(sum(len(tags) for tags in expected), 0)
+        self.assertEqual(predicted, expected)
 
     @unittest.skipIf(GOLDEN_PATH is None, "MODERNBERT_TOKEN_CLASSIFIER_GOLDEN is not set")
     def test_saved_model_predicts_reference_tags(self):

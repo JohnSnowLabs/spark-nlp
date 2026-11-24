@@ -21,7 +21,7 @@ import com.johnsnowlabs.nlp.annotators.common.{IndexedToken, TokenizedSentence}
 import com.johnsnowlabs.nlp.base.DocumentAssembler
 import com.johnsnowlabs.nlp.util.io.ResourceHelper
 import com.johnsnowlabs.nlp.{Annotation, AnnotatorType}
-import com.johnsnowlabs.tags.SlowTest
+import com.johnsnowlabs.tags.{FastTest, SlowTest}
 import com.johnsnowlabs.util.Benchmark
 import org.apache.spark.ml.{Pipeline, PipelineModel}
 import org.apache.spark.sql.functions.col
@@ -31,6 +31,7 @@ import org.json4s._
 import org.json4s.jackson.JsonMethods._
 import org.scalatest.flatspec.AnyFlatSpec
 
+import java.nio.file.Files
 import scala.io.Source
 
 /** These tests need a ModernBERT token classifier that was exported for `loadSavedModel`
@@ -52,7 +53,8 @@ import scala.io.Source
   * first one plus `score` for every word (the probability of its label): sentences that contain
   * the padding token `[PAD]` as a regular word.
   *
-  * Tests are canceled if the variables are not set.
+  * Tests are canceled if the variables are not set. The tests tagged `FastTest` need neither a
+  * model nor a reference file.
   */
 class ModernBertForTokenClassificationTestSpec extends AnyFlatSpec {
 
@@ -285,7 +287,54 @@ class ModernBertForTokenClassificationTestSpec extends AnyFlatSpec {
     assert(maxScoreDifference < 1e-3)
   }
 
-  "ModernBertForTokenClassification" should "not accept a maxSentenceLength without room for a word piece" taggedAs SlowTest in {
+  "ModernBertForTokenClassification" should "have the documented defaults and annotator types" taggedAs FastTest in {
+
+    val classifier = new ModernBertForTokenClassification()
+    assert(classifier.getMaxSentenceLength == 512)
+    assert(classifier.getBatchSize == 8)
+    assert(classifier.getCaseSensitive)
+    assert(
+      classifier.inputAnnotatorTypes.sameElements(
+        Array(AnnotatorType.DOCUMENT, AnnotatorType.TOKEN)))
+    assert(classifier.outputAnnotatorType == AnnotatorType.NAMED_ENTITY)
+
+    assert(classifier.setBatchSize(4).getBatchSize == 4)
+    assert(!classifier.setCaseSensitive(false).getCaseSensitive)
+  }
+
+  "ModernBertForTokenClassification" should "return the labels and special token ids it was given" taggedAs FastTest in {
+
+    val classifier = new ModernBertForTokenClassification()
+      .setLabels(Map("O" -> 0, "B-PER" -> 1, "I-PER" -> 2))
+      .setVocabulary(Map("[CLS]" -> 50281, "[SEP]" -> 50282, "[PAD]" -> 50283, "Ġthe" -> 5))
+    assert(classifier.getClasses.toSet == Set("O", "B-PER", "I-PER"))
+    assert(classifier.sentenceStartTokenId == 50281)
+    assert(classifier.sentenceEndTokenId == 50282)
+    assert(classifier.padTokenId == 50283)
+  }
+
+  "ModernBertForTokenClassification" should "not load a folder that is not an exported model" taggedAs FastTest in {
+
+    def load(folder: java.nio.file.Path): IllegalArgumentException =
+      intercept[IllegalArgumentException](
+        ModernBertForTokenClassification.loadSavedModel(folder.toString, ResourceHelper.spark))
+
+    val empty = Files.createTempDirectory("modernbertfortoken_empty")
+    assert(load(empty).getMessage.contains("assets not found"))
+
+    // an assets folder, but no model file of a supported engine
+    val withoutModel = Files.createTempDirectory("modernbertfortoken_without_model")
+    Files.createDirectory(withoutModel.resolve("assets"))
+    assert(load(withoutModel).getMessage.contains("not supported or not correctly imported"))
+
+    // a model file, but no tokenizer.json in the assets folder
+    val withoutTokenizer = Files.createTempDirectory("modernbertfortoken_without_tokenizer")
+    Files.createDirectory(withoutTokenizer.resolve("assets"))
+    Files.createFile(withoutTokenizer.resolve("model.onnx"))
+    assert(load(withoutTokenizer).getMessage.contains("tokenizer.json"))
+  }
+
+  "ModernBertForTokenClassification" should "not accept a maxSentenceLength without room for a word piece" taggedAs FastTest in {
 
     val classifier = new ModernBertForTokenClassification()
     Seq(0, 1, 2).foreach { value =>
@@ -299,6 +348,22 @@ class ModernBertForTokenClassificationTestSpec extends AnyFlatSpec {
     }
     assert(classifier.setMaxSentenceLength(3).getMaxSentenceLength == 3)
     assert(classifier.setMaxSentenceLength(8192).getMaxSentenceLength == 8192)
+  }
+
+  "ModernBertForTokenClassification" should "predict the same tags with another batch size" taggedAs SlowTest in {
+
+    val notes = goldenNotes.take(16)
+    val data = toDataFrame(notes)
+    try {
+      Seq(1, 3).foreach { batchSize =>
+        val labels = collectLabels(tokenClassifier.setBatchSize(batchSize).transform(data))
+        notes.foreach { note =>
+          assert(
+            labels(note.id).map(_.result) == note.words.map(_.tag),
+            s"for ${note.id} with batch size $batchSize")
+        }
+      }
+    } finally tokenClassifier.setBatchSize(8)
   }
 
   "ModernBertForTokenClassification" should "be saved and loaded correctly" taggedAs SlowTest in {
