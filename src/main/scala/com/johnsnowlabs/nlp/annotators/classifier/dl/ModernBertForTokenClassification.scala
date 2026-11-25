@@ -423,17 +423,17 @@ trait ReadModernBertForTokenDLModel extends ReadOnnxModel with ReadOpenvinoModel
     }
 
     // extract added_tokens from tokenizer.json (added_tokens)
-    val addedTokens = (tokenizerConfig \ "added_tokens")
+    val addedTokens: Map[String, Int] = (tokenizerConfig \ "added_tokens")
       .extract[List[Map[String, Any]]]
       .map { token =>
-        val id = token("id").asInstanceOf[BigInt].intValue()
+        val id = token("id").asInstanceOf[BigInt].toInt
         val content = token("content").asInstanceOf[String]
         (content, id)
       }
       .toMap
     // Add the added tokens to the vocabulary
     addedTokens.foreach { case (content, id) =>
-      vocabs += (content -> id)
+      vocabs = vocabs.updated(content, id)
     }
 
     val labels = loadTextAsset(localModelPath, "labels.txt").zipWithIndex.toMap
