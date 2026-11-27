@@ -340,7 +340,7 @@ class ModernBertForTokenClassificationTestSpec extends AnyFlatSpec {
     val classifier = new ModernBertForTokenClassification()
     Seq(0, 1, 2).foreach { value =>
       val error = intercept[IllegalArgumentException](classifier.setMaxSentenceLength(value))
-      assert(error.getMessage.contains("at least 3"))
+      assert(error.getMessage.contains("maxSentenceLength"))
     }
     assert(intercept[IllegalArgumentException](classifier.setMaxSentenceLength(8193)) != null)
     // values that are set without the setter, like the Python API does

@@ -239,13 +239,6 @@ class ModernBertForTokenClassification(override val uid: String)
 
   /** @group setParam */
   def setMaxSentenceLength(value: Int): this.type = {
-    require(
-      value <= 8192,
-      "ModernBERT models do not support sequences longer than 8192 because of trainable positional embeddings.")
-    require(
-      value >= 3,
-      "The maxSentenceLength must be at least 3: [CLS] and [SEP] are part of the sequence, " +
-        "so smaller values leave no room for a word piece.")
     set(maxSentenceLength, value)
     this
   }

@@ -22,8 +22,7 @@ import com.johnsnowlabs.ml.openvino.OpenvinoWrapper
 import com.johnsnowlabs.ml.util.{ONNX, Openvino}
 import com.johnsnowlabs.nlp.annotators.common._
 import com.johnsnowlabs.nlp.annotators.tokenizer.bpe.{ModernBertTokenizer, SpecialTokens}
-import com.johnsnowlabs.nlp.{ActivationFunction, Annotation}
-import org.slf4j.{Logger, LoggerFactory}
+import com.johnsnowlabs.nlp.Annotation
 
 import scala.collection.JavaConverters._
 import scala.collection.mutable
@@ -61,7 +60,6 @@ private[johnsnowlabs] class ModernBertClassification(
     extends Serializable
     with XXXForClassification {
 
-  protected val logger: Logger = LoggerFactory.getLogger("ModernBertClassification")
   val detectedEngine: String =
     if (onnxWrapper.isDefined) ONNX.name
     else if (openvinoWrapper.isDefined) Openvino.name
@@ -183,15 +181,8 @@ private[johnsnowlabs] class ModernBertClassification(
 
         embeddings
       } finally if (results != null) results.close()
-    } catch {
-      case e: Exception =>
-        // Log the exception as a warning
-        logger.warn("Exception in getRawScoresWithOnnx", e)
-        // Rethrow the exception to propagate it further
-        throw e
     } finally {
-      // Close tensors outside the try-catch to avoid repeated null checks.
-      // These resources are initialized before the try-catch, so they should be closed here.
+      // These resources are initialized before the try, so they are closed here.
       tokenTensors.close()
       maskTensors.close()
     }
@@ -212,42 +203,14 @@ private[johnsnowlabs] class ModernBertClassification(
 
     inferRequest.infer()
 
-    try {
-      inferRequest
-        .get_tensor("logits")
-        .data()
-    } catch {
-      case e: Exception =>
-        // Log the exception as a warning
-        logger.warn("Exception in getRawScoresWithOv", e)
-        // Rethrow the exception to propagate it further
-        throw e
-    }
+    inferRequest
+      .get_tensor("logits")
+      .data()
   }
 
-  def tagSequence(batch: Seq[Array[Int]], activation: String): Array[Array[Float]] = {
-    val batchLength = batch.length
-
-    val rawScores = detectedEngine match {
-      case ONNX.name => getRawScoresWithOnnx(batch)
-      case Openvino.name => getRawScoresWithOv(batch)
-      case _ => throw new NotImplementedError("TensorFlow is not supported.")
-    }
-
-    val dim = rawScores.length / batchLength
-    val batchScores: Array[Array[Float]] =
-      rawScores
-        .grouped(dim)
-        .map(scores =>
-          activation match {
-            case ActivationFunction.softmax => calculateSoftmax(scores)
-            case ActivationFunction.sigmoid => calculateSigmoid(scores)
-            case _ => calculateSoftmax(scores)
-          })
-        .toArray
-
-    batchScores
-  }
+  def tagSequence(batch: Seq[Array[Int]], activation: String): Array[Array[Float]] =
+    throw new NotImplementedError(
+      "ModernBertClassification does not support sequence classification.")
 
   def tagZeroShotSequence(
       batch: Seq[Array[Int]],
