@@ -20,6 +20,11 @@ Every token is encoded on its own with a leading space, the way the Hugging Face
 pre-tokenized input (`is_split_into_words=True`, `add_prefix_space=True`). The label of a token is the label
 predicted for its first sub-token.
 
+The annotator tags the tokens of its `token` column, usually the ones of the Spark NLP `Tokenizer`, and sends
+every sentence of its `document` column to the model on its own. Its tags can therefore differ from those of a
+Hugging Face pipeline for the same text, which splits the words in another way or sees the whole document at
+once.
+
 **Note:** The annotator does not split long inputs into several windows. The sub-tokens of a sentence (or of
 the document, if no sentence detector is used) that exceed `maxSentenceLength` (default `512`, at most `8192`)
 are truncated and their tokens do not get a label, like in the other token classification annotators.

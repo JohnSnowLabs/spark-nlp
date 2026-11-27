@@ -39,6 +39,12 @@ class ModernBertForTokenClassification(AnnotatorModel,
     (``is_split_into_words=True``, ``add_prefix_space=True``). The label of a
     token is the label predicted for its first sub-token.
 
+    The annotator tags the tokens of its ``token`` column, usually the ones of
+    the Spark NLP ``Tokenizer``, and sends every sentence of its ``document``
+    column to the model on its own. Its tags can therefore differ from those of
+    a HuggingFace pipeline for the same text, which splits the words in another
+    way or sees the whole document at once.
+
     For available pretrained models please see the `Models Hub
     <https://sparknlp.org/models?task=Named+Entity+Recognition>`__.
 
