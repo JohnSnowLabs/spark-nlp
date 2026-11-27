@@ -26,6 +26,7 @@ import com.johnsnowlabs.nlp.{ActivationFunction, Annotation}
 import org.slf4j.{Logger, LoggerFactory}
 
 import scala.collection.JavaConverters._
+import scala.collection.mutable
 
 /** @param onnxWrapper
   *   ModernBERT Model wrapper with ONNX Wrapper
@@ -100,10 +101,14 @@ private[johnsnowlabs] class ModernBertClassification(
             IndexedToken(content, token.begin, token.end)
         }
       // Leave room for [CLS] and [SEP]: only the pieces that are really sent to the model are
-      // kept, so that every kept piece is aligned with its own logits
-      val wordpieceTokens =
-        bertTokens.flatMap(token => bpeTokenizer.encodeWord(token)).take(maxSeqLength - 2)
-      WordpieceTokenizedSentence(wordpieceTokens)
+      // kept, so that every kept piece is aligned with its own logits. Tokens after the last
+      // kept piece are not encoded at all.
+      val maxPieces = maxSeqLength - 2
+      val wordpieceTokens = mutable.ArrayBuffer[TokenPiece]()
+      val tokens = bertTokens.iterator
+      while (wordpieceTokens.length < maxPieces && tokens.hasNext)
+        wordpieceTokens ++= bpeTokenizer.encodeWord(tokens.next())
+      WordpieceTokenizedSentence(wordpieceTokens.take(maxPieces).toArray)
     }
   }
 

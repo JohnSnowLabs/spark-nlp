@@ -18,6 +18,7 @@ package com.johnsnowlabs.nlp.annotators.classifier.dl
 
 import com.johnsnowlabs.nlp.annotators.Tokenizer
 import com.johnsnowlabs.nlp.annotators.common.{IndexedToken, TokenizedSentence}
+import com.johnsnowlabs.nlp.annotators.tokenizer.bpe.{ModernBertTokenizer, SpecialTokens}
 import com.johnsnowlabs.nlp.base.DocumentAssembler
 import com.johnsnowlabs.nlp.util.io.ResourceHelper
 import com.johnsnowlabs.nlp.{Annotation, AnnotatorType}
@@ -348,6 +349,165 @@ class ModernBertForTokenClassificationTestSpec extends AnyFlatSpec {
     }
     assert(classifier.setMaxSentenceLength(3).getMaxSentenceLength == 3)
     assert(classifier.setMaxSentenceLength(8192).getMaxSentenceLength == 8192)
+  }
+
+  /** A byte-level BPE vocabulary over the letters a to z that was not trained but made up: every
+    * pair of letters and several thousand pairs of longer symbols can be merged. As in a trained
+    * vocabulary every symbol is the result of exactly one merge, and of an earlier one than the
+    * merges that use it.
+    */
+  private lazy val madeUpVocabulary: (Map[(String, String), Int], Map[String, Int]) = {
+    val random = new scala.util.Random(1466)
+    val letters = ('a' to 'z').map(_.toString)
+    val symbols = scala.collection.mutable.ArrayBuffer[String](letters: _*)
+    val known = scala.collection.mutable.Set[String](letters: _*)
+    val merges = scala.collection.mutable.ArrayBuffer[(String, String)]()
+    def add(first: String, second: String): Unit =
+      if (known.add(first + second)) {
+        merges += ((first, second))
+        symbols += first + second
+      }
+    random.shuffle(for (first <- letters; second <- letters) yield (first, second)).foreach {
+      case (first, second) => add(first, second)
+    }
+    while (merges.length < 12000) {
+      val first = symbols(random.nextInt(symbols.length))
+      val second = symbols(random.nextInt(symbols.length))
+      if (first.length + second.length <= 4) add(first, second)
+    }
+    val pieces = Seq("[CLS]", "[SEP]", "[UNK]", "[MASK]", "[PAD]", "\u0120") ++ symbols
+    (merges.zipWithIndex.toMap, pieces.zipWithIndex.toMap)
+  }
+
+  private def randomLetters(length: Int, seed: Int): String = {
+    val random = new scala.util.Random(seed)
+    Array.fill(length)(('a' + random.nextInt(26)).toChar).mkString
+  }
+
+  "ModernBertForTokenClassification" should "encode one very long token in bounded time" taggedAs FastTest in {
+
+    val (merges, vocabulary) = madeUpVocabulary
+    val model = new com.johnsnowlabs.ml.ai.ModernBertClassification(
+      None,
+      None,
+      vocabulary("[CLS]"),
+      vocabulary("[SEP]"),
+      vocabulary("[PAD]"),
+      Map("O" -> 0),
+      merges,
+      vocabulary,
+      Map.empty)
+
+    // for example a base64 attachment inside a note, which the Tokenizer keeps as one token
+    val longToken = randomLetters(50000, seed = 1)
+    val sentence = TokenizedSentence(
+      Array(
+        IndexedToken("before", 0, 5),
+        IndexedToken(longToken, 7, 50006),
+        IndexedToken("after", 50008, 50012)),
+      0)
+
+    val start = System.nanoTime()
+    val wordPieces = model.tokenizeWithAlignment(Seq(sentence), 512, caseSensitive = true).head
+    val seconds = (System.nanoTime() - start) / 1e9
+    println(f"long token: 50000 letters encoded in $seconds%.2f s")
+
+    assert(wordPieces.tokens.length == 510)
+    assert(wordPieces.tokens.head.begin == 0 && wordPieces.tokens.last.begin == 7)
+    assert(seconds < 10, "seconds for a token of 50000 letters")
+  }
+
+  /** The tokenizer of the annotator and one that merges parts of any length with the merge loop
+    * that all BPE tokenizers share.
+    */
+  private def tokenizers(
+      merges: Map[(String, String), Int],
+      vocabulary: Map[String, Int],
+      addedTokens: Map[String, Int]): (ModernBertTokenizer, ModernBertTokenizer) = {
+    val specialTokens = SpecialTokens(
+      vocabulary,
+      startTokenString = "[CLS]",
+      endTokenString = "[SEP]",
+      unkTokenString = "[UNK]",
+      maskTokenString = "[MASK]",
+      padTokenString = "[PAD]",
+      additionalStrings = addedTokens.keys.toArray)
+    val withSharedLoop = new ModernBertTokenizer(merges, vocabulary, specialTokens) {
+      override protected val longPartLength: Int = Int.MaxValue
+    }
+    (new ModernBertTokenizer(merges, vocabulary, specialTokens), withSharedLoop)
+  }
+
+  /** Words that are longer than the limit above which the annotator merges with its own loop */
+  private def longWords: Seq[String] = {
+    val random = new scala.util.Random(7)
+    val base64 = ('A' to 'Z') ++ ('a' to 'z') ++ ('0' to '9') ++ Seq('+', '/')
+    Seq.tabulate(12)(index => randomLetters(257 + 230 * index, seed = index)) ++
+      Seq.fill(6)(Array.fill(300 + random.nextInt(2500))(base64(random.nextInt(64))).mkString) ++
+      Seq(
+        "a" * 1000,
+        "ab" * 700,
+        "abc" * 400 + "x" + "cba" * 400,
+        "-" * 900,
+        "0123456789" * 90,
+        "\u00e9t\u00e9" * 300,
+        "\u6f22\u5b57" * 400,
+        randomLetters(600, seed = 99) + "==" + randomLetters(700, seed = 98))
+  }
+
+  private def differentWords(
+      words: Seq[String],
+      tokenizer: ModernBertTokenizer,
+      withSharedLoop: ModernBertTokenizer): Seq[String] =
+    words.filter { word =>
+      val token = IndexedToken(word, 3, word.length + 2)
+      val pieces = tokenizer.encodeWord(token).toSeq
+      pieces.isEmpty || pieces != withSharedLoop.encodeWord(token).toSeq
+    }
+
+  "ModernBertForTokenClassification" should "encode a long token like the shared merge loop" taggedAs FastTest in {
+
+    val (merges, vocabulary) = madeUpVocabulary
+    val (tokenizer, withSharedLoop) = tokenizers(merges, vocabulary, Map.empty)
+    val different = differentWords(longWords, tokenizer, withSharedLoop)
+    assert(different.isEmpty, "words with other pieces")
+  }
+
+  "ModernBertForTokenClassification" should "encode a long token like the shared merge loop with the vocabulary of a model" taggedAs SlowTest in {
+
+    val (tokenizer, withSharedLoop) = tokenizers(
+      tokenClassifier.merges.getOrDefault,
+      tokenClassifier.vocabulary.getOrDefault,
+      tokenClassifier.addedTokens.getOrDefault)
+    val words = longWords
+    val different = differentWords(words, tokenizer, withSharedLoop)
+    println(
+      s"long tokens: ${words.length} words, " +
+        s"${words.length - different.length} words equal to the shared merge loop")
+    assert(different.isEmpty, "words with other pieces")
+  }
+
+  "ModernBertForTokenClassification" should "tag a document with one very long token in bounded time" taggedAs SlowTest in {
+
+    val longToken = randomLetters(50000, seed = 1)
+    val words = Seq("Mary", "lives", "in", "Berlin", ".", longToken, "John")
+    val text = words.mkString(" ")
+    var begin = 0
+    val goldenWords = words.map { word =>
+      val goldenWord = GoldenWord(word, begin, begin + word.length, "")
+      begin += word.length + 1
+      goldenWord
+    }
+    val data = toDataFrame(Seq(GoldenNote("long-token", text, goldenWords, Seq.empty)))
+
+    val start = System.nanoTime()
+    val labels = collectLabels(tokenClassifier.transform(data))("long-token")
+    val seconds = (System.nanoTime() - start) / 1e9
+    println(f"long token: document with a token of 50000 letters tagged in $seconds%.2f s")
+
+    // the long token fills the rest of the window, the word after it gets no label
+    assert(labels.map(_.begin) == goldenWords.take(6).map(_.s16))
+    assert(seconds < 60, "seconds for a document with a token of 50000 letters")
   }
 
   "ModernBertForTokenClassification" should "predict the same tags with another batch size" taggedAs SlowTest in {

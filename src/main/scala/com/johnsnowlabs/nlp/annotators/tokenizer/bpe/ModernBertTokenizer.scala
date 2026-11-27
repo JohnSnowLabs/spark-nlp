@@ -20,6 +20,7 @@ import com.johnsnowlabs.nlp.annotators.common.{IndexedToken, TokenPiece}
 
 import java.nio.charset.Charset
 import java.text.Normalizer
+import scala.collection.mutable
 import scala.collection.mutable.ListBuffer
 import scala.util.matching.Regex
 
@@ -149,6 +150,85 @@ class ModernBertTokenizer(
       .mkString("|")
       .r
 
+  /** Parts of a word (see `encodeWord`) with more characters than this are merged by
+    * `mergeLongWord`, shorter ones by `performMerges` like everywhere else.
+    */
+  protected val longPartLength: Int = 256
+
+  /** Does the BPE merges for a long sequence of symbols.
+    *
+    * `performMerges` looks at every pair of the word again after each merge. That is fine for
+    * words, but takes minutes for a single token of some ten thousand characters, for example a
+    * base64 attachment inside a text. Here the pairs that can be merged wait in a queue, ordered
+    * by rank and then by position, and a merge only adds the two pairs it creates, which is how
+    * the HuggingFace implementation works. For the merges of a trained vocabulary both give the
+    * same pieces.
+    *
+    * @param symbols
+    *   The word as single symbols
+    * @return
+    *   The merged pieces
+    */
+  protected def mergeLongWord(symbols: Array[String]): Array[String] = {
+    val word = symbols.clone()
+    // the symbols form a linked list, a merged away symbol is null
+    val previous = Array.tabulate(word.length)(index => index - 1)
+    val next =
+      Array.tabulate(word.length)(index => if (index + 1 < word.length) index + 1 else -1)
+    // (rank, position of the first symbol, merged symbol)
+    val queue = mutable.PriorityQueue.empty[(Int, Int, String)](
+      Ordering.by[(Int, Int, String), (Int, Int)](entry => (entry._1, entry._2)).reverse)
+
+    def enqueue(position: Int): Unit =
+      if (position >= 0 && next(position) >= 0) {
+        val (first, second) = (word(position), word(next(position)))
+        bpeRanks
+          .get((first, second))
+          .foreach(rank => queue.enqueue((rank, position, first + second)))
+      }
+
+    word.indices.foreach(enqueue)
+    while (queue.nonEmpty) {
+      val (_, position, merged) = queue.dequeue()
+      val following = if (word(position) == null) -1 else next(position)
+      // an entry is outdated if one of its two symbols was merged in the meantime
+      val isCurrent = following >= 0 && bpeRanks.contains((word(position), word(following))) &&
+        word(position) + word(following) == merged
+      if (isCurrent) {
+        word(position) = merged
+        word(following) = null
+        next(position) = next(following)
+        if (next(position) >= 0) previous(next(position)) = position
+        enqueue(previous(position))
+        enqueue(position)
+      }
+    }
+    word.filter(_ != null)
+  }
+
+  /** Encodes a part of a word that is longer than `longPartLength`. Gives the pieces of `bpe`,
+    * without its offsets, which `encodeWord` does not use.
+    */
+  private def bpeLongPart(indToken: IndexedToken): Array[TokenPiece] = {
+    val symbols = indToken.token
+      .getBytes("UTF-8")
+      .map(byte => bytesToUnicodeMapping(byte & 0xff))
+    mergeLongWord(symbols).zipWithIndex.map { case (subWord, index) =>
+      // like in bpe, the synthetic leading space is not part of the stored wordpiece
+      val wordpiece =
+        if (index == 0 && indToken.token.startsWith(" ") && subWord.startsWith("\u0120"))
+          subWord.substring(1)
+        else subWord
+      TokenPiece(
+        wordpiece,
+        indToken.token,
+        vocab.getOrElse(subWord, specialTokens.unk.id),
+        isWordStart = index == 0,
+        indToken.begin,
+        indToken.end)
+    }
+  }
+
   /** Encodes a single, already tokenized word the way the HuggingFace tokenizer does when it is
     * called with `is_split_into_words=True` and `add_prefix_space=True`: special and added tokens
     * of the vocabulary that occur in the word are mapped to their ids directly. Every remaining
@@ -164,6 +244,9 @@ class ModernBertTokenizer(
     * All returned pieces carry the indexes of the given token. Only the first piece is marked as
     * word start.
     *
+    * A part of more than `longPartLength` characters is merged by `mergeLongWord`, so that a very
+    * long token does not take minutes to encode.
+    *
     * @param indToken
     *   The word to encode, without a leading space
     * @return
@@ -178,7 +261,10 @@ class ModernBertTokenizer(
       byteLevelPattern
         .findAllIn(textWithPrefix)
         .toArray
-        .flatMap(part => bpe(IndexedToken(part, indToken.begin, indToken.end)))
+        .flatMap { part =>
+          val partToken = IndexedToken(part, indToken.begin, indToken.end)
+          if (part.length > longPartLength) bpeLongPart(partToken) else bpe(partToken)
+        }
     }
 
     def encodeAddedToken(content: String): TokenPiece =
