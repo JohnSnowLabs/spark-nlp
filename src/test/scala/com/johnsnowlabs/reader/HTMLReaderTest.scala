@@ -372,11 +372,36 @@ class HTMLReaderTest extends AnyFlatSpec {
         |<p class=MsoNormal><span style='font-size:11.0pt'>Hi Alex,<o:p></o:p></span></p>
         |<p class=MsoNormal><span style='font-size:11.0pt'>Thanks for the update.<o:p></o:p></span></p>
         |<p>Plain <span>nested <i>deeper</i></span> text</p>
+        |<p class=MsoNormal><span>Hyper</span><span>tension</span> noted<br>next line</p>
         |</body></html>""".stripMargin
 
     val contents = new HTMLReader().htmlToHTMLElement(html).map(_.content).toSeq
 
-    assert(contents == Seq("Hi Alex,", "Thanks for the update.", "Plain nested deeper text"))
+    assert(
+      contents == Seq(
+        "Hi Alex,",
+        "Thanks for the update.",
+        "Plain nested deeper text",
+        "Hypertension noted next line"))
+  }
+
+  it should "decode file bytes by BOM, UTF-8 validity, then declared charset" taggedAs FastTest in {
+    import com.johnsnowlabs.partition.util.PartitionHelper.decodeText
+    val eAcute = 0xe9.toChar
+    def html(charset: String) =
+      s"<html><head><meta charset=$charset></head><body><p>caf$eAcute</p></body></html>"
+    val xml = s"""<?xml version="1.0" encoding="ISO-8859-1"?><note>caf$eAcute</note>"""
+
+    assert(decodeText(html("windows-1252").getBytes("windows-1252")) == html("windows-1252"))
+    assert(decodeText(xml.getBytes("ISO-8859-1")) == xml)
+    // plain text with no declaration keeps the old lossy UTF-8 decoding
+    assert(decodeText(s"caf$eAcute".getBytes("ISO-8859-1")) == s"caf${0xfffd.toChar}")
+  }
+
+  it should "not flag valid HTML with a stray NUL as an encoding error" taggedAs FastTest in {
+    val html = s"<html><body><script>var s='${0.toChar}'</script></body></html>"
+
+    assert(new HTMLReader().htmlToHTMLElement(html).isEmpty)
   }
 
   it should "decode UTF-16 BOM and meta-declared charsets in HTML files" taggedAs FastTest in {

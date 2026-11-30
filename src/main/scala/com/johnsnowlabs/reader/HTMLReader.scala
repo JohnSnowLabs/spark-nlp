@@ -17,7 +17,7 @@ package com.johnsnowlabs.reader
 
 import com.johnsnowlabs.nlp.util.io.ResourceHelper
 import com.johnsnowlabs.nlp.util.io.ResourceHelper.{isValidURL, validFile}
-import com.johnsnowlabs.partition.util.PartitionHelper.{datasetWithBinaryFile, decodeText}
+import com.johnsnowlabs.partition.util.PartitionHelper.datasetWithTextFile
 import com.johnsnowlabs.reader.util.HTMLParser
 import com.johnsnowlabs.reader.util.HTMLParser.tableElementToJson
 import org.apache.spark.sql.DataFrame
@@ -25,15 +25,11 @@ import org.apache.spark.sql.functions.{col, udf}
 import org.jsoup.Jsoup
 import org.jsoup.nodes.{Document, Element, Node, TextNode}
 
-import java.io.ByteArrayInputStream
 import java.net.SocketTimeoutException
-import java.nio.ByteBuffer
-import java.nio.charset.StandardCharsets
 import java.util.UUID
 import scala.collection.JavaConverters._
 import scala.collection.mutable
 import scala.collection.mutable.ArrayBuffer
-import scala.util.Try
 import scala.util.control.NonFatal
 
 /** Class to parse and read HTML files.
@@ -124,8 +120,7 @@ class HTMLReader(
   def read(inputSource: String): DataFrame = {
     ResourceHelper match {
       case _ if validFile(inputSource) && !inputSource.startsWith("http") =>
-        val htmlDf = datasetWithBinaryFile(spark, inputSource)
-          .withColumn("content", decodeHtmlUDF(col("content")))
+        val htmlDf = datasetWithTextFile(spark, inputSource)
           .withColumn(outputColumn, parseHtmlUDF(col("content")))
         if (storeContent) htmlDf.select("path", "content", outputColumn)
         else htmlDf.select("path", outputColumn)
@@ -159,28 +154,13 @@ class HTMLReader(
       .withColumn(outputColumn, parseURLUDF(col("url")))
   }
 
-  private val decodeHtmlUDF = udf((bytes: Array[Byte]) => decodeHtml(bytes))
-
-  /** Valid UTF-8 and BOM-marked UTF-16 decode as in [[decodeText]]. Anything else, e.g. the
-    * windows-1252 that Word and Outlook often save, uses the charset jsoup reads from the
-    * `<meta>` tag instead of turning every non-ASCII character into U+FFFD. A declared UTF-16/32
-    * without a BOM is ignored, as browsers do, since these bytes are clearly 8-bit.
-    */
-  private def decodeHtml(bytes: Array[Byte]): String = {
-    val text = decodeText(bytes)
-    def isUtf8 = Try(StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes))).isSuccess
-    if (!text.contains(0xfffd.toChar) || isUtf8) text
-    else {
-      val declared = Jsoup.parse(new ByteArrayInputStream(bytes), null, "").charset()
-      if (declared.name.startsWith("UTF-")) text else new String(bytes, declared)
-    }
-  }
-
   private val parseHtmlUDF = udf((html: String) => parseHtml(html))
 
   private def parseHtml(html: String): Array[HTMLElement] = {
     val elements = startTraversalFromBody(Jsoup.parse(html))
-    if (elements.isEmpty && html.indexOf('\u0000') >= 0)
+    // UTF-16 read as 8-bit puts a NUL in every other char; a stray NUL in valid HTML doesn't
+    def looksLikeUtf16 = html.count(_ == '\u0000') * 4 > html.length
+    if (elements.isEmpty && looksLikeUtf16)
       Array(
         HTMLElement(
           ElementType.ERROR,
@@ -367,14 +347,17 @@ class HTMLReader(
           .hidden
         if (!isHiddenNode) {
           node match {
+            // Text nodes keep their own spacing and are joined as-is, like a browser renders
+            // them, so a word Word splits across runs (<span>Hyper</span><span>tension</span>)
+            // stays one word.
             case textNode: TextNode =>
               trackingNodes(textNode).visited = true
-              val text = textNode.text().trim
-              if (text.nonEmpty) textBuffer += text
+              textBuffer += textNode.text()
 
             case elem: Element =>
               // own text arrives via the child TextNodes; adding ownText() too duplicated it
               trackingNodes(elem).visited = true
+              if (elem.tagName() == "br") textBuffer += " "
               elem.childNodes().asScala.foreach(traverseAndCollect)
 
             case _ => // Ignore other node types
@@ -383,7 +366,7 @@ class HTMLReader(
       }
 
       nodes.foreach(traverseAndCollect)
-      textBuffer.mkString(" ").replaceAll("\\s+", " ").trim
+      textBuffer.mkString.replaceAll("\\s+", " ").trim
     }
 
     /** Computes metadata for an HTML element (typically an <img> tag), including DOM path and
