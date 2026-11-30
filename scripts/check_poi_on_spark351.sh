@@ -39,7 +39,8 @@ public class CheckPoi {
   static boolean check(String name, Dataset<Row> df, String column) {
     Dataset<Row> elements = df.selectExpr("explode(" + column + ") as e");
     long total = elements.count();
-    java.util.List<Row> errors = elements.where("e.elementType = 'ERROR'").selectExpr("e.content").collectAsList();
+    // ElementType.ERROR is "Error"
+    java.util.List<Row> errors = elements.where("e.elementType = 'Error'").selectExpr("e.content").collectAsList();
     boolean ok = total > 0 && errors.isEmpty();
     System.out.println(name + ": " + (ok ? "OK, " + total + " elements" : "FAIL " + errors));
     return ok;
