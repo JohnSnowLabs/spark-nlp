@@ -74,7 +74,6 @@ lazy val utilDependencies = Seq(
     exclude ("org.apache.logging.log4j", "log4j-api"),
   scratchpad
     exclude ("org.apache.logging.log4j", "log4j-api"),
-  commonsIo,
   pdfBox,
   flexmark,
   tagSoup,
@@ -153,13 +152,11 @@ lazy val root = (project in file("."))
 (assembly / assemblyShadeRules) := Seq(
   ShadeRule.rename("org.apache.http.**" -> "org.apache.httpShaded@1").inAll,
   ShadeRule.rename("com.amazonaws.**" -> "com.amazonaws.ShadedByJSL@1").inAll,
-  // POI needs commons-io >= 2.16 and a newer commons-compress than Spark 3.5.1 ships,
-  // and Spark puts its own copies first on the classpath (SPARKNLP-1460)
+  // POI needs newer commons-io and commons-compress than Spark 3.5.0/3.5.1 ship,
+  // and Spark loads its own copies first (SPARKNLP-1460)
+  ShadeRule.rename("org.apache.commons.io.**" -> "org.apache.commons.ioShadedByJSL.@1").inAll,
   ShadeRule
-    .rename("org.apache.commons.io.**" -> "com.johnsnowlabs.shaded.org.apache.commons.io.@1")
-    .inAll,
-  ShadeRule
-    .rename("org.apache.commons.compress.**" -> "com.johnsnowlabs.shaded.org.apache.commons.compress.@1")
+    .rename("org.apache.commons.compress.**" -> "org.apache.commons.compressShadedByJSL.@1")
     .inAll)
 
 (assembly / assemblyOption) := (assembly / assemblyOption).value.withIncludeScala(includeScala =

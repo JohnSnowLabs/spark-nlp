@@ -247,7 +247,15 @@ Spark NLP provides comprehensive support for common document formats through its
 
 For explicit ODT parsing, set `contentType` to `application/vnd.oasis.opendocument.text`.
 
-Word, PowerPoint and Excel files are parsed with Apache POI, which needs `commons-io` 2.16+ and `commons-compress` 1.27+. The Spark NLP fat jar ships its own relocated copies. If you install Spark NLP through Maven coordinates (`--packages` / `spark.jars.packages`) on a Spark version that ships an older `commons-io` (for example Spark 3.5.1, which has 2.13.0), reading these files fails with `NoSuchMethodError: org.apache.commons.io.input.BoundedInputStream.builder()`. Use the fat jar, or put `commons-io` 2.18.0 and `commons-compress` 1.27.1 ahead of Spark's copies (for example with `spark.driver.extraClassPath` and `spark.executor.extraClassPath`).
+Word, PowerPoint and Excel files are parsed with Apache POI, which needs `commons-io` 2.16+ and `commons-compress` 1.27+. Spark 3.5.0 and 3.5.1 ship `commons-io` 2.13.0 and `commons-compress` 1.23.0 and load them first. With the Maven package (`--packages` or `spark.jars.packages`, which `sparknlp.start()` uses), reading these files on those Spark versions returns an `ERROR` element that describes this conflict. There are two ways around it:
+
+- Use the Spark NLP fat jar instead of the Maven package, for example `--jars spark-nlp-assembly-<version>.jar` or `spark.jars`. It carries its own relocated copies of both libraries. This is the simplest option.
+- Keep the Maven package and put newer copies ahead of Spark's on every node. Download `commons-io-2.18.0.jar` and `commons-compress-1.27.1.jar` from Maven Central to the same local path on the driver and on every worker, then set:
+
+```
+spark.driver.extraClassPath   /opt/jars/commons-io-2.18.0.jar:/opt/jars/commons-compress-1.27.1.jar
+spark.executor.extraClassPath /opt/jars/commons-io-2.18.0.jar:/opt/jars/commons-compress-1.27.1.jar
+```
 
 </div><div class="h3-box" markdown="1">
 
