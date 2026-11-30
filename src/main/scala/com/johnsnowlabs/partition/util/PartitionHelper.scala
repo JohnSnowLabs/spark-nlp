@@ -16,9 +16,13 @@
 package com.johnsnowlabs.partition.util
 
 import org.apache.spark.sql.{DataFrame, SparkSession}
+import org.jsoup.Jsoup
 
+import java.io.ByteArrayInputStream
+import java.nio.ByteBuffer
 import java.nio.charset.{Charset, StandardCharsets}
 import java.nio.file.Files
+import scala.util.Try
 
 object PartitionHelper {
 
@@ -40,14 +44,27 @@ object PartitionHelper {
       .toDF("path", "content")
   }
 
-  /** UTF-8 (as wholeTextFiles did), unless a UTF-16 BOM is present, e.g. Word's "Save as Web
-    * Page" output. The UTF_16 decoder reads the BOM's byte order and strips it.
+  /** Decodes file bytes, keeping valid UTF-8 exactly as wholeTextFiles did.
+    *   - A UTF-16 BOM (Word's "Save as Web Page" with Unicode) decodes as UTF-16.
+    *   - Valid UTF-8 decodes as UTF-8, whatever a `<meta>` tag claims.
+    *   - Otherwise the charset declared by an HTML `<meta>` or XML declaration in the first 64 KB
+    *     is used, e.g. the windows-1252 Word and Outlook often save. A declared UTF-16/32 is
+    *     ignored, as browsers do, since these bytes have no BOM.
+    *   - With no usable declaration, invalid bytes become U+FFFD as before.
     */
   def decodeText(bytes: Array[Byte]): String = {
     val utf16Bom = bytes.length >= 2 &&
       ((bytes(0) == 0xff.toByte && bytes(1) == 0xfe.toByte) ||
         (bytes(0) == 0xfe.toByte && bytes(1) == 0xff.toByte))
-    new String(bytes, if (utf16Bom) StandardCharsets.UTF_16 else StandardCharsets.UTF_8)
+    if (utf16Bom) new String(bytes, StandardCharsets.UTF_16)
+    else
+      Try(StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString)
+        .getOrElse {
+          val head = new ByteArrayInputStream(bytes, 0, math.min(bytes.length, 64 * 1024))
+          val declared = Jsoup.parse(head, null, "").charset()
+          val charset = if (declared.name.startsWith("UTF-")) StandardCharsets.UTF_8 else declared
+          new String(bytes, charset)
+        }
   }
 
   def isStringContent(contentType: String): Boolean = {
