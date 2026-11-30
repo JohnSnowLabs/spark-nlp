@@ -17,7 +17,7 @@ package com.johnsnowlabs.nlp.annotators.seq2seq
 
 import com.johnsnowlabs.nlp.LightPipeline
 import com.johnsnowlabs.nlp.annotators.sbd.pragmatic.SentenceDetector
-import com.johnsnowlabs.tags.SlowTest
+import com.johnsnowlabs.tags.{Generation, ONNX, SlowTest, Text}
 import org.apache.spark.ml.{Pipeline, PipelineModel}
 import org.apache.spark.sql.Row
 import org.scalatest.flatspec.AnyFlatSpec
@@ -27,7 +27,7 @@ import org.scalatest.flatspec.AnyFlatSpec
   */
 class SummarizationExtractiveE2ESpec extends AnyFlatSpec with SummarizationE2EBase {
 
-  "Summarization extractive (e2e)" should "handle real documents of every size with correct metadata" taggedAs SlowTest in {
+  "Summarization extractive (e2e)" should "handle real documents of every size with correct metadata" taggedAs (SlowTest, ONNX, Generation, Text) in {
     val data = df(shortDoc, swiftDoc, wikiDoc, darwinDoc)
     val fitted = fit(summarizer("extractive").setMaxSummaryLength(80), data)
 
@@ -104,7 +104,7 @@ class SummarizationExtractiveE2ESpec extends AnyFlatSpec with SummarizationE2EBa
 
   // Gap #1 — a single row can hold several DOCUMENT annotations (e.g. from SentenceDetector);
   // each must get its own summary. Exercises the per-document mapping in the extractive UDF.
-  it should "emit one summary per DOCUMENT annotation when a row holds several" taggedAs SlowTest in {
+  it should "emit one summary per DOCUMENT annotation when a row holds several" taggedAs (SlowTest, ONNX, Generation, Text) in {
     val doc = documentAssembler
     val sentences = new SentenceDetector()
       .setInputCols("document")

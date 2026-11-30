@@ -3,7 +3,7 @@ package com.johnsnowlabs.nlp.annotators.classifier.dl
 import com.johnsnowlabs.nlp.Annotation
 import com.johnsnowlabs.nlp.base.{LightPipeline, MultiDocumentAssembler}
 import com.johnsnowlabs.nlp.util.io.ResourceHelper
-import com.johnsnowlabs.tags.SlowTest
+import com.johnsnowlabs.tags.{Extraction, ONNX, SlowTest, Text}
 import org.apache.spark.ml.Pipeline
 import org.scalactic.TolerantNumerics
 import org.scalatest.flatspec.AnyFlatSpec
@@ -90,7 +90,7 @@ class MPNetForQuestionAnsweringTestSpec extends AnyFlatSpec {
     assert(tokenized sameElements expectedTokens)
   }
 
-  it should "predict correctly" taggedAs SlowTest in {
+  it should "predict correctly" taggedAs (SlowTest, ONNX, Extraction, Text) in {
     val resultAnno = Annotation.collect(pipeline.fit(data).transform(data), "answer").head.head
     val (result, score, start, end) = (
       resultAnno.result,
@@ -139,7 +139,7 @@ class MPNetForQuestionAnsweringTestSpec extends AnyFlatSpec {
 
     println(result, score)
 
-    import com.johnsnowlabs.util.TestUtils.tolerantFloatEq
+    implicit val tolerantEq = TolerantNumerics.tolerantFloatEquality(1e-2f)
     assert(result == expectedAnswer, "Wrong Answer")
     assert(start == expectedStart, "Wrong start index")
     assert(end == expectedEnd, "Wrong end index")

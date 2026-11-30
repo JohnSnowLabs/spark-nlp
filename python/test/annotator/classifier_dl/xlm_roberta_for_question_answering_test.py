@@ -30,6 +30,9 @@ class XlmRoBertaForQuestionAnsweringTestSpec(unittest.TestCase, HasMaxSentenceLe
             .setOutputCol("answer") \
             .setCaseSensitive(False)
 
+    @pytest.mark.onnx
+    @pytest.mark.extraction
+    @pytest.mark.text
     def test_run(self):
         documentAssembler = MultiDocumentAssembler() \
             .setInputCols(["question", "context"]) \

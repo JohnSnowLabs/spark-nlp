@@ -19,7 +19,7 @@ package com.johnsnowlabs.nlp.embeddings
 import com.johnsnowlabs.nlp.Annotation
 import com.johnsnowlabs.nlp.base.DocumentAssembler
 import com.johnsnowlabs.nlp.util.io.ResourceHelper
-import com.johnsnowlabs.tags.SlowTest
+import com.johnsnowlabs.tags.{Embeddings, ONNX, SlowTest, Text}
 import com.johnsnowlabs.util.{Benchmark, JsonParser}
 import org.apache.spark.ml.{Pipeline, PipelineModel}
 import org.apache.spark.sql.functions.{col, size}
@@ -50,7 +50,7 @@ class BGEM3EmbeddingsTestSpec extends AnyFlatSpec {
     }
   }
 
-  "BGE-M3 Embeddings" should "correctly embed multilingual sentences" taggedAs SlowTest in {
+  "BGE-M3 Embeddings" should "correctly embed multilingual sentences" taggedAs (SlowTest, ONNX, Embeddings, Text) in {
 
     import ResourceHelper.spark.implicits._
 
@@ -87,7 +87,7 @@ class BGEM3EmbeddingsTestSpec extends AnyFlatSpec {
     assert(sizesArray.forall(_ == 1024))
   }
 
-  it should "produce sparse lexical weights in the metadata when enabled" taggedAs SlowTest in {
+  it should "produce sparse lexical weights in the metadata when enabled" taggedAs (SlowTest, ONNX, Embeddings, Text) in {
 
     import ResourceHelper.spark.implicits._
 

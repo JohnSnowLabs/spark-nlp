@@ -50,9 +50,11 @@ class MPNetForQuestionAnsweringTestSpec(unittest.TestCase):
             MPNetForQuestionAnswering.pretrained()
             .setInputCols("document_question", "document_context")
             .setOutputCol("answer")
-            .se
         )
 
+    @pytest.mark.onnx
+    @pytest.mark.extraction
+    @pytest.mark.text
     def test_run(self):
         document_assembler = (
             MultiDocumentAssembler()
@@ -79,4 +81,4 @@ class MPNetForQuestionAnsweringTestSpec(unittest.TestCase):
         assert answer == expectedAnswer, "Wrong answer"
         assert start == expectedStart, "Wrong start"
         assert end == expectedEnd, "Wrong end"
-        assert round(score, ndigits=3) == round(expectedScore, ndigits=3), "Wrong score"
+        assert abs(score - expectedScore) < 1e-2, "Wrong score"

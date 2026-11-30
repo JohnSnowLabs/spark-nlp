@@ -30,6 +30,9 @@ class DistilBertForQuestionAnsweringTestSpec(unittest.TestCase, HasMaxSentenceLe
             .setOutputCol("answer") \
             .setCaseSensitive(False)
 
+    @pytest.mark.onnx
+    @pytest.mark.extraction
+    @pytest.mark.text
     def test_run(self):
         documentAssembler = MultiDocumentAssembler() \
             .setInputCols(["question", "context"]) \
@@ -39,6 +42,7 @@ class DistilBertForQuestionAnsweringTestSpec(unittest.TestCase, HasMaxSentenceLe
 
         pipeline = Pipeline().setStages([
             documentAssembler,
+            questionAnswering,
         ])
 
         data = SparkContextForTest.spark.createDataFrame(

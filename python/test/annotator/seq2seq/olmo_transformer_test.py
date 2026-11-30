@@ -25,6 +25,9 @@ class OLMoTransformerTextGenerationTestSpec(unittest.TestCase):
     def setUp(self):
         self.spark = SparkContextForTest.spark
 
+    @pytest.mark.onnx
+    @pytest.mark.generation
+    @pytest.mark.text
     def runTest(self):
         data = self.spark.createDataFrame([
             [1, """Leonardo Da Vinci invented the microscope?""".strip().replace("\n", " ")]]).toDF("id", "text")

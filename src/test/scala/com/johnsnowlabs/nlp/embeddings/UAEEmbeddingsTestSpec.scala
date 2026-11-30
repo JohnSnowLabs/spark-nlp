@@ -3,7 +3,7 @@ package com.johnsnowlabs.nlp.embeddings
 import com.johnsnowlabs.nlp.base.LightPipeline
 import com.johnsnowlabs.nlp.{Annotation, DocumentAssembler, EmbeddingsFinisher}
 import com.johnsnowlabs.nlp.util.io.ResourceHelper
-import com.johnsnowlabs.tags.SlowTest
+import com.johnsnowlabs.tags.{Embeddings, ONNX, SlowTest, Text}
 import org.apache.spark.ml.Pipeline
 import org.scalatest.flatspec.AnyFlatSpec
 import com.johnsnowlabs.util.TestUtils.tolerantFloatEq
@@ -50,7 +50,7 @@ class UAEEmbeddingsTestSpec extends AnyFlatSpec {
       }
   }
 
-  it should "work with default (cls) pooling" taggedAs SlowTest in {
+  it should "work with default (cls) pooling" taggedAs (SlowTest, ONNX, Embeddings, Text) in {
     val expected: Array[Array[Float]] = Array(
       Array(0.50387836f, 0.5861595f, 0.35129607f, -0.76046336f, -0.32446113f, -0.11767582f,
         0.49193293f, 0.58396333f, 0.8440052f, 0.3409165f, 0.02228897f, 0.3270517f, -0.3040624f,

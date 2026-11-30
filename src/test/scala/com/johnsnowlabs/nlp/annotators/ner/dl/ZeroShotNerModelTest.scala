@@ -22,7 +22,7 @@ import com.johnsnowlabs.nlp.annotator._
 import com.johnsnowlabs.nlp.annotators.classifier.dl.RoBertaForQuestionAnswering
 import com.johnsnowlabs.nlp.util.io.ResourceHelper
 import com.johnsnowlabs.nlp.{Annotation, AnnotatorType}
-import com.johnsnowlabs.tags.SlowTest
+import com.johnsnowlabs.tags.{Extraction, ONNX, SlowTest, TensorFlow, Text}
 import org.apache.spark.ml.Pipeline
 import org.apache.spark.sql.functions._
 import org.scalatest.flatspec.AnyFlatSpec
@@ -30,7 +30,7 @@ import org.scalatest.flatspec.AnyFlatSpec
 class ZeroShotNerModelTest extends AnyFlatSpec {
   import ResourceHelper.spark.implicits._
 
-  "ZeroShotNerModel" should "load a RoBertaForQuestionAnswering instance via pretrained" taggedAs SlowTest in {
+  "ZeroShotNerModel" should "load a RoBertaForQuestionAnswering instance via pretrained" taggedAs (SlowTest, ONNX, Extraction, Text) in {
     ZeroShotNerModel
       .pretrained("roberta_base_qa_squad2", "en", "public/models")
       .isInstanceOf[ZeroShotNerModel]
@@ -54,7 +54,7 @@ class ZeroShotNerModelTest extends AnyFlatSpec {
 
   }
 
-  "ZeroShotRobertaNer" should "run zero shot NER and check the number of entities returned" taggedAs SlowTest in {
+  "ZeroShotRobertaNer" should "run zero shot NER and check the number of entities returned" taggedAs (SlowTest, ONNX, TensorFlow, Extraction, Text) in {
     val documentAssembler = new DocumentAssembler()
       .setInputCol("text")
       .setOutputCol("document")
@@ -132,7 +132,7 @@ class ZeroShotNerModelTest extends AnyFlatSpec {
     * \- the fix also touches the ONNX attention mask, which the TensorFlow path alone can't
     * exercise.
     */
-  "ZeroShotNerClassification" should "decode a batch exactly as it decodes one row at a time, on both engines" taggedAs SlowTest in {
+  "ZeroShotNerClassification" should "decode a batch exactly as it decodes one row at a time, on both engines" taggedAs (SlowTest, ONNX, TensorFlow, Extraction, Text) in {
     val text = "My name is Clara, I live in New York and Hellen lives in Paris."
     val questions = Seq(
       "What is his name?",

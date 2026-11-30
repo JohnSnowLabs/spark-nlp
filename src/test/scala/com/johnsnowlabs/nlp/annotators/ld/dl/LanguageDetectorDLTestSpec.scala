@@ -21,7 +21,7 @@ import com.johnsnowlabs.nlp.annotators.sbd.pragmatic.SentenceDetector
 import com.johnsnowlabs.nlp.annotators.sentence_detector_dl.SentenceDetectorDLModel
 import com.johnsnowlabs.nlp.base.{DocumentAssembler, LightPipeline}
 import com.johnsnowlabs.nlp.util.io.ResourceHelper
-import com.johnsnowlabs.tags.SlowTest
+import com.johnsnowlabs.tags.{Classification, ONNX, SlowTest, Text}
 import org.apache.spark.ml.{Pipeline, PipelineModel}
 import org.json4s._
 import org.json4s.jackson.JsonMethods.parse
@@ -123,7 +123,7 @@ class LanguageDetectorDLTestSpec extends AnyFlatSpec {
 
   private val labels = Seq("eng_Latn", "cmn_Hani", "spa_Latn", "vie_Latn", "tgl_Latn", "zxx_Code")
 
-  "LanguageDetectorDL with GlotLID v4" should "load with the pretrained settings" taggedAs SlowTest in {
+  "LanguageDetectorDL with GlotLID v4" should "load with the pretrained settings" taggedAs (SlowTest, ONNX, Classification, Text) in {
     assert(glotlid.getEngine == "onnx")
     assert(glotlid.getThreshold == 0.7f)
     assert(glotlid.getThresholdLabel == "unk")
@@ -134,13 +134,13 @@ class LanguageDetectorDLTestSpec extends AnyFlatSpec {
     assert(glotlid.getLanguage.length == 2060)
   }
 
-  it should "detect the language of each text" taggedAs SlowTest in {
+  it should "detect the language of each text" taggedAs (SlowTest, ONNX, Classification, Text) in {
     val annotations = detect(configured(), texts)
     assert(annotations.map(_.result) == labels)
     assert(annotations.forall(_.metadata("confidence").toFloat >= 0.7f))
   }
 
-  it should "give fastText's top label and scores" taggedAs SlowTest in {
+  it should "give fastText's top label and scores" taggedAs (SlowTest, ONNX, Classification, Text) in {
     val annotations = detect(
       configured(threshold = 0f, scriptPooling = false, minLetters = 0, topK = 0),
       reference.map(s => (s \ "text").extract[String]))
@@ -240,7 +240,7 @@ class LanguageDetectorDLTestSpec extends AnyFlatSpec {
     assert(result("language") == Seq("eng_Latn"))
   }
 
-  "LanguageDetectorDL with GlotLID v4 int8" should "detect the language of each text" taggedAs SlowTest in {
+  "LanguageDetectorDL with GlotLID v4 int8" should "detect the language of each text" taggedAs (SlowTest, ONNX, Classification, Text) in {
     val languageDetector = LanguageDetectorDL
       .pretrained("ld_glotlid_v4_int8", "xx")
       .setInputCols("document")

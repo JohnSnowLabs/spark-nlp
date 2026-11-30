@@ -33,6 +33,9 @@ class BertEmbeddingsTestSpec(unittest.TestCase, HasMaxSentenceLengthTests):
             .setInputCols(["sentence", "token"]) \
             .setOutputCol("embeddings")
 
+    @pytest.mark.onnx
+    @pytest.mark.embeddings
+    @pytest.mark.text
     def test_run(self):
         document_assembler = DocumentAssembler() \
             .setInputCol("text") \

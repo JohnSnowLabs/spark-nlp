@@ -34,6 +34,9 @@ class BGEM3EmbeddingsTestSpec(unittest.TestCase):
     def setUp(self):
         self.spark = SparkContextForTest.spark
 
+    @pytest.mark.onnx
+    @pytest.mark.embeddings
+    @pytest.mark.text
     def test_multilingual_dense(self):
         data = self.spark.createDataFrame([
             [1, "How much protein should a female eat?"],
@@ -60,6 +63,9 @@ class BGEM3EmbeddingsTestSpec(unittest.TestCase):
         for row in sizes:
             self.assertEqual(row["size"], 1024)
 
+    @pytest.mark.onnx
+    @pytest.mark.embeddings
+    @pytest.mark.text
     def test_sparse_embeddings(self):
         data = self.spark.createDataFrame(
             [["BGE-M3 supports both dense and sparse retrieval."]]

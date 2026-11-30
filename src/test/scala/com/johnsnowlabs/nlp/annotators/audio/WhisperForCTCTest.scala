@@ -4,7 +4,7 @@ import com.johnsnowlabs.nlp.annotator.Tokenizer
 import com.johnsnowlabs.nlp.base.LightPipeline
 import com.johnsnowlabs.nlp.util.io.ResourceHelper
 import com.johnsnowlabs.nlp.{Annotation, AnnotationAudio, AnnotatorType, AudioAssembler}
-import com.johnsnowlabs.tags.SlowTest
+import com.johnsnowlabs.tags.{Audio, ONNX, SlowTest, SpeechRecognition}
 import org.apache.spark.ml.Pipeline
 import org.apache.spark.sql.{Dataset, Row, SparkSession}
 import org.scalatest.flatspec.AnyFlatSpec
@@ -62,7 +62,7 @@ trait WhisperForCTCBehaviors { this: AnyFlatSpec =>
   val rawFloats: Array[Float]
 
   def correctTranscriber(model: => WhisperForCTC, engine: => String): Unit = {
-    it should s"correctly transform speech to text from already processed audio files ($engine)" taggedAs SlowTest in {
+    it should s"correctly transform speech to text from already processed audio files ($engine)" taggedAs (SlowTest, ONNX, SpeechRecognition, Audio) in {
       val pipeline: Pipeline = new Pipeline().setStages(Array(audioAssembler, model))
 
       processedAudioFloats.printSchema()
@@ -91,7 +91,7 @@ trait WhisperForCTCBehaviors { this: AnyFlatSpec =>
 
     }
 
-    it should s"correctly work with Tokenizer ($engine)" taggedAs SlowTest in {
+    it should s"correctly work with Tokenizer ($engine)" taggedAs (SlowTest, ONNX, SpeechRecognition, Audio) in {
 
       val token = new Tokenizer()
         .setInputCols("document")

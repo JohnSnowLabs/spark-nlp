@@ -20,7 +20,7 @@ import com.johnsnowlabs.nlp.annotators.{StopWordsCleaner, Tokenizer}
 import com.johnsnowlabs.nlp.base.DocumentAssembler
 import com.johnsnowlabs.nlp.training.CoNLL
 import com.johnsnowlabs.nlp.util.io.ResourceHelper
-import com.johnsnowlabs.tags.SlowTest
+import com.johnsnowlabs.tags.{Embeddings, ONNX, SlowTest, Text}
 import com.johnsnowlabs.util.Benchmark
 import org.apache.spark.ml.{Pipeline, PipelineModel}
 import org.apache.spark.sql.functions.{col, explode, size}
@@ -212,7 +212,7 @@ class CamemBertEmbeddingsTestSpec extends AnyFlatSpec {
 
   }
 
-  "CamemBertEmbeddings" should "be aligned with custom tokens from Tokenizer" taggedAs SlowTest in {
+  "CamemBertEmbeddings" should "be aligned with custom tokens from Tokenizer" taggedAs (SlowTest, ONNX, Embeddings, Text) in {
 
     import ResourceHelper.spark.implicits._
 

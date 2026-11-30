@@ -80,6 +80,9 @@ class CLIPForZeroShotClassificationTestSpec(
     def setUp(self):
         super().setUp()
 
+    @pytest.mark.onnx
+    @pytest.mark.classification
+    @pytest.mark.vision
     def runTest(self):
         result = (
             self.model.transform(self.data)

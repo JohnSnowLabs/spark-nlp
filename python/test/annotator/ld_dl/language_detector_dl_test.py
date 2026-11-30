@@ -70,6 +70,9 @@ class LanguageDetectorDLGlotLIDTestSpec(unittest.TestCase):
             .setInputCol("text") \
             .setOutputCol("document")
 
+    @pytest.mark.onnx
+    @pytest.mark.classification
+    @pytest.mark.text
     def test_run(self):
         ld = LanguageDetectorDL.pretrained("ld_glotlid_v4", "xx") \
             .setInputCols(["document"]) \

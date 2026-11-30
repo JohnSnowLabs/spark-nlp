@@ -4,7 +4,7 @@ import com.johnsnowlabs.nlp.ImageAssembler
 import com.johnsnowlabs.nlp.annotators.cv.ViTForImageClassification
 import com.johnsnowlabs.nlp.benchmark.{Benchmark, BenchmarkTask}
 import com.johnsnowlabs.nlp.util.io.ResourceHelper
-import com.johnsnowlabs.tags.SlowTest
+import com.johnsnowlabs.tags.{Classification, ONNX, SlowTest, Vision}
 import org.apache.spark.ml.Pipeline
 import org.apache.spark.sql.functions._
 import org.scalatest.flatspec.AnyFlatSpec
@@ -35,7 +35,7 @@ class ViTBenchmarkE2ESpec extends AnyFlatSpec {
 
   private val goldStandards = ViTBenchmarkE2ESpec.goldStandards
 
-  "Benchmark.evaluate" should "score a real pretrained ViT model end-to-end with clean metadata" taggedAs SlowTest in {
+  "Benchmark.evaluate" should "score a real pretrained ViT model end-to-end with clean metadata" taggedAs (SlowTest, ONNX, Classification, Vision) in {
     import ResourceHelper.spark.implicits._
 
     val imageDF = ResourceHelper.spark.read

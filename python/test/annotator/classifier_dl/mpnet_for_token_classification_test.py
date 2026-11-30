@@ -32,6 +32,9 @@ class MPNetForTokenClassificationTestSpec(unittest.TestCase, HasMaxSentenceLengt
             .setInputCols(["document", "token"]) \
             .setOutputCol("ner")
 
+    @pytest.mark.onnx
+    @pytest.mark.extraction
+    @pytest.mark.text
     def test_run(self):
         document_assembler = DocumentAssembler() \
             .setInputCol("text") \

@@ -19,7 +19,7 @@ import com.johnsnowlabs.nlp.Annotation
 import com.johnsnowlabs.nlp.annotators.Tokenizer
 import com.johnsnowlabs.nlp.base.DocumentAssembler
 import com.johnsnowlabs.nlp.util.io.ResourceHelper
-import com.johnsnowlabs.tags.{FastTest, SlowTest}
+import com.johnsnowlabs.tags.{FastTest, Generation, ONNX, SlowTest, Text}
 import org.apache.spark.ml.{Pipeline, PipelineModel}
 import org.apache.spark.sql.{DataFrame, Row}
 import org.scalatest.flatspec.AnyFlatSpec
@@ -177,7 +177,7 @@ class SummarizationTestSpec extends AnyFlatSpec {
   // SlowTest: end-to-end per method (downloads pretrained models)
   // ------------------------------------------------------------------------------------------
 
-  "Summarization extractive" should "summarize and report metadata" taggedAs SlowTest in {
+  "Summarization extractive" should "summarize and report metadata" taggedAs (SlowTest, ONNX, Generation, Text) in {
     val data = Seq(shortText, longText).toDF("text")
 
     val summarizer = new Summarization()

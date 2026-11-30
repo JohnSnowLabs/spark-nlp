@@ -31,6 +31,9 @@ class DistilBertEmbeddingsTestSpec(unittest.TestCase, HasMaxSentenceLengthTests)
             .setInputCols(["token", "document"]) \
             .setOutputCol("camembert_embeddings")
 
+    @pytest.mark.onnx
+    @pytest.mark.embeddings
+    @pytest.mark.text
     def test_run(self):
         document_assembler = DocumentAssembler() \
             .setInputCol("text") \

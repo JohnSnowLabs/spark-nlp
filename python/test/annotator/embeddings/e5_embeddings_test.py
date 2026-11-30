@@ -31,6 +31,9 @@ class E5EmbeddingsTestSpec(unittest.TestCase):
             .setInputCols(["documents"]) \
             .setOutputCol("e5")
 
+    @pytest.mark.onnx
+    @pytest.mark.embeddings
+    @pytest.mark.text
     def runTest(self):
         data = self.spark.createDataFrame([
             [1, "query: how much protein should a female eat"],

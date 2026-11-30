@@ -19,10 +19,11 @@ package com.johnsnowlabs.nlp.annotators.cv
 import com.johnsnowlabs.nlp.ImageAssembler
 import com.johnsnowlabs.nlp.base.LightPipeline
 import com.johnsnowlabs.nlp.util.io.ResourceHelper
-import com.johnsnowlabs.tags.SlowTest
+import com.johnsnowlabs.tags.{Classification, ONNX, SlowTest, Vision}
 import com.johnsnowlabs.util.Benchmark
 import org.apache.spark.ml.Pipeline
 import org.apache.spark.sql.DataFrame
+import org.scalatest.Tag
 import org.scalatest.flatspec.AnyFlatSpec
 
 import scala.collection.mutable
@@ -40,7 +41,8 @@ trait ViTForImageClassificationBehaviors { this: AnyFlatSpec =>
   def behaviorsViTForImageClassification[M <: ViTForImageClassification](
       loadModelFunction: => String => M,
       vitClassifier: => ViTForImageClassification,
-      expectedPredictions: => Map[String, String]): Unit = {
+      expectedPredictions: => Map[String, String],
+      predictionTags: Seq[Tag] = Seq.empty): Unit = {
 
     def setUpImageClassifierPipeline(): Pipeline = {
       val imageClassifier: ViTForImageClassification = vitClassifier
@@ -51,7 +53,7 @@ trait ViTForImageClassificationBehaviors { this: AnyFlatSpec =>
       pipeline
     }
 
-    it should "predict correct ImageNet classes" taggedAs SlowTest in {
+    it should "predict correct ImageNet classes" taggedAs (SlowTest, predictionTags: _*) in {
 
       val pipeline = setUpImageClassifierPipeline()
       val pipelineDF = pipeline.fit(imageDF).transform(imageDF)
@@ -232,5 +234,6 @@ class ViTImageClassificationTestSpec extends AnyFlatSpec with ViTForImageClassif
     behaviorsViTForImageClassification[ViTForImageClassification](
       ViTForImageClassification.load,
       model,
-      goldStandards)
+      goldStandards,
+      Seq(ONNX, Classification, Vision))
 }
