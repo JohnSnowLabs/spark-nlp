@@ -17,7 +17,7 @@ package com.johnsnowlabs.reader
 
 import com.johnsnowlabs.nlp.util.io.ResourceHelper
 import com.johnsnowlabs.nlp.util.io.ResourceHelper.{isValidURL, validFile}
-import com.johnsnowlabs.partition.util.PartitionHelper.datasetWithTextFile
+import com.johnsnowlabs.partition.util.PartitionHelper.{datasetWithBinaryFile, decodeText}
 import com.johnsnowlabs.reader.util.HTMLParser
 import com.johnsnowlabs.reader.util.HTMLParser.tableElementToJson
 import org.apache.spark.sql.DataFrame
@@ -25,11 +25,15 @@ import org.apache.spark.sql.functions.{col, udf}
 import org.jsoup.Jsoup
 import org.jsoup.nodes.{Document, Element, Node, TextNode}
 
+import java.io.ByteArrayInputStream
 import java.net.SocketTimeoutException
+import java.nio.ByteBuffer
+import java.nio.charset.StandardCharsets
 import java.util.UUID
 import scala.collection.JavaConverters._
 import scala.collection.mutable
 import scala.collection.mutable.ArrayBuffer
+import scala.util.Try
 import scala.util.control.NonFatal
 
 /** Class to parse and read HTML files.
@@ -120,7 +124,8 @@ class HTMLReader(
   def read(inputSource: String): DataFrame = {
     ResourceHelper match {
       case _ if validFile(inputSource) && !inputSource.startsWith("http") =>
-        val htmlDf = datasetWithTextFile(spark, inputSource)
+        val htmlDf = datasetWithBinaryFile(spark, inputSource)
+          .withColumn("content", decodeHtmlUDF(col("content")))
           .withColumn(outputColumn, parseHtmlUDF(col("content")))
         if (storeContent) htmlDf.select("path", "content", outputColumn)
         else htmlDf.select("path", outputColumn)
@@ -154,10 +159,36 @@ class HTMLReader(
       .withColumn(outputColumn, parseURLUDF(col("url")))
   }
 
-  private val parseHtmlUDF = udf((html: String) => {
-    val document = Jsoup.parse(html)
-    startTraversalFromBody(document)
-  })
+  private val decodeHtmlUDF = udf((bytes: Array[Byte]) => decodeHtml(bytes))
+
+  /** Valid UTF-8 and BOM-marked UTF-16 decode as in [[decodeText]]. Anything else, e.g. the
+    * windows-1252 that Word and Outlook often save, uses the charset jsoup reads from the
+    * `<meta>` tag instead of turning every non-ASCII character into U+FFFD. A declared UTF-16/32
+    * without a BOM is ignored, as browsers do, since these bytes are clearly 8-bit.
+    */
+  private def decodeHtml(bytes: Array[Byte]): String = {
+    val text = decodeText(bytes)
+    def isUtf8 = Try(StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes))).isSuccess
+    if (!text.contains(0xfffd.toChar) || isUtf8) text
+    else {
+      val declared = Jsoup.parse(new ByteArrayInputStream(bytes), null, "").charset()
+      if (declared.name.startsWith("UTF-")) text else new String(bytes, declared)
+    }
+  }
+
+  private val parseHtmlUDF = udf((html: String) => parseHtml(html))
+
+  private def parseHtml(html: String): Array[HTMLElement] = {
+    val elements = startTraversalFromBody(Jsoup.parse(html))
+    if (elements.isEmpty && html.indexOf('\u0000') >= 0)
+      Array(
+        HTMLElement(
+          ElementType.ERROR,
+          "Could not parse HTML: content contains NUL characters, it is likely in an " +
+            "unsupported encoding (e.g. UTF-16 without a BOM). Re-save it as UTF-8.",
+          mutable.Map()))
+    else elements
+  }
 
   private val parseURLUDF = udf((url: String) => {
     fetchUrlAsElements(url)
@@ -185,10 +216,7 @@ class HTMLReader(
     }
   }
 
-  def htmlToHTMLElement(html: String): Array[HTMLElement] = {
-    val document = Jsoup.parse(html)
-    startTraversalFromBody(document)
-  }
+  def htmlToHTMLElement(html: String): Array[HTMLElement] = parseHtml(html)
 
   def urlToHTMLElement(url: String): Array[HTMLElement] = {
     fetchUrlAsElements(url)
@@ -345,9 +373,8 @@ class HTMLReader(
               if (text.nonEmpty) textBuffer += text
 
             case elem: Element =>
+              // own text arrives via the child TextNodes; adding ownText() too duplicated it
               trackingNodes(elem).visited = true
-              val text = elem.ownText().trim
-              if (text.nonEmpty) textBuffer += text
               elem.childNodes().asScala.foreach(traverseAndCollect)
 
             case _ => // Ignore other node types

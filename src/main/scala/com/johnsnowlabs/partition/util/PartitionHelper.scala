@@ -17,7 +17,7 @@ package com.johnsnowlabs.partition.util
 
 import org.apache.spark.sql.{DataFrame, SparkSession}
 
-import java.nio.charset.Charset
+import java.nio.charset.{Charset, StandardCharsets}
 import java.nio.file.Files
 
 object PartitionHelper {
@@ -34,9 +34,20 @@ object PartitionHelper {
 
   def datasetWithTextFile(sparkSession: SparkSession, contentPath: String): DataFrame = {
     import sparkSession.implicits._
-    val textFilesRDD = sparkSession.sparkContext.wholeTextFiles(contentPath)
-    textFilesRDD
+    sparkSession.sparkContext
+      .binaryFiles(contentPath)
+      .map { case (path, stream) => (path, decodeText(stream.toArray())) }
       .toDF("path", "content")
+  }
+
+  /** UTF-8 (as wholeTextFiles did), unless a UTF-16 BOM is present, e.g. Word's "Save as Web
+    * Page" output. The UTF_16 decoder reads the BOM's byte order and strips it.
+    */
+  def decodeText(bytes: Array[Byte]): String = {
+    val utf16Bom = bytes.length >= 2 &&
+      ((bytes(0) == 0xff.toByte && bytes(1) == 0xfe.toByte) ||
+        (bytes(0) == 0xfe.toByte && bytes(1) == 0xff.toByte))
+    new String(bytes, if (utf16Bom) StandardCharsets.UTF_16 else StandardCharsets.UTF_8)
   }
 
   def isStringContent(contentType: String): Boolean = {
