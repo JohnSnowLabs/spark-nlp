@@ -36,6 +36,14 @@ class WordReaderTest extends AnyFlatSpec {
     assert(!wordDf.columns.contains("content"))
   }
 
+  "WordReader" should "read a docx with a commons-io that POI supports (SPARKNLP-1460)" taggedAs FastTest in {
+    // POI 5.4.1 calls BoundedInputStream.builder() (commons-io >= 2.16) when it checks the zip header
+    classOf[org.apache.commons.io.input.BoundedInputStream].getMethod("builder")
+
+    val wordDf = new SparkNLPReader().doc(s"$docDirectory/fake_table.docx")
+    assert(wordDf.select(explode(col("doc"))).count() > 0)
+  }
+
   "WordReader" should "read a docx file with page breaks" taggedAs FastTest in {
     val wordReader = new WordReader(includePageBreaks = true)
     val wordDf = wordReader.doc(s"$docDirectory/page-breaks.docx")

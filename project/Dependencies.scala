@@ -151,6 +151,9 @@ object Dependencies {
   val poiSchemas = "org.apache.poi" % "poi-ooxml-full" % poiFullVersion
   val poiDocx = "org.apache.poi" % "poi-ooxml" % poiFullVersion
   val scratchpad = "org.apache.poi" % "poi-scratchpad" % poiFullVersion
+  // POI 5.4.1 needs commons-io >= 2.16 (BoundedInputStream.builder); shaded in the assembly
+  val commonsIoVersion = "2.18.0"
+  val commonsIo = "commons-io" % "commons-io" % commonsIoVersion
 
   val pdfBoxVersion = "2.0.28"
   val pdfBox = "org.apache.pdfbox" % "pdfbox" % pdfBoxVersion

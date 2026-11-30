@@ -247,6 +247,8 @@ Spark NLP provides comprehensive support for common document formats through its
 
 For explicit ODT parsing, set `contentType` to `application/vnd.oasis.opendocument.text`.
 
+Word, PowerPoint and Excel files are parsed with Apache POI, which needs `commons-io` 2.16+ and `commons-compress` 1.27+. The Spark NLP fat jar ships its own relocated copies. If you install Spark NLP through Maven coordinates (`--packages` / `spark.jars.packages`) on a Spark version that ships an older `commons-io` (for example Spark 3.5.1, which has 2.13.0), reading these files fails with `NoSuchMethodError: org.apache.commons.io.input.BoundedInputStream.builder()`. Use the fat jar, or put `commons-io` 2.18.0 and `commons-compress` 1.27.1 ahead of Spark's copies (for example with `spark.driver.extraClassPath` and `spark.executor.extraClassPath`).
+
 </div><div class="h3-box" markdown="1">
 
 ### Data Preparation and Cleaning
