@@ -366,4 +366,65 @@ class HTMLReaderTest extends AnyFlatSpec {
     }
   }
 
+  it should "not duplicate text in Word/Outlook MsoNormal paragraphs" taggedAs FastTest in {
+    val html =
+      """<html><body>
+        |<p class=MsoNormal><span style='font-size:11.0pt'>Hi Alex,<o:p></o:p></span></p>
+        |<p class=MsoNormal><span style='font-size:11.0pt'>Thanks for the update.<o:p></o:p></span></p>
+        |<p>Plain <span>nested <i>deeper</i></span> text</p>
+        |</body></html>""".stripMargin
+
+    val contents = new HTMLReader().htmlToHTMLElement(html).map(_.content).toSeq
+
+    assert(contents == Seq("Hi Alex,", "Thanks for the update.", "Plain nested deeper text"))
+  }
+
+  it should "decode UTF-16 BOM and meta-declared charsets in HTML files" taggedAs FastTest in {
+    val dir = java.nio.file.Files.createTempDirectory("charset_html")
+    // char codes keep the source ASCII: left/right double quote, e-acute, replacement char
+    val Seq(lq, rq, eAcute, replacement) = Seq(0x201c, 0x201d, 0xe9, 0xfffd).map(_.toChar)
+    val note = s"Patient said ${lq}no pain$rq, caf$eAcute"
+    def page(charset: String) =
+      s"""<html><head><meta http-equiv=Content-Type content="text/html; charset=$charset"></head>""" +
+        s"<body><p>$note</p></body></html>"
+    val utf16LeBom = Array(0xff.toByte, 0xfe.toByte)
+    Seq(
+      // Word "Save as Web Page" with Unicode encoding
+      "utf16.html" -> (utf16LeBom ++ page("unicode").getBytes("UTF-16LE")),
+      // Word/Outlook default western encoding
+      "win1252.html" -> page("windows-1252").getBytes("windows-1252"),
+      // valid UTF-8 keeps decoding as UTF-8 even when the meta tag disagrees
+      "utf8_wrong_meta.html" -> page("windows-1252").getBytes("UTF-8"),
+      // 8-bit bytes still declaring unicode: ignore the UTF-16 claim, fall back to UTF-8
+      "ansi_unicode_meta.html" -> page("unicode").getBytes("windows-1252")).foreach {
+      case (name, bytes) => java.nio.file.Files.write(dir.resolve(name), bytes)
+    }
+
+    try {
+      val contents = new HTMLReader()
+        .read(dir.toString)
+        .select(explode(col("html")).as("e"))
+        .select("e.content")
+        .collect()
+        .map(_.getString(0))
+        .toSeq
+
+      val lossyUtf8 = s"Patient said ${replacement}no pain$replacement, caf$replacement"
+      assert(contents.sorted == (Seq.fill(3)(note) :+ lossyUtf8).sorted)
+    } finally {
+      dir.toFile.listFiles.foreach(_.delete())
+      dir.toFile.delete()
+    }
+  }
+
+  it should "return an error element for undecodable HTML instead of nothing" taggedAs FastTest in {
+    // UTF-16 without a BOM, decoded as UTF-8: every other char is NUL
+    val garbled =
+      new String("<html><body><p>Hello</p></body></html>".getBytes("UTF-16LE"), "UTF-8")
+
+    val elements = new HTMLReader().htmlToHTMLElement(garbled)
+
+    assert(elements.map(_.elementType).toSeq == Seq(ElementType.ERROR))
+  }
+
 }
