@@ -21,9 +21,11 @@ moduleName := sparkArtifactBaseName
 
 organization := "com.johnsnowlabs.nlp"
 
-version := "6.4.1"
+version := "7.0.1"
 
 (ThisBuild / scalaVersion) := scalaVer
+
+ThisBuild / javacOptions += "-proc:none"
 
 //(ThisBuild / scalacOptions) += "-target:11"
 (ThisBuild / javacOptions) ++= Seq("-source", "17", "-target", "17")

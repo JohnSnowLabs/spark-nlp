@@ -43,9 +43,9 @@ To use Spark NLP in Python, follow these steps:
    - **aarch64** (`bool`, default `False`) – Support for Linux Aarch64.  
    - **memory** (`str`, default `"16G"`) – Spark driver memory.  
    - **cache_folder** (`str`) – Folder for pretrained models (`~/cache_pretrained` by default).  
-   - **log_folder** (`str`) – Temp folder for embeddings/logs (local, HDFS, or DBFS only).  
+   - **log_folder** (`str`) – Where annotator logs are saved during training (`~/annotator_logs` by default).  
    - **params** (`dict`) – Custom Spark config options.  
-   - **cluster_tmp_dir** (`str`) – Where annotator logs are saved.  
+   - **cluster_tmp_dir** (`str`) – Temporary folder for storage indexes such as WordEmbeddings (local, HDFS, DBFS, or S3).  
    - **real_time_output** (`bool`, default `False`) – Show JVM output live.  
    - **output_level** (`int`, default `1`) – Logging verbosity.  
 
@@ -249,20 +249,42 @@ Prebuilt versions of Spark NLP can be obtained through multiple channels, depend
    If you are using Maven, you can add the following dependency to your `pom.xml`:
 
    ```xml
+   <!-- Apache Spark 3.x (Scala 2.12) -->
    <dependency>
       <groupId>com.johnsnowlabs.nlp</groupId>
       <artifactId>spark-nlp_2.12</artifactId>
       <version>LATEST_VERSION</version>
    </dependency>
+
+   <!-- Apache Spark 4.0.0 (Scala 2.13) -->
+   <dependency>
+      <groupId>com.johnsnowlabs.nlp</groupId>
+      <artifactId>spark-nlp-spark400_2.13</artifactId>
+      <version>LATEST_VERSION</version>
+   </dependency>
+
+   <!-- Apache Spark 4.0.1, 4.1.0, 4.1.1, 4.1.2 (Scala 2.13) -->
+   <dependency>
+      <groupId>com.johnsnowlabs.nlp</groupId>
+      <artifactId>spark-nlp_2.13</artifactId>
+      <version>LATEST_VERSION</version>
+   </dependency>
    ```
 
-   Make sure to replace `LATEST_VERSION` with the desired version of Spark NLP.
+   Make sure to replace `LATEST_VERSION` with the desired version of Spark NLP, and pick the artifact matching
+   your Spark distribution: `spark-nlp_2.12` for Apache Spark 3.x, `spark-nlp-spark400_2.13` for Apache Spark
+   4.0.0, and `spark-nlp_2.13` for Apache Spark 4.0.1, 4.1.0, 4.1.1, and 4.1.2.
 
 3. **Spark Packages**:
    For those using the `spark-shell`, `pyspark`, or `spark-submit`, you can include Spark NLP directly via Spark Packages:
 
    ```bash
+   # Apache Spark 3.x (Scala 2.12)
    --packages com.johnsnowlabs.nlp:spark-nlp_2.12:LATEST_VERSION
+   # Apache Spark 4.0.0 (Scala 2.13)
+   --packages com.johnsnowlabs.nlp:spark-nlp-spark400_2.13:LATEST_VERSION
+   # Apache Spark 4.0.1, 4.1.0, 4.1.1, 4.1.2 (Scala 2.13)
+   --packages com.johnsnowlabs.nlp:spark-nlp_2.13:LATEST_VERSION
    ```
 
 4. **Pre-trained Models & Pipelines**:
