@@ -19,7 +19,7 @@ package com.johnsnowlabs.nlp.annotators.classifier.dl
 import com.johnsnowlabs.nlp.Annotation
 import com.johnsnowlabs.nlp.base.{LightPipeline, MultiDocumentAssembler}
 import com.johnsnowlabs.nlp.util.io.ResourceHelper.spark
-import com.johnsnowlabs.tags.SlowTest
+import com.johnsnowlabs.tags.{ONNX, Ranking, SlowTest, Text}
 import org.apache.spark.ml.Pipeline
 import org.scalatest.flatspec.AnyFlatSpec
 
@@ -58,7 +58,7 @@ class CrossEncoderTestSpec extends AnyFlatSpec {
 
   behavior of "CrossEncoder"
 
-  it should "produce exactly one sigmoid score per row" taggedAs SlowTest in {
+  it should "produce exactly one sigmoid score per row" taggedAs (SlowTest, ONNX, Ranking, Text) in {
     val pipelineDF = pipeline.fit(data).transform(data)
     pipelineDF.select("score.result", "score.metadata").show(false)
 
@@ -67,7 +67,7 @@ class CrossEncoderTestSpec extends AnyFlatSpec {
     scores.foreach(s => assert(s >= 0.0f && s <= 1.0f, s"Score $s must be in [0, 1]"))
   }
 
-  it should "rank the most relevant passage highest" taggedAs SlowTest in {
+  it should "rank the most relevant passage highest" taggedAs (SlowTest, ONNX, Ranking, Text) in {
     val pipelineDF = pipeline.fit(data).transform(data)
     val scores = collectScores(pipelineDF)
     assert(scores.head == scores.max, "Most relevant passage should score highest")
