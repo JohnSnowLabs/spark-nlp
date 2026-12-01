@@ -129,6 +129,9 @@ class LightPipelineImageTest(LightPipelineImageSetUp, unittest.TestCase):
     def setUp(self):
         super().setUp()
 
+    @pytest.mark.onnx
+    @pytest.mark.pipeline_infrastructure
+    @pytest.mark.vision
     def runTest(self):
         image = self.images_path + "hippopotamus.JPEG"
         light_pipeline = LightPipeline(self.vit_model)
@@ -155,6 +158,9 @@ class LightPipelineImagesInputTest(LightPipelineImageSetUp, unittest.TestCase):
     def setUp(self):
         super().setUp()
 
+    @pytest.mark.onnx
+    @pytest.mark.pipeline_infrastructure
+    @pytest.mark.vision
     def runTest(self):
         images = [self.images_path + "hippopotamus.JPEG", self.images_path + "egyptian_cat.jpeg"]
         light_pipeline = LightPipeline(self.vit_model)
@@ -297,6 +303,9 @@ class LightPipelineQAInputTest(unittest.TestCase):
         self.data = SparkContextForTest.spark.createDataFrame([[self.question, self.context]]) \
             .toDF("question", "context")
 
+    @pytest.mark.onnx
+    @pytest.mark.pipeline_infrastructure
+    @pytest.mark.text
     def runTest(self):
         document_assembler = MultiDocumentAssembler() \
             .setInputCols(["question", "context"]) \
@@ -846,6 +855,9 @@ class LightPipelineImageInputTest(LightPipelineImageSetUp):
             for f in os.listdir(self.images_path)[:2]
         ]
 
+    @pytest.mark.onnx
+    @pytest.mark.pipeline_infrastructure
+    @pytest.mark.vision
     def runTest(self):
         light_pipeline = LightPipeline(self.vit_model)
 
