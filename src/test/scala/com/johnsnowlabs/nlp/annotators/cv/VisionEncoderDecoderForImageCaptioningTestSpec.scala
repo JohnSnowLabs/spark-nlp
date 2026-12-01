@@ -4,7 +4,7 @@ import com.johnsnowlabs.nlp.annotators.Tokenizer
 import com.johnsnowlabs.nlp.base.LightPipeline
 import com.johnsnowlabs.nlp.util.io.ResourceHelper
 import com.johnsnowlabs.nlp.{Annotation, ImageAssembler}
-import com.johnsnowlabs.tags.SlowTest
+import com.johnsnowlabs.tags.{Generation, ONNX, SlowTest, Vision}
 import org.apache.spark.ml.Pipeline
 import org.apache.spark.sql.{DataFrame, Row}
 import org.scalatest.flatspec.AnyFlatSpec
@@ -40,7 +40,7 @@ class VisionEncoderDecoderForImageCaptioningTestSpec extends AnyFlatSpec {
   def correctTranscriber(
       model: => VisionEncoderDecoderForImageCaptioning,
       engine: => String): Unit = {
-    it should "correctly caption" taggedAs SlowTest in {
+    it should "correctly caption" taggedAs (SlowTest, ONNX, Generation, Vision) in {
       val pipeline = new Pipeline().setStages(Array(imageAssembler, model))
 
       val result = pipeline.fit(imageDF).transform(imageDF)
@@ -50,7 +50,7 @@ class VisionEncoderDecoderForImageCaptioningTestSpec extends AnyFlatSpec {
       }
     }
 
-    it should s"correctly work with Tokenizer ($engine)" taggedAs SlowTest in {
+    it should s"correctly work with Tokenizer ($engine)" taggedAs (SlowTest, ONNX, Generation, Vision) in {
       val pipeline: Pipeline =
         new Pipeline().setStages(Array(imageAssembler, model, tokenizer))
 
