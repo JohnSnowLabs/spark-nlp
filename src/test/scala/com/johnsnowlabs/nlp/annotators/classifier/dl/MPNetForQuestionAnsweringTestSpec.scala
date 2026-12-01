@@ -139,7 +139,7 @@ class MPNetForQuestionAnsweringTestSpec extends AnyFlatSpec {
 
     println(result, score)
 
-    import com.johnsnowlabs.util.TestUtils.tolerantFloatEq
+    implicit val tolerantEq = TolerantNumerics.tolerantFloatEquality(1e-2f)
     assert(result == expectedAnswer, "Wrong Answer")
     assert(start == expectedStart, "Wrong start index")
     assert(end == expectedEnd, "Wrong end index")

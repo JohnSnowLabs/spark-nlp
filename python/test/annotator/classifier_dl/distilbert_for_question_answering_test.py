@@ -42,6 +42,7 @@ class DistilBertForQuestionAnsweringTestSpec(unittest.TestCase, HasMaxSentenceLe
 
         pipeline = Pipeline().setStages([
             documentAssembler,
+            questionAnswering,
         ])
 
         data = SparkContextForTest.spark.createDataFrame(
