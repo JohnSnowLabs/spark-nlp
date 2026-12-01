@@ -34,6 +34,9 @@ class CamemBertForZeroShotClassificationTestSpec(unittest.TestCase, HasMaxSenten
             .setInputCols(["document", "token"]) \
             .setOutputCol("class")
 
+    @pytest.mark.onnx
+    @pytest.mark.classification
+    @pytest.mark.text
     def test_run(self):
         document_assembler = DocumentAssembler() \
             .setInputCol("text") \

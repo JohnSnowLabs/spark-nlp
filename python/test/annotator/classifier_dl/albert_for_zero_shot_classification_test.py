@@ -36,6 +36,9 @@ class AlbertForZeroShotClassificationTestSpec(unittest.TestCase, HasMaxSentenceL
             .setOutputCol("multi_class") \
             .setCandidateLabels(self.candidate_labels)
 
+    @pytest.mark.onnx
+    @pytest.mark.classification
+    @pytest.mark.text
     def test_run(self):
         document_assembler = DocumentAssembler() \
             .setInputCol("text") \

@@ -41,6 +41,9 @@ class MPNetForSequenceClassificationTestSpec(unittest.TestCase):
             .setCaseSensitive(False)
         )
 
+    @pytest.mark.onnx
+    @pytest.mark.classification
+    @pytest.mark.text
     def test_run(self):
         document_assembler = (
             DocumentAssembler().setInputCol("text").setOutputCol("document")
