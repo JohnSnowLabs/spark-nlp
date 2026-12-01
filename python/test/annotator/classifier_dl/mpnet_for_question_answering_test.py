@@ -53,6 +53,9 @@ class MPNetForQuestionAnsweringTestSpec(unittest.TestCase):
             .se
         )
 
+    @pytest.mark.onnx
+    @pytest.mark.extraction
+    @pytest.mark.text
     def test_run(self):
         document_assembler = (
             MultiDocumentAssembler()
