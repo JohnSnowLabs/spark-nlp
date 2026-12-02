@@ -154,19 +154,19 @@ class LanguageDetectorDLTestSpec extends AnyFlatSpec {
     }
   }
 
-  it should "pool the scores of a non-Latin script" taggedAs SlowTest in {
+  it should "pool the scores of a non-Latin script" taggedAs (SlowTest, ONNX, Classification, Text) in {
     val text = Seq("血液檢查顯示肌鈣蛋白升高,胸部X光片符合肺水腫表現。")
     assert(detect(configured(scriptPooling = false), text).head.result == "unk")
     assert(detect(configured(scriptPooling = true), text).head.result == "yue_Hani")
   }
 
-  it should "give thresholdLabel to short Latin-script text" taggedAs SlowTest in {
+  it should "give thresholdLabel to short Latin-script text" taggedAs (SlowTest, ONNX, Classification, Text) in {
     val text = Seq("No oral lesions.")
     assert(detect(configured(minLetters = 0), text).head.result == "cat_Latn")
     assert(detect(configured(minLetters = 20), text).head.result == "unk")
   }
 
-  it should "keep topK scores in the metadata" taggedAs SlowTest in {
+  it should "keep topK scores in the metadata" taggedAs (SlowTest, ONNX, Classification, Text) in {
     val metadata = detect(configured(topK = 2), texts.take(1)).head.metadata
     assert(metadata.size == 4)
     assert(metadata.contains("eng_Latn"))

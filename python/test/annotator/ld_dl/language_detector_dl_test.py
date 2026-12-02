@@ -86,6 +86,9 @@ class LanguageDetectorDLGlotLIDTestSpec(unittest.TestCase):
         labels = [row.result[0] for row in result.select("language.result").collect()]
         self.assertEqual(labels, ["eng_Latn", "cmn_Hani", "spa_Latn", "unk", "yue_Hani"])
 
+    @pytest.mark.onnx
+    @pytest.mark.classification
+    @pytest.mark.text
     def test_params(self):
         ld = LanguageDetectorDL.pretrained("ld_glotlid_v4", "xx") \
             .setInputCols(["document"]) \

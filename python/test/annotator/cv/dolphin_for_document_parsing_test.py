@@ -134,6 +134,9 @@ class DolphinPageLevelTest(DolphinForDocumentParsingTestSetup):
             [(int(e.metadata["readingOrder"]), e.metadata["dolphinLabel"], e.metadata["bbox"],
               e.result) for e in elements])
 
+    @pytest.mark.onnx
+    @pytest.mark.ingestion
+    @pytest.mark.vision
     def test_assembles_markdown(self):
         elements = self.run_on("page_1.jpeg", parsingMode="page", outputFormat="markdown")
         self.assertEqual(1, len(elements))

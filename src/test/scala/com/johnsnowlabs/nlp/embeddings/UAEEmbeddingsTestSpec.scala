@@ -69,7 +69,7 @@ class UAEEmbeddingsTestSpec extends AnyFlatSpec {
       0.19575913f, 0.77637982f, 1.0544734f, 0.02276843f, 0.40709749f, 0.48178568f, -0.45722729f,
       -0.25922f, -0.75728685f, -0.2886759f))
 
-  it should "work with cls_avg pooling" taggedAs SlowTest in {
+  it should "work with cls_avg pooling" taggedAs (SlowTest, ONNX, Embeddings, Text) in {
     model.setPoolingStrategy("cls_avg")
     assertEmbeddings(expected_cls_avg)
   }

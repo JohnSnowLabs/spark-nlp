@@ -115,7 +115,7 @@ class DolphinForDocumentParsingTestSpec extends AnyFlatSpec {
     }
   }
 
-  it should "assemble a page into markdown" taggedAs SlowTest in {
+  it should "assemble a page into markdown" taggedAs (SlowTest, ONNX, Ingestion, Vision) in {
     val annotations = run(configured("page", outputFormat = "markdown"), "page_1.jpeg")
     assert(annotations.length == 1, "markdown mode emits one annotation per page")
     val elements = reference.find("page_1.jpeg", "page").elements
