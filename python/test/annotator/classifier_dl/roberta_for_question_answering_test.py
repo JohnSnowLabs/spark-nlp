@@ -23,6 +23,7 @@ from test.util import SparkContextForTest
 
 
 @pytest.mark.slow
+@pytest.mark.onnx
 class RoBertaForQuestionAnsweringTestSpec(unittest.TestCase, HasMaxSentenceLengthTests):
     def setUp(self):
         self.tested_annotator = RoBertaForQuestionAnswering.pretrained() \
@@ -30,7 +31,6 @@ class RoBertaForQuestionAnsweringTestSpec(unittest.TestCase, HasMaxSentenceLengt
             .setOutputCol("answer") \
             .setCaseSensitive(False)
 
-    @pytest.mark.onnx
     @pytest.mark.extraction
     @pytest.mark.text
     def test_run(self):

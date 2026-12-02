@@ -23,6 +23,7 @@ from test.util import SparkContextForTest
 
 
 @pytest.mark.slow
+@pytest.mark.onnx
 class MPNetForTokenClassificationTestSpec(unittest.TestCase, HasMaxSentenceLengthTests):
     def setUp(self):
         self.data = SparkContextForTest.spark.read.option("header", "true") \
@@ -32,7 +33,6 @@ class MPNetForTokenClassificationTestSpec(unittest.TestCase, HasMaxSentenceLengt
             .setInputCols(["document", "token"]) \
             .setOutputCol("ner")
 
-    @pytest.mark.onnx
     @pytest.mark.extraction
     @pytest.mark.text
     def test_run(self):

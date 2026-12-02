@@ -77,6 +77,7 @@ class VisionEncoderDecoderForImageCaptioningTestSpec(VisionEncoderDecoderForImag
 
 
 @pytest.mark.slow
+@pytest.mark.onnx
 class LightVisionEncoderDecoderForImageCaptioningOneImageTestSpec(VisionEncoderDecoderForImageCaptioningTestSetUp,
                                                                   unittest.TestCase):
 
@@ -95,6 +96,7 @@ class LightVisionEncoderDecoderForImageCaptioningOneImageTestSpec(VisionEncoderD
 
 
 @pytest.mark.slow
+@pytest.mark.onnx
 class LightVisionEncoderDecoderForImageCaptioningTestSpec(VisionEncoderDecoderForImageCaptioningTestSetUp,
                                                           unittest.TestCase):
 

@@ -21,6 +21,7 @@ from test.util import SparkContextForTest
 
 
 @pytest.mark.slow
+@pytest.mark.onnx
 class BertForZeroShotClassificationTestSpec(unittest.TestCase, HasMaxSentenceLengthTests):
     def setUp(self):
         self.spark = SparkContextForTest.spark
@@ -34,7 +35,6 @@ class BertForZeroShotClassificationTestSpec(unittest.TestCase, HasMaxSentenceLen
             .setOutputCol("class") \
             .setCandidateLabels(["urgent", "mobile", "travel", "movie", "music", "sport", "weather", "technology"])
 
-    @pytest.mark.onnx
     @pytest.mark.classification
     @pytest.mark.text
     def test_run(self):

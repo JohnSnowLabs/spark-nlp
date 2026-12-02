@@ -62,6 +62,7 @@ class DistilBertForMultipleChoiceTest(DistilBertForMultipleChoiceTestSetup, unit
 
 
 @pytest.mark.slow
+@pytest.mark.onnx
 class LightDistilBertForMultipleChoiceTest(DistilBertForMultipleChoiceTestSetup, unittest.TestCase):
 
     def setUp(self):

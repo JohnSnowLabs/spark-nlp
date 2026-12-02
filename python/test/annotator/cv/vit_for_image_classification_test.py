@@ -74,6 +74,7 @@ class ViTForImageClassificationTestSpec(ViTForImageClassificationTestSetUp, unit
 
 
 @pytest.mark.slow
+@pytest.mark.onnx
 class LightViTForImageClassificationOneImageTestSpec(ViTForImageClassificationTestSetUp, unittest.TestCase):
 
     def setUp(self):
@@ -91,6 +92,7 @@ class LightViTForImageClassificationOneImageTestSpec(ViTForImageClassificationTe
 
 
 @pytest.mark.slow
+@pytest.mark.onnx
 class LightViTForImageClassificationTestSpec(ViTForImageClassificationTestSetUp, unittest.TestCase):
 
     def setUp(self):

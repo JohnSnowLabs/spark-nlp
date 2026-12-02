@@ -23,6 +23,7 @@ from test.util import SparkContextForTest
 
 
 @pytest.mark.slow
+@pytest.mark.onnx
 class CamemBertForZeroShotClassificationTestSpec(unittest.TestCase, HasMaxSentenceLengthTests):
     def setUp(self):
         self.text = "L'équipe de France joue aujourd'hui au Parc des Princes"
@@ -34,7 +35,6 @@ class CamemBertForZeroShotClassificationTestSpec(unittest.TestCase, HasMaxSenten
             .setInputCols(["document", "token"]) \
             .setOutputCol("class")
 
-    @pytest.mark.onnx
     @pytest.mark.classification
     @pytest.mark.text
     def test_run(self):

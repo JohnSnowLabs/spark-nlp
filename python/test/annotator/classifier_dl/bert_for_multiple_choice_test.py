@@ -62,6 +62,7 @@ class BertForMultipleChoiceTest(BertForMultipleChoiceTestSetup, unittest.TestCas
 
 
 @pytest.mark.slow
+@pytest.mark.onnx
 class LightBertForMultipleChoiceTest(BertForMultipleChoiceTestSetup, unittest.TestCase):
 
     def setUp(self):

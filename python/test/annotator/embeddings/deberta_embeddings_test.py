@@ -23,6 +23,7 @@ from test.util import SparkContextForTest
 
 
 @pytest.mark.slow
+@pytest.mark.onnx
 class DeBertaEmbeddingsTestSpec(unittest.TestCase, HasMaxSentenceLengthTests):
     def setUp(self):
         self.data = SparkContextForTest.spark.read.option("header", "true") \
@@ -31,7 +32,6 @@ class DeBertaEmbeddingsTestSpec(unittest.TestCase, HasMaxSentenceLengthTests):
             .setInputCols(["token", "document"]) \
             .setOutputCol("camembert_embeddings")
 
-    @pytest.mark.onnx
     @pytest.mark.embeddings
     @pytest.mark.text
     def test_run(self):

@@ -23,6 +23,7 @@ from test.util import SparkContextForTest
 
 
 @pytest.mark.slow
+@pytest.mark.onnx
 class BertEmbeddingsTestSpec(unittest.TestCase, HasMaxSentenceLengthTests):
 
     def setUp(self):
@@ -33,7 +34,6 @@ class BertEmbeddingsTestSpec(unittest.TestCase, HasMaxSentenceLengthTests):
             .setInputCols(["sentence", "token"]) \
             .setOutputCol("embeddings")
 
-    @pytest.mark.onnx
     @pytest.mark.embeddings
     @pytest.mark.text
     def test_run(self):
