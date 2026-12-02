@@ -28,8 +28,9 @@ object PoiClasspath {
           m.contains("org.apache.commons.io.") || m.contains("org.apache.commons.compress.")) =>
       Some(
         "Apache POI needs commons-io 2.16+ and commons-compress 1.27+, but an older copy was " +
-          "loaded first (Spark 3.5.0 and 3.5.1 ship commons-io 2.13.0 and commons-compress " +
-          s"1.23.0). Missing method: ${e.getMessage}. Use the Spark NLP fat jar, or see " +
+          "loaded first. Spark 3.3.x, 3.4.x, 3.5.0 and 3.5.1 ship commons-io 2.11.0 or 2.13.0, " +
+          "and Spark 3.3.x to 3.5.x ship commons-compress 1.21 to 1.23.0. " +
+          s"Missing method: ${e.getMessage}. Use the Spark NLP fat jar, or see " +
           "https://sparknlp.org/docs/en/unstructured_data_extraction for the --packages " +
           "workaround.")
     case _ => None
