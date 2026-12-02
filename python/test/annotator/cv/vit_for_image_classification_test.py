@@ -62,6 +62,9 @@ class ViTForImageClassificationTestSpec(ViTForImageClassificationTestSetUp, unit
     def setUp(self):
         super().setUp()
 
+    @pytest.mark.onnx
+    @pytest.mark.classification
+    @pytest.mark.vision
     def runTest(self):
         result = self.model.transform(self.data).select("image.origin", "class.result").collect()
 
@@ -71,6 +74,7 @@ class ViTForImageClassificationTestSpec(ViTForImageClassificationTestSetUp, unit
 
 
 @pytest.mark.slow
+@pytest.mark.onnx
 class LightViTForImageClassificationOneImageTestSpec(ViTForImageClassificationTestSetUp, unittest.TestCase):
 
     def setUp(self):
@@ -88,6 +92,7 @@ class LightViTForImageClassificationOneImageTestSpec(ViTForImageClassificationTe
 
 
 @pytest.mark.slow
+@pytest.mark.onnx
 class LightViTForImageClassificationTestSpec(ViTForImageClassificationTestSetUp, unittest.TestCase):
 
     def setUp(self):

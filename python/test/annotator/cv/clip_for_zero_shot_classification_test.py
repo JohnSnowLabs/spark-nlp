@@ -80,6 +80,9 @@ class CLIPForZeroShotClassificationTestSpec(
     def setUp(self):
         super().setUp()
 
+    @pytest.mark.onnx
+    @pytest.mark.classification
+    @pytest.mark.vision
     def runTest(self):
         result = (
             self.model.transform(self.data)
@@ -93,6 +96,7 @@ class CLIPForZeroShotClassificationTestSpec(
 
 
 @pytest.mark.slow
+@pytest.mark.onnx
 class LightCLIPForZeroShotClassificationOneImageTestSpec(
     CLIPForZeroShotClassificationTestSetUp, unittest.TestCase
 ):
@@ -113,6 +117,7 @@ class LightCLIPForZeroShotClassificationOneImageTestSpec(
 
 
 @pytest.mark.slow
+@pytest.mark.onnx
 class LightCLIPForZeroShotClassificationTestSpec(
     CLIPForZeroShotClassificationTestSetUp, unittest.TestCase
 ):

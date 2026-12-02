@@ -23,6 +23,7 @@ from test.util import SparkContextForTest
 
 
 @pytest.mark.slow
+@pytest.mark.onnx
 class DeBertaForQuestionAnsweringTestSpec(unittest.TestCase, HasMaxSentenceLengthTests):
     def setUp(self):
         self.tested_annotator = DeBertaForQuestionAnswering.pretrained() \
@@ -30,6 +31,8 @@ class DeBertaForQuestionAnsweringTestSpec(unittest.TestCase, HasMaxSentenceLengt
             .setOutputCol("answer") \
             .setCaseSensitive(False)
 
+    @pytest.mark.extraction
+    @pytest.mark.text
     def test_run(self):
         documentAssembler = MultiDocumentAssembler() \
             .setInputCols(["question", "context"]) \

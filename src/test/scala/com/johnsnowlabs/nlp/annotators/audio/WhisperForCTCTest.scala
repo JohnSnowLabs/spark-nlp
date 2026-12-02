@@ -4,9 +4,10 @@ import com.johnsnowlabs.nlp.annotator.Tokenizer
 import com.johnsnowlabs.nlp.base.LightPipeline
 import com.johnsnowlabs.nlp.util.io.ResourceHelper
 import com.johnsnowlabs.nlp.{Annotation, AnnotationAudio, AnnotatorType, AudioAssembler}
-import com.johnsnowlabs.tags.SlowTest
+import com.johnsnowlabs.tags.{Audio, ONNX, SlowTest, SpeechRecognition}
 import org.apache.spark.ml.Pipeline
 import org.apache.spark.sql.{Dataset, Row, SparkSession}
+import org.scalatest.Tag
 import org.scalatest.flatspec.AnyFlatSpec
 
 import scala.util.Using
@@ -43,11 +44,12 @@ class WhisperForCTCTest extends AnyFlatSpec with WhisperForCTCBehaviors {
 
   behavior of "WhisperForCTC"
 
-  it should behave like correctTranscriber(modelTf, "tf")
+  // asr_whisper_tiny now resolves to an ONNX upload, so the "tf" cases run on ONNX too
+  it should behave like correctTranscriber(modelTf, "tf", Seq(ONNX, SpeechRecognition, Audio))
   it should behave like compatibleWithLightPipeline(modelTf, "tf")
   it should behave like serializableModel(modelTf, "tf")
 
-  it should behave like correctTranscriber(modelOnnx, "onnx")
+  it should behave like correctTranscriber(modelOnnx, "onnx", Seq(ONNX, SpeechRecognition, Audio))
   it should behave like compatibleWithLightPipeline(modelOnnx, "onnx")
   it should behave like serializableModel(modelOnnx, "onnx")
 
@@ -61,8 +63,11 @@ trait WhisperForCTCBehaviors { this: AnyFlatSpec =>
   val processedAudioFloats: Dataset[Row]
   val rawFloats: Array[Float]
 
-  def correctTranscriber(model: => WhisperForCTC, engine: => String): Unit = {
-    it should s"correctly transform speech to text from already processed audio files ($engine)" taggedAs SlowTest in {
+  def correctTranscriber(
+      model: => WhisperForCTC,
+      engine: => String,
+      transcriptionTags: Seq[Tag] = Seq.empty): Unit = {
+    it should s"correctly transform speech to text from already processed audio files ($engine)" taggedAs (SlowTest, transcriptionTags: _*) in {
       val pipeline: Pipeline = new Pipeline().setStages(Array(audioAssembler, model))
 
       processedAudioFloats.printSchema()
@@ -77,7 +82,7 @@ trait WhisperForCTCBehaviors { this: AnyFlatSpec =>
       assert(transcribedAudio == expected)
     }
 
-    it should s"correctly transcribe batches ($engine)" taggedAs SlowTest in {
+    it should s"correctly transcribe batches ($engine)" taggedAs (SlowTest, transcriptionTags: _*) in {
       val batchAudioAnnotations =
         Seq(
           Array(rawFloats, rawFloats).map(new AnnotationAudio(AnnotatorType.AUDIO, _, Map.empty)))
@@ -91,7 +96,7 @@ trait WhisperForCTCBehaviors { this: AnyFlatSpec =>
 
     }
 
-    it should s"correctly work with Tokenizer ($engine)" taggedAs SlowTest in {
+    it should s"correctly work with Tokenizer ($engine)" taggedAs (SlowTest, transcriptionTags: _*) in {
 
       val token = new Tokenizer()
         .setInputCols("document")
@@ -133,7 +138,7 @@ trait WhisperForCTCBehaviors { this: AnyFlatSpec =>
 
     }
 
-    it should s"correctly transcribe speech to text from a different language ($engine)" taggedAs SlowTest in {
+    it should s"correctly transcribe speech to text from a different language ($engine)" taggedAs (SlowTest, transcriptionTags: _*) in {
 
       val modelChangedLang: WhisperForCTC =
         model.setLanguage("<|de|>").setTask("<|transcribe|>")
@@ -153,7 +158,7 @@ trait WhisperForCTCBehaviors { this: AnyFlatSpec =>
       assert(transcribedAudio == expectedText)
     }
 
-    it should s"correctly transcribe and translate speech to text from a different language ($engine)" taggedAs SlowTest in {
+    it should s"correctly transcribe and translate speech to text from a different language ($engine)" taggedAs (SlowTest, transcriptionTags: _*) in {
 
       val modelChangedLangTask: WhisperForCTC =
         model.setLanguage("<|de|>").setTask("<|translate|>")
@@ -173,7 +178,7 @@ trait WhisperForCTCBehaviors { this: AnyFlatSpec =>
       assert(transcribedAudio == expectedText)
     }
 
-    it should s"not generate on empty audio ($engine)" taggedAs SlowTest in {
+    it should s"not generate on empty audio ($engine)" taggedAs (SlowTest, transcriptionTags: _*) in {
       val pipeline: Pipeline = new Pipeline().setStages(Array(audioAssembler, model))
 
       val data = ResourceHelper.spark.read

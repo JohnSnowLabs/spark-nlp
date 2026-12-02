@@ -13,7 +13,7 @@ import com.johnsnowlabs.nlp.embeddings.{
 }
 import com.johnsnowlabs.nlp.finisher.DocumentSimilarityRankerFinisher
 import com.johnsnowlabs.nlp.util.io.ResourceHelper
-import com.johnsnowlabs.tags.SlowTest
+import com.johnsnowlabs.tags.{ONNX, Ranking, SlowTest, Text}
 import org.apache.spark.ml.{Pipeline, PipelineModel}
 import org.apache.spark.sql.SparkSession
 import org.apache.spark.sql.functions.{col, element_at, size}
@@ -36,7 +36,7 @@ class DocumentSimilarityRankerTestSpec extends AnyFlatSpec {
         .map(Tuple1(_)))
     .toDF("text")
 
-  "DocumentSimilarityRanker" should "should use brp to rank document similarity" taggedAs SlowTest in {
+  "DocumentSimilarityRanker" should "should use brp to rank document similarity" taggedAs (SlowTest, ONNX, Ranking, Text) in {
 
     val documentAssembler = new DocumentAssembler()
       .setInputCol("text")

@@ -3,7 +3,7 @@ package com.johnsnowlabs.nlp.annotators.cv
 import com.johnsnowlabs.nlp.base.LightPipeline
 import com.johnsnowlabs.nlp.util.io.ResourceHelper
 import com.johnsnowlabs.nlp.{Annotation, AnnotationImage, IAnnotation, ImageAssembler}
-import com.johnsnowlabs.tags.SlowTest
+import com.johnsnowlabs.tags.{Classification, ONNX, SlowTest, Vision}
 import org.apache.spark.ml.Pipeline
 import org.apache.spark.sql.DataFrame
 import org.scalatest.flatspec.AnyFlatSpec
@@ -64,7 +64,7 @@ class CLIPForZeroShotClassificationTestSpec extends AnyFlatSpec {
     }
   }
 
-  it should "predict gold standards" taggedAs SlowTest in {
+  it should "predict gold standards" taggedAs (SlowTest, ONNX, Classification, Vision) in {
     val results = pipeline.fit(imageDF).transform(imageDF)
 
     assertResult(results)

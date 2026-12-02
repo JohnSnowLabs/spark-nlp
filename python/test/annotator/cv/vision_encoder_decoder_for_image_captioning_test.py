@@ -65,6 +65,9 @@ class VisionEncoderDecoderForImageCaptioningTestSpec(VisionEncoderDecoderForImag
     def setUp(self):
         super().setUp()
 
+    @pytest.mark.onnx
+    @pytest.mark.generation
+    @pytest.mark.vision
     def runTest(self):
         result = self.model.transform(self.data).select("image.origin", "caption.result").collect()
 
@@ -74,6 +77,7 @@ class VisionEncoderDecoderForImageCaptioningTestSpec(VisionEncoderDecoderForImag
 
 
 @pytest.mark.slow
+@pytest.mark.onnx
 class LightVisionEncoderDecoderForImageCaptioningOneImageTestSpec(VisionEncoderDecoderForImageCaptioningTestSetUp,
                                                                   unittest.TestCase):
 
@@ -92,6 +96,7 @@ class LightVisionEncoderDecoderForImageCaptioningOneImageTestSpec(VisionEncoderD
 
 
 @pytest.mark.slow
+@pytest.mark.onnx
 class LightVisionEncoderDecoderForImageCaptioningTestSpec(VisionEncoderDecoderForImageCaptioningTestSetUp,
                                                           unittest.TestCase):
 

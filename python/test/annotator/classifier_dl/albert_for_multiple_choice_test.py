@@ -52,6 +52,9 @@ class AlbertForMultipleChoiceTest(AlbertForMultipleChoiceTestSetup, unittest.Tes
         self.data = self.spark.createDataFrame([[self.question, self.choices]]).toDF("question","context")
         self.data.show(truncate=False)
 
+    @pytest.mark.onnx
+    @pytest.mark.classification
+    @pytest.mark.text
     def test_run(self):
         result_df = self.pipeline_model.transform(self.data)
         result_df.show(truncate=False)
@@ -60,6 +63,7 @@ class AlbertForMultipleChoiceTest(AlbertForMultipleChoiceTestSetup, unittest.Tes
 
 
 @pytest.mark.slow
+@pytest.mark.onnx
 class LightAlbertForMultipleChoiceTest(AlbertForMultipleChoiceTestSetup, unittest.TestCase):
 
     def setUp(self):

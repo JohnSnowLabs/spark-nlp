@@ -272,12 +272,18 @@ class SentenceDetectorSaTModelTestSpec(unittest.TestCase):
         self.assertGreaterEqual(len(sentences), 1)
 
     # 2. Long English document (exercises multi-window stitching).
+    @pytest.mark.onnx
+    @pytest.mark.text_processing
+    @pytest.mark.text
     def test_long_english(self):
         self.assertGreater(len(LONG_ENGLISH.split()), 500)
         sentences = self._segment(LONG_ENGLISH, self._load_model())
         self.assertGreaterEqual(len(sentences), 2)
 
     # 3. Long document in another language (German).
+    @pytest.mark.onnx
+    @pytest.mark.text_processing
+    @pytest.mark.text
     def test_long_german(self):
         self.assertGreater(len(LONG_GERMAN.split()), 500)
         sentences = self._segment(LONG_GERMAN, self._load_model())

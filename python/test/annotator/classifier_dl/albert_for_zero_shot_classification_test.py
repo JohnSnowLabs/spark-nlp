@@ -23,6 +23,7 @@ from test.util import SparkContextForTest
 
 
 @pytest.mark.slow
+@pytest.mark.onnx
 class AlbertForZeroShotClassificationTestSpec(unittest.TestCase, HasMaxSentenceLengthTests):
     def setUp(self):
         self.text = "I have a problem with my iphone that needs to be resolved asap!!"
@@ -36,6 +37,8 @@ class AlbertForZeroShotClassificationTestSpec(unittest.TestCase, HasMaxSentenceL
             .setOutputCol("multi_class") \
             .setCandidateLabels(self.candidate_labels)
 
+    @pytest.mark.classification
+    @pytest.mark.text
     def test_run(self):
         document_assembler = DocumentAssembler() \
             .setInputCol("text") \
