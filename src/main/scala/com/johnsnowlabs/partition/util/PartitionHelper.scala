@@ -15,6 +15,10 @@
  */
 package com.johnsnowlabs.partition.util
 
+import org.apache.commons.io.IOUtils
+import org.apache.hadoop.fs.Path
+import org.apache.hadoop.io.compress.CompressionCodecFactory
+import org.apache.spark.input.PortableDataStream
 import org.apache.spark.sql.{DataFrame, SparkSession}
 import org.jsoup.Jsoup
 
@@ -40,8 +44,21 @@ object PartitionHelper {
     import sparkSession.implicits._
     sparkSession.sparkContext
       .binaryFiles(contentPath)
-      .map { case (path, stream) => (path, decodeText(stream.toArray())) }
+      .map { case (path, stream) => (path, decodeText(readBytes(path, stream))) }
       .toDF("path", "content")
+  }
+
+  /** Reads a file's bytes the way wholeTextFiles does: a compressed file (.gz, .bz2, ... by
+    * extension) is decompressed with its Hadoop codec first.
+    */
+  private def readBytes(path: String, stream: PortableDataStream): Array[Byte] = {
+    val codec = new CompressionCodecFactory(stream.getConfiguration).getCodec(new Path(path))
+    if (codec == null) stream.toArray()
+    else {
+      val in = codec.createInputStream(stream.open())
+      try IOUtils.toByteArray(in)
+      finally in.close()
+    }
   }
 
   /** Decodes file bytes, keeping valid UTF-8 exactly as wholeTextFiles did.

@@ -452,4 +452,48 @@ class HTMLReaderTest extends AnyFlatSpec {
     assert(elements.map(_.elementType).toSeq == Seq(ElementType.ERROR))
   }
 
+  it should "decompress gzipped files like wholeTextFiles did" taggedAs FastTest in {
+    import com.johnsnowlabs.nlp.util.io.ResourceHelper
+    import com.johnsnowlabs.partition.util.PartitionHelper.datasetWithTextFile
+    import java.nio.file.{Files, Path}
+
+    def writeBoth(dir: Path, name: String, text: String): Unit = {
+      val bytes = text.getBytes("UTF-8")
+      Files.write(dir.resolve(name), bytes)
+      val gz = new java.util.zip.GZIPOutputStream(Files.newOutputStream(dir.resolve(s"$name.gz")))
+      try gz.write(bytes)
+      finally gz.close()
+    }
+    def cleanUp(dir: Path): Unit = {
+      dir.toFile.listFiles.foreach(_.delete())
+      dir.toFile.delete()
+    }
+
+    val htmlDir = Files.createTempDirectory("gz_html")
+    val csvDir = Files.createTempDirectory("gz_csv")
+    try {
+      writeBoth(htmlDir, "note.html", s"<html><body><p>caf${0xe9.toChar} note</p></body></html>")
+      writeBoth(csvDir, "notes.csv", "id,text\n1,first\n2,second\n")
+
+      val html = new HTMLReader(storeContent = true)
+        .read(htmlDir.toString)
+        .selectExpr("path", "content", "html[0].content as text")
+        .collect()
+        .map(r => r.getString(0).replaceAll(".*/", "") -> (r.getString(1), r.getString(2)))
+        .toMap
+      assert(html("note.html.gz") == html("note.html"))
+      assert(html("note.html")._2 == s"caf${0xe9.toChar} note")
+
+      val csv = datasetWithTextFile(ResourceHelper.spark, csvDir.toString)
+        .collect()
+        .map(r => r.getString(0).replaceAll(".*/", "") -> r.getString(1))
+        .toMap
+      assert(csv("notes.csv.gz") == csv("notes.csv"))
+      assert(csv("notes.csv") == "id,text\n1,first\n2,second\n")
+    } finally {
+      cleanUp(htmlDir)
+      cleanUp(csvDir)
+    }
+  }
+
 }
