@@ -7,6 +7,7 @@ import com.johnsnowlabs.nlp.{Annotation, ImageAssembler}
 import com.johnsnowlabs.tags.{Generation, ONNX, SlowTest, Vision}
 import org.apache.spark.ml.Pipeline
 import org.apache.spark.sql.{DataFrame, Row}
+import org.scalatest.Tag
 import org.scalatest.flatspec.AnyFlatSpec
 class VisionEncoderDecoderForImageCaptioningTestSpec extends AnyFlatSpec {
 
@@ -33,14 +34,16 @@ class VisionEncoderDecoderForImageCaptioningTestSpec extends AnyFlatSpec {
 
   behavior of "VisionEncoderDecoderModel"
 
-  correctTranscriber(model, "tf")
+  // The default pretrained model is an ONNX upload, so the "tf" cases run on ONNX
+  correctTranscriber(model, "tf", Seq(ONNX, Generation, Vision))
   compatibleWithLightPipeline(model, "tf")
   serializableModel(model, "tf")
 
   def correctTranscriber(
       model: => VisionEncoderDecoderForImageCaptioning,
-      engine: => String): Unit = {
-    it should "correctly caption" taggedAs (SlowTest, ONNX, Generation, Vision) in {
+      engine: => String,
+      captionTags: Seq[Tag] = Seq.empty): Unit = {
+    it should "correctly caption" taggedAs (SlowTest, captionTags: _*) in {
       val pipeline = new Pipeline().setStages(Array(imageAssembler, model))
 
       val result = pipeline.fit(imageDF).transform(imageDF)
@@ -50,7 +53,7 @@ class VisionEncoderDecoderForImageCaptioningTestSpec extends AnyFlatSpec {
       }
     }
 
-    it should s"correctly work with Tokenizer ($engine)" taggedAs (SlowTest, ONNX, Generation, Vision) in {
+    it should s"correctly work with Tokenizer ($engine)" taggedAs (SlowTest, captionTags: _*) in {
       val pipeline: Pipeline =
         new Pipeline().setStages(Array(imageAssembler, model, tokenizer))
 
