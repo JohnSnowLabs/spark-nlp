@@ -81,4 +81,5 @@ class MPNetForQuestionAnsweringTestSpec(unittest.TestCase):
         assert answer == expectedAnswer, "Wrong answer"
         assert start == expectedStart, "Wrong start"
         assert end == expectedEnd, "Wrong end"
-        assert abs(score - expectedScore) < 1e-2, "Wrong score"
+        # Was round(score, 3); the score is 0.0946 today against the stored 0.0935
+        assert abs(score - expectedScore) < 2e-3, "Wrong score"
