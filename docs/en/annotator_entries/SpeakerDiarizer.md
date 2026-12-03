@@ -15,9 +15,11 @@ Two channel modes are supported, set with `setChannelMode`:
 
 * `"mono"` (default): runs the full ML pipeline (segmentation, embedding, clustering) over a
   single input column.
-* `"stereo"`: assumes one speaker per input channel (two input columns, one per channel) and
-  skips ML inference entirely - useful for call-center recordings with a dedicated channel per
-  party.
+* `"stereo"`: assumes one speaker per input channel (two input columns, one per channel). Each
+  channel goes through speech detection on its own and its turns are labelled after the
+  channel (`SPEAKER_00` for the first column, `SPEAKER_01` for the second), with no clustering.
+  A turn is flagged `overlap` when the other channel talks at the same time. Useful for
+  call-center recordings with a dedicated channel per party.
 
 `useProfile` applies a bundle of sensible defaults for a common recording shape: `"call_center"`
 (2-party, stereo-first), `"meeting"` (several participants, mono), or `"podcast"` (few hosts,
@@ -27,6 +29,28 @@ For long-running sessions, cluster state can be carried across separate `transfo
 `setPersistClusterState` (to snapshot state into each result's metadata) and
 `setStreamingPriorState` (to resume from a previous snapshot), so the same voice keeps the same
 speaker label across calls.
+
+Each output annotation is one speaker turn: the label in `result` (`SPEAKER_00`, `SPEAKER_01`,
+... in order of first appearance), and `begin`/`end` in milliseconds. Its `metadata` holds:
+
+| Key | When | Value |
+|---|---|---|
+| `confidence` | always | how clearly the turn belongs to its speaker, `0.0000` to `1.0000` |
+| `overlap` | always | `"true"` when someone else talks at the same time |
+| `overlapClasses` | mono, overlapping turns | which local speaker slots the segmentation model saw overlapping |
+| `channel` | always | input channel, `"0"` or `"1"` |
+| `transcript` | `transcribe` is on | what was said in the turn |
+| `transcriptionError` | a turn failed to transcribe | the error; the turn's transcript is left out |
+| `clusterStateSnapshot` | `persistClusterState` is on | state to pass to `setStreamingPriorState` |
+
+To score or share results in the standard RTTM format, `SpeakerDiarizer.toRTTM(turns, recordingId)`
+(Python) and `RTTMExporter.toRTTM(turns, recordingId)` (Scala) write one recording's turns as RTTM
+text.
+
+Transcripts are in English unless `setAsrLanguage` names the spoken language (e.g. `<|fr|>`):
+the bundled Whisper model's default prompt asks for English, so speech in another language
+comes out translated, not transcribed. Set `setAsrTask("<|translate|>")` to translate into
+English on purpose.
 
 Transcription is off by default and entirely optional: without a bundled ASR sub-model, or with
 `transcribe` left `false`, `SpeakerDiarizer` only detects who spoke when. Cropping the input
