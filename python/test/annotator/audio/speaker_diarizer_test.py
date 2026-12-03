@@ -71,6 +71,13 @@ class SpeakerDiarizerTestSpec(SpeakerDiarizerTestSetUp, unittest.TestCase):
             len(set(speakers)) >= 2,
             "expected >=2 distinct speakers from three_speakers, got %s" % set(speakers))
 
+        # RTTM straight from a transform() row: one line per turn, same labels.
+        turns = result_df.select("speakers").first().speakers
+        rttm = SpeakerDiarizer.toRTTM(turns, "three_speakers")
+        lines = rttm.split("\n")
+        self.assertEqual(len(lines), len(turns))
+        self.assertEqual([line.split()[7] for line in lines], [t.result for t in turns])
+
 
 @pytest.mark.slow
 class LightSpeakerDiarizerOneAudioTestSpec(SpeakerDiarizerTestSetUp, unittest.TestCase):
@@ -88,6 +95,11 @@ class LightSpeakerDiarizerOneAudioTestSpec(SpeakerDiarizerTestSetUp, unittest.Te
         for result in annotations_result:
             self.assertTrue(len(result["audio_assembler"]) > 0)
             self.assertTrue(len(result["speakers"]) > 0)
+            # Metadata used to come back as a raw Scala map for audio input, so none of
+            # confidence / overlap / transcript could be read from Python.
+            for speaker in result["speakers"]:
+                self.assertTrue(0.0 <= float(speaker.metadata["confidence"]) <= 1.0)
+                self.assertIn(speaker.metadata["overlap"], ("true", "false"))
 
 
 @pytest.mark.slow
@@ -196,6 +208,53 @@ class SpeakerDiarizerParamsTestSpec(unittest.TestCase):
         self.assertEqual(d.getOrDefault(d.transcribe), True)
         self.assertEqual(d.getOrDefault(d.minSpeakers), 1)
         self.assertEqual(d.getOrDefault(d.maxSpeakers), 2)
+
+    def test_defaults_and_profiles_match_scala(self):
+        # Python keeps its own copy of the defaults and of useProfile, so they can drift from
+        # the Scala class. Compare every param both sides have, before and after each profile.
+        def mismatches(py, java):
+            out = []
+            for p in py.params:
+                if not java.hasParam(p.name) or not py.isDefined(p):
+                    continue
+                java_param = java.getParam(p.name)
+                if not java.isDefined(java_param):
+                    out.append("%s: only defined in Python" % p.name)
+                    continue
+                py_value, java_value = py.getOrDefault(p), java.getOrDefault(java_param)
+                if isinstance(py_value, float):
+                    same = abs(py_value - java_value) < 1e-6
+                else:
+                    same = py_value == java_value
+                if not same:
+                    out.append("%s: python=%r scala=%r" % (p.name, py_value, java_value))
+            return out
+
+        self.assertEqual(mismatches(SpeakerDiarizer(), SpeakerDiarizer()._java_obj), [])
+        for profile in ["call_center", "meeting", "podcast"]:
+            py = SpeakerDiarizer().useProfile(profile)
+            java = SpeakerDiarizer()._java_obj.useProfile(profile)
+            self.assertEqual(mismatches(py, java), [], profile)
+
+    def test_to_rttm_writes_what_the_scala_parser_reads(self):
+        from sparknlp.annotation import Annotation
+        turns = [Annotation("speaker", 0, 6286, "SPEAKER_00", {"confidence": "0.9644"}, []),
+                 Annotation("speaker", 7335, 11354, "SPEAKER_01", {}, [])]
+        rttm = SpeakerDiarizer.toRTTM(turns, "rec_1")
+        self.assertEqual(rttm,
+                         "SPEAKER rec_1 1 0.000 6.286 <NA> <NA> SPEAKER_00 <NA> <NA>\n"
+                         "SPEAKER rec_1 1 7.335 4.019 <NA> <NA> SPEAKER_01 <NA> <NA>")
+        # Same format as the Scala RTTMExporter: its parser reads the Python output back.
+        jvm = SparkSessionForTest.spark._jvm
+        parsed = jvm.com.johnsnowlabs.ml.ai.util.Diarization.RTTMExporter.fromRTTM(rttm)
+        self.assertEqual(parsed.length(), 2)
+        second = parsed.apply(1)
+        self.assertEqual((second.uri(), second.tbegSeconds(), second.tdurSeconds(), second.speaker()),
+                         ("rec_1", 7.335, 4.019, "SPEAKER_01"))
+
+    def test_to_rttm_rejects_a_uri_with_whitespace(self):
+        with self.assertRaises(ValueError):
+            SpeakerDiarizer.toRTTM([], "my recording")
 
     def test_use_profile_rejects_unknown_name(self):
         d = SpeakerDiarizer()

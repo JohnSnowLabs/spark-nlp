@@ -100,7 +100,8 @@ class SpeakerDiarizer(AnnotatorModel,
     overlapThreshold
         Mean overlap-class probability that flags a turn
     channelMode
-        "mono" (run the full ML pipeline) or "stereo" (one speaker per input column, no ML)
+        "mono" (run the full pipeline) or "stereo" (one speaker per input column:
+        each channel's speech is detected on its own and labelled after the channel)
     maxChunkDurationSeconds
         Long audio is chunked at this size, in seconds
     chunkOverlapSeconds
@@ -284,8 +285,9 @@ class SpeakerDiarizer(AnnotatorModel,
         return self._set(transcribe=value)
 
     def setAsrLanguage(self, value):
-        """Sets the optional target language for transcription, formatted like Whisper's
-        language tokens (e.g. "<|en|>")."""
+        """Sets the language of the speech, formatted like Whisper's language tokens (e.g.
+        "<|fr|>"). Unset, the bundled model's default prompt asks for English, so speech in
+        another language comes out translated into English rather than transcribed."""
         if len(value) != 6 or not value.startswith("<|") or not value.endswith("|>"):
             raise ValueError("asrLanguage must be a two-letter code enclosed like <|en|>")
         return self._set(asrLanguage=value)
@@ -312,7 +314,8 @@ class SpeakerDiarizer(AnnotatorModel,
         return self._set(overlapThreshold=value)
 
     def setChannelMode(self, value):
-        """Sets "mono" (full ML pipeline) or "stereo" (one speaker per input column)."""
+        """Sets "mono" (full pipeline) or "stereo" (one speaker per input column, each channel's
+        speech detected on its own and labelled after the channel)."""
         return self._set(channelMode=value)
 
     def setMaxChunkDurationSeconds(self, value):
@@ -370,11 +373,9 @@ class SpeakerDiarizer(AnnotatorModel,
         if profile == "call_center":
             self.setChannelMode("stereo").setTranscribe(True).setMinSpeakers(1).setMaxSpeakers(2)
         elif profile == "meeting":
-            self.setChannelMode("mono").setTranscribe(True).setMinSpeakers(2).setMaxSpeakers(
-                12).setClusteringThreshold(0.65)
+            self.setChannelMode("mono").setTranscribe(True).setMinSpeakers(2).setMaxSpeakers(12)
         elif profile == "podcast":
-            self.setChannelMode("mono").setTranscribe(True).setMinSpeakers(1).setMaxSpeakers(
-                6).setClusteringThreshold(0.7)
+            self.setChannelMode("mono").setTranscribe(True).setMinSpeakers(1).setMaxSpeakers(6)
         else:
             raise ValueError(
                 "Unknown profile '%s'. Expected one of: call_center, meeting, podcast" % profile)
@@ -410,7 +411,7 @@ class SpeakerDiarizer(AnnotatorModel,
             minSegmentDuration=0.5,
             minSpeakers=1,
             maxSpeakers=20,
-            clusteringThreshold=0.7,
+            clusteringThreshold=0.5,
             persistEmbeddings=False,
             transcribe=False,
             persistClusterState=False,
@@ -469,3 +470,37 @@ class SpeakerDiarizer(AnnotatorModel,
         """
         from sparknlp.pretrained import ResourceDownloader
         return ResourceDownloader.downloadModel(SpeakerDiarizer, name, lang, remote_loc)
+
+    @staticmethod
+    def toRTTM(annotations, uri):
+        """Writes one recording's speaker turns as RTTM, the standard text format diarization
+        scoring tools (e.g. ``pyannote.metrics``, NIST ``md-eval``) read. Same output as the
+        Scala ``RTTMExporter.toRTTM``.
+
+        Parameters
+        ----------
+        annotations : list
+            The turns of one recording: a row's output column from ``transform()``, or the
+            output list from ``LightPipeline.fullAnnotate``. Anything with ``begin`` and ``end``
+            in milliseconds and the speaker label in ``result`` works.
+        uri : str
+            Recording ID written in the second field of every line. No whitespace.
+
+        Returns
+        -------
+        str
+            One ``SPEAKER`` line per turn, times in seconds, joined with newlines.
+
+        Examples
+        --------
+        >>> row = result.select("id", "speakers").first()
+        >>> print(SpeakerDiarizer.toRTTM(row.speakers, row.id))
+        SPEAKER rec_000 1 0.270 5.990 <NA> <NA> SPEAKER_00 <NA> <NA>
+        """
+        if not uri or any(c.isspace() for c in uri):
+            raise ValueError("uri must be non-empty with no whitespace: RTTM fields are space-separated, "
+                             "got %r" % uri)
+        return "\n".join(
+            "SPEAKER %s 1 %.3f %.3f <NA> <NA> %s <NA> <NA>"
+            % (uri, a.begin / 1000.0, max(0, a.end - a.begin) / 1000.0, a.result)
+            for a in annotations)
