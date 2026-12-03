@@ -62,7 +62,7 @@ class DiarizationUtilTestSpec extends AnyFlatSpec {
     assert(result.map(_.speakerLabel).distinct.length == 1)
   }
 
-  it should "force-split a single natural cluster up to numSpeakers when forceExactCount finds fewer natural clusters than requested" taggedAs FastTest in {
+  it should "stop merging at numSpeakers even when every turn is the same voice" taggedAs FastTest in {
     val turns = Seq(
       SpeakerTurn("t0", 0, 1000, jitter(speakerA, 0)),
       SpeakerTurn("t1", 1000, 2000, jitter(speakerA, 1)),
@@ -71,8 +71,89 @@ class DiarizationUtilTestSpec extends AnyFlatSpec {
     val (result, state) = SpeakerClustering.cluster(turns, numSpeakers = Some(2), threshold = 0.3)
     assert(
       result.map(_.speakerLabel).distinct.length == 2,
-      s"expected exactly 2 speakers forced via splitting, got ${result.map(_.speakerLabel).distinct}")
+      s"expected exactly 2 speakers, got ${result.map(_.speakerLabel).distinct}")
     assert(state.centroids.length == 2)
+  }
+
+  it should "attach a short turn to the nearest speaker instead of letting it found its own" taggedAs FastTest in {
+    val outlier = Array(0.6f, 0.0f, 0.8f, 0.0f) // too far from A and B to merge at 0.3
+    assert(SpeakerClustering.cosineDistance(outlier, speakerA) > 0.3)
+    assert(SpeakerClustering.cosineDistance(outlier, speakerB) > 0.3)
+    val turns = turnsFromTwoSpeakers() :+ SpeakerTurn("short", 4000, 4300, outlier)
+
+    val (result, state) =
+      SpeakerClustering.cluster(turns, threshold = 0.3, minSeedDurationMs = 500)
+    assert(result.map(_.speakerLabel).distinct.length == 2)
+    assert(result.length == turns.length)
+    assert(
+      result.find(_.turn.id == "short").get.speakerLabel ==
+        result.find(_.turn.id == "t0").get.speakerLabel)
+    assert(state.centroids.length == 2)
+  }
+
+  it should "fold a cluster with very little speech into the nearest real speaker" taggedAs FastTest in {
+    // Two real speakers with 20s each, plus a stray 2s voiceprint far from both. 2s is under
+    // the 3s floor, so it is not a speaker of its own; a 5s third voice is.
+    val outlier = Array(0.6f, 0.0f, 0.8f, 0.0f)
+    val real = (0 until 20).map { i =>
+      SpeakerTurn(
+        s"t$i",
+        i * 1000,
+        i * 1000 + 1000,
+        jitter(if (i % 2 == 0) speakerA else speakerB, i))
+    } ++ (20 until 40).map { i =>
+      SpeakerTurn(
+        s"t$i",
+        i * 1000,
+        i * 1000 + 1000,
+        jitter(if (i % 2 == 0) speakerA else speakerB, i))
+    }
+    val (folded, state) = SpeakerClustering.cluster(
+      real :+ SpeakerTurn("stray", 40000, 42000, outlier),
+      threshold = 0.3)
+    assert(folded.map(_.speakerLabel).distinct.length == 2)
+    assert(state.centroids.length == 2)
+
+    val (kept, _) = SpeakerClustering.cluster(
+      real :+ SpeakerTurn("third", 40000, 45000, outlier),
+      threshold = 0.3)
+    assert(kept.map(_.speakerLabel).distinct.length == 3)
+  }
+
+  it should "keep two speakers in a very short clip where each says only a couple of seconds" taggedAs FastTest in {
+    // 4s of speech in all: the floor drops to a fifth of it, 0.8s.
+    val (result, _) = SpeakerClustering.cluster(turnsFromTwoSpeakers(), threshold = 0.3)
+    assert(result.map(_.speakerLabel).distinct.length == 2)
+  }
+
+  it should "not fold small clusters below minSpeakers, or away a speaker from priorState" taggedAs FastTest in {
+    val outlier = Array(0.6f, 0.0f, 0.8f, 0.0f)
+    val turns = (0 until 40).map(i =>
+      SpeakerTurn(s"t$i", i * 1000, i * 1000 + 1000, jitter(speakerA, i))) :+
+      SpeakerTurn("stray", 40000, 41000, outlier)
+    val (withMin, _) = SpeakerClustering.cluster(turns, threshold = 0.3, minSpeakers = 2)
+    assert(withMin.map(_.speakerLabel).distinct.length == 2)
+
+    val prior = ClusterState(Seq(SpeakerCentroid("SPEAKER_07", outlier, 50)), nextLabelIndex = 8)
+    val (continued, state) = SpeakerClustering.cluster(turns, threshold = 0.3, priorState = prior)
+    assert(continued.find(_.turn.id == "stray").get.speakerLabel == "SPEAKER_07")
+    assert(state.centroids.exists(_.label == "SPEAKER_07"))
+  }
+
+  it should "still cluster when every turn is shorter than minSeedDurationMs" taggedAs FastTest in {
+    val (result, _) =
+      SpeakerClustering.cluster(turnsFromTwoSpeakers(), threshold = 0.3, minSeedDurationMs = 5000)
+    assert(result.map(_.speakerLabel).distinct.length == 2)
+  }
+
+  "speakerChangeCells" should "keep one change per run where most covering windows agree" taggedAs FastTest in {
+    val votes = new Array[Int](400)
+    // 10 windows cover everything; 8 of them see a change at cells 99-101, 2 see one at 300.
+    votes(99) = 3; votes(100) = 3; votes(101) = 2; votes(300) = 2
+    val changes = com.johnsnowlabs.ml.ai.SpeakerDiarization
+      .speakerChangeCells(votes, Array.fill(400)(10))
+    assert(changes.length == 1)
+    assert(math.abs(changes.head - 100) <= 2, s"change placed at ${changes.head}, expected ~100")
   }
 
   it should "not fabricate more clusters than there are turns available to split" taggedAs FastTest in {

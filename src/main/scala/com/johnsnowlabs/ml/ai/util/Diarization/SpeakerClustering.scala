@@ -17,6 +17,7 @@
 package com.johnsnowlabs.ml.ai.util.Diarization
 
 import com.johnsnowlabs.util.JsonParser
+import org.json4s.Formats
 import org.json4s.jackson.Serialization
 import org.slf4j.LoggerFactory
 
@@ -47,14 +48,28 @@ object ClusterState {
   val empty: ClusterState = ClusterState(Seq.empty, nextLabelIndex = 0)
 }
 
-/** Deterministic, dependency-free speaker clustering over turn embeddings via average-linkage
-  * agglomerative clustering over cosine distance.
+/** Deterministic, dependency-free speaker clustering over turn embeddings: agglomerative
+  * clustering with centroid linkage (cluster distance = cosine distance between the clusters'
+  * member-weighted mean embeddings).
   */
 object SpeakerClustering {
 
   private val logger = LoggerFactory.getLogger(this.getClass.getName)
 
-  private implicit val formats = JsonParser.formats
+  /** A speaker needs at least this much speech (a fifth of all speech in very short clips), or
+    * [[MinSpeakerSpeechShare]] of the recording's speech if that is more; smaller clusters are
+    * folded into the nearest speaker. Picked on VoxConverse, AMI meetings and LibriSpeech
+    * conversations: 20 speakers on 4-person meetings became 4-5, every clean conversation got its
+    * count right, VoxConverse DER moved 0.2 points.
+    */
+  private[Diarization] val MinSpeakerSpeechMs = 3000
+  private[Diarization] val MinSpeakerSpeechShare = 0.005
+
+  // A `def`, not a `val`: JsonParser.formats is a shared mutable var another component can
+  // reassign at any time (e.g. on every .pretrained() call, see ResourceMetadata.parseJson), so
+  // capturing it once here would let serializeState silently drift from what deserializeState
+  // (which reads the live var via JsonParser.parseObject) actually uses.
+  private implicit def formats: Formats = JsonParser.formats
 
   /** 1 - cosine similarity. */
   def cosineDistance(a: Array[Float], b: Array[Float]): Double = {
@@ -99,7 +114,12 @@ object SpeakerClustering {
     * @param priorState
     *   cluster centroids carried in from a previous chunk/call
     * @param forceExactCount
-    *   whether `numSpeakers` may force-split clusters upward, not just merge downward
+    *   whether `numSpeakers` is an exact target (merge down to it regardless of `threshold`) or
+    *   only a cap on top of normal threshold-based merging
+    * @param minSeedDurationMs
+    *   turns shorter than this don't take part in clustering, since their embeddings are too
+    *   noisy to found a speaker of their own; each is attached to the nearest resulting speaker
+    *   afterwards. Ignored if every turn is that short.
     * @return
     *   each input turn labeled with a speaker and a confidence, plus the resulting state. The
     *   confidence is a sigmoid over the margin between a turn's distance to its own cluster and
@@ -111,9 +131,10 @@ object SpeakerClustering {
       numSpeakers: Option[Int] = None,
       minSpeakers: Int = 1,
       maxSpeakers: Int = 20,
-      threshold: Double = 0.7,
+      threshold: Double = 0.5,
       priorState: ClusterState = ClusterState.empty,
-      forceExactCount: Boolean = true): (Seq[ClusteredTurn], ClusterState) = {
+      forceExactCount: Boolean = true,
+      minSeedDurationMs: Int = 0): (Seq[ClusteredTurn], ClusterState) = {
 
     if (turns.isEmpty) return (Seq.empty, priorState)
 
@@ -129,7 +150,12 @@ object SpeakerClustering {
     priorState.centroids.foreach { c =>
       clusters += WorkingCluster(c.label, c.centroid, c.memberCount, ArrayBuffer.empty)
     }
-    turns.zipWithIndex.foreach { case (_, idx) =>
+    val (seedIndices, shortIndices) = {
+      val (seeds, short) =
+        turns.indices.partition(i => turns(i).endMs - turns(i).beginMs >= minSeedDurationMs)
+      if (seeds.isEmpty) (short, Seq.empty) else (seeds, short)
+    }
+    seedIndices.foreach { idx =>
       clusters += WorkingCluster(
         label = null,
         centroid = turns(idx).embedding,
@@ -200,50 +226,10 @@ object SpeakerClustering {
       }
     }
 
-    def splitStep(): Boolean = {
-      var bestClusterIdx = -1
-      var bestTurnIdx = -1
-      var bestDist = -1.0
-      var i = 0
-      while (i < clusters.length) {
-        if (alive(i) && clusters(i).turnIndices.nonEmpty && clusters(i).memberCount > 1) {
-          clusters(i).turnIndices.foreach { idx =>
-            val d = cosineDistance(turns(idx).embedding, clusters(i).centroid)
-            if (d > bestDist) {
-              bestDist = d
-              bestClusterIdx = i
-              bestTurnIdx = idx
-            }
-          }
-        }
-        i += 1
-      }
-      if (bestClusterIdx == -1) false
-      else {
-        val c = clusters(bestClusterIdx)
-        val removedEmbedding = turns(bestTurnIdx).embedding
-        c.turnIndices -= bestTurnIdx
-        val remainingWeight = c.memberCount - 1
-        c.centroid = Array.tabulate(c.centroid.length) { d =>
-          ((c.centroid(d).toDouble * c.memberCount - removedEmbedding(
-            d).toDouble) / remainingWeight).toFloat
-        }
-        c.memberCount = remainingWeight
-        clusters += WorkingCluster(
-          label = null,
-          centroid = removedEmbedding,
-          memberCount = 1,
-          turnIndices = ArrayBuffer(bestTurnIdx))
-        alive += true
-        true
-      }
-    }
-
     numSpeakers match {
       case Some(target) if forceExactCount =>
-        val floor = math.max(1, target)
-        while (aliveCount > floor && aliveCount > 1) mergeStep()
-        while (aliveCount < floor && splitStep()) ()
+        // Merges only, never splits: with fewer turns than `target`, fewer speakers come out.
+        while (aliveCount > math.max(1, target)) mergeStep()
       case Some(target) =>
         val cap = math.max(1, target)
         var continue = true
@@ -268,7 +254,44 @@ object SpeakerClustering {
         }
     }
 
-    val survivingClusters = clusters.indices.filter(alive).map(clusters)
+    val merged = clusters.indices.filter(alive).map(clusters)
+
+    // A cluster holding very little speech is almost always a few noisy voiceprints that never
+    // got close enough to anyone, not a person: on 25-30 min meetings these took the count from
+    // 4 to the maxSpeakers cap of 20. Fold such clusters into the nearest real speaker. Speakers
+    // from priorState are kept, and so are the biggest minSpeakers clusters. Not applied when
+    // numSpeakers is an exact target.
+    val survivingClusters =
+      if (numSpeakers.isDefined && forceExactCount) merged
+      else {
+        val totalSpeechMs = turns.map(t => (t.endMs - t.beginMs).toLong).sum
+        // The 3s floor is capped at a fifth of the speech, so a short clip where two people
+        // each say a couple of words still has two speakers.
+        val minClusterMs = math.max(
+          math.min(MinSpeakerSpeechMs.toDouble, totalSpeechMs / 5.0),
+          MinSpeakerSpeechShare * totalSpeechMs)
+        def speechMs(c: WorkingCluster): Long =
+          c.turnIndices.map(i => (turns(i).endMs - turns(i).beginMs).toLong).sum
+        val bySize = merged.sortBy(c => -speechMs(c))
+        val (kept, dissolved) = bySize.zipWithIndex.partition { case (c, rank) =>
+          c.label != null || rank < math.max(1, minSpeakers) || speechMs(c) >= minClusterMs
+        }
+        val keptClusters = kept.map(_._1)
+        dissolved.foreach { case (c, _) =>
+          c.turnIndices.foreach { idx =>
+            keptClusters
+              .minBy(k => cosineDistance(turns(idx).embedding, k.centroid))
+              .turnIndices += idx
+          }
+        }
+        merged.filter(c => keptClusters.exists(_ eq c))
+      }
+
+    shortIndices.foreach { idx =>
+      survivingClusters
+        .minBy(c => cosineDistance(turns(idx).embedding, c.centroid))
+        .turnIndices += idx
+    }
 
     val withEarliestBegin = survivingClusters.zipWithIndex.map { case (c, idx) =>
       val earliestBegin =

@@ -40,7 +40,7 @@ case class DiarizationOptions(
     numSpeakers: Option[Int] = None,
     minSpeakers: Int = 1,
     maxSpeakers: Int = 20,
-    clusteringThreshold: Double = 0.7,
+    clusteringThreshold: Double = 0.5,
     maxChunkDurationSeconds: Float = 300.0f,
     channelMode: String = "mono",
     transcribe: Boolean = false,
@@ -131,7 +131,12 @@ private[johnsnowlabs] class SpeakerDiarization(
     (perRowAnnotations, runningState)
   }
 
-  /** `channelMode = "stereo"`: one speaker per input channel, no ML except (optionally) ASR. */
+  /** `channelMode = "stereo"`: one speaker per input channel. Each channel goes through the
+    * normal speech detection (and, if enabled, per-turn transcription) as a one-speaker
+    * recording, and its turns are labelled after the channel: SPEAKER_00 for the first input
+    * column, SPEAKER_01 for the second. No clustering across channels. A turn is flagged
+    * `overlap` when the other channel is speaking at the same time.
+    */
   private def diarizeStereo(
       batchAudio: Seq[AnnotationAudio],
       options: DiarizationOptions): (Seq[Seq[Annotation]], ClusterState) = {
@@ -140,37 +145,31 @@ private[johnsnowlabs] class SpeakerDiarization(
       s"channelMode=stereo requires exactly 2 input column(s), got ${batchAudio.length}. " +
         "Set two input columns (one per channel) with setInputCols, or use useProfile to " +
         "configure channelMode consistently with the number of input columns.")
-    val channelLabels = Array("SPEAKER_00", "SPEAKER_01")
-    val row = batchAudio.zipWithIndex.map { case (audio, channelIdx) =>
-      val durationMs = toMillis(audio.result.length.toLong)
-      val speaker = channelLabels(math.min(channelIdx, channelLabels.length - 1))
-      // Stereo mode does no segmentation - the whole channel is one turn - so the ASR crop
-      // is just the whole clip, subject to the same maxAsrClipSeconds cap as any other turn.
-      val (transcript, transcriptionError) =
-        if (options.transcribe)
-          transcribeTurn(
-            audio.result,
-            SpeakerTurn(s"stereo-$channelIdx", 0, durationMs, Array.emptyFloatArray),
-            options)
-        else ("", None)
-      val baseMetadata = audio.metadata ++ Map(
-        "channel" -> channelIdx.toString,
-        "confidence" -> "1.0000",
-        // Schema parity with the mono path only - stereo is ML-free by design, so overlap
-        // detection doesn't apply here.
-        "overlap" -> "false")
-      val withTranscript =
-        if (transcript.nonEmpty) baseMetadata + ("transcript" -> transcript) else baseMetadata
-      val metadata = transcriptionError
-        .map(err => withTranscript + ("transcriptionError" -> err))
-        .getOrElse(withTranscript)
-      new Annotation(
-        annotatorType = AnnotatorType.SPEAKER,
-        begin = 0,
-        end = durationMs,
-        result = speaker,
-        metadata = metadata)
+    val oneSpeaker = options.copy(
+      numSpeakers = Some(1),
+      forceExactSpeakerCount = true,
+      priorState = ClusterState.empty)
+    val perChannel = batchAudio.zipWithIndex.map { case (audio, channelIdx) =>
+      val turns =
+        if (audio.result.isEmpty) Seq.empty[Annotation]
+        else diarizeSingleClip(audio, oneSpeaker, ClusterState.empty)._1
+      turns.map { a =>
+        val label = if (a.result == "UNKNOWN") a.result else f"SPEAKER_$channelIdx%02d"
+        a.copy(
+          result = label,
+          metadata = a.metadata - "overlapClasses" + ("channel" -> channelIdx.toString) +
+            ("confidence" -> (if (label == "UNKNOWN") "0.0000" else "1.0000")))
+      }
     }
+    def crossTalk(a: Annotation, others: Seq[Annotation]): Boolean =
+      others.exists(o => o.result != "UNKNOWN" && o.begin < a.end && a.begin < o.end)
+    val row = perChannel.zipWithIndex
+      .flatMap { case (turns, idx) =>
+        val others = perChannel(1 - idx)
+        turns.map(a =>
+          a.copy(metadata = a.metadata + ("overlap" -> crossTalk(a, others).toString)))
+      }
+      .sortBy(a => (a.begin, a.end))
     (Seq(row), ClusterState.empty)
   }
 
@@ -187,7 +186,15 @@ private[johnsnowlabs] class SpeakerDiarization(
       options: DiarizationOptions,
       priorState: ClusterState): (Seq[Annotation], ClusterState) = {
 
-    val samples = annotationAudio.result
+    // A single NaN or Infinity spreads through every model window it lands in: 200 NaN
+    // samples in a minute of speech used to turn the whole minute into one unusable turn.
+    val badSamples = annotationAudio.result.count(v => v.isNaN || v.isInfinite)
+    val samples =
+      if (badSamples == 0) annotationAudio.result
+      else {
+        logger.warn(s"Replacing $badSamples NaN/Infinity audio sample(s) with silence")
+        annotationAudio.result.map(v => if (v.isNaN || v.isInfinite) 0f else v)
+      }
     val collected = collectStitchedTurns(samples, options)
 
     val (clustered, state) = SpeakerClustering.cluster(
@@ -197,14 +204,38 @@ private[johnsnowlabs] class SpeakerDiarization(
       maxSpeakers = options.maxSpeakers,
       threshold = options.clusteringThreshold,
       priorState = priorState,
-      forceExactCount = options.forceExactSpeakerCount)
+      forceExactCount = options.forceExactSpeakerCount,
+      // Sub-second voiceprints are too noisy to found a speaker; they still get the nearest label.
+      minSeedDurationMs = math.max(1000, math.round(options.minSegmentDurationSeconds * 1000)))
 
-    val speakerAnnotations = clustered.map { ct =>
+    // A cut at a suspected speaker change that ended up with the same label on both sides was a
+    // false alarm: rejoin those pieces so callers (and the ASR model) see one turn.
+    val groups = clustered.foldLeft(Vector.empty[Vector[ClusteredTurn]]) { (acc, ct) =>
+      acc.lastOption match {
+        case Some(g)
+            if g.last.speakerLabel == ct.speakerLabel && g.last.turn.endMs == ct.turn.beginMs =>
+          acc.init :+ (g :+ ct)
+        case _ => acc :+ Vector(ct)
+      }
+    }
+
+    val speakerAnnotations = groups.map { group =>
+      def durationMs(c: ClusteredTurn) = (c.turn.endMs - c.turn.beginMs).toDouble
+      val turn = group.head.turn
+        .copy(endMs = group.last.turn.endMs, embedding = group.maxBy(durationMs).turn.embedding)
+      val ct = ClusteredTurn(
+        turn,
+        group.head.speakerLabel,
+        group.map(c => c.confidence * durationMs(c)).sum / math.max(
+          1.0,
+          group.map(durationMs).sum))
       val (transcript, transcriptionError) =
         if (options.transcribe) transcribeTurn(samples, ct.turn, options) else ("", None)
-      val isShort = collected.shortSegmentById.getOrElse(ct.turn.id, false)
+      val isShort =
+        if (group.length == 1) collected.shortSegmentById.getOrElse(turn.id, false)
+        else (turn.endMs - turn.beginMs) / 1000.0 < options.minSegmentDurationSeconds
       val reportedConfidence = if (isShort) ct.confidence * 0.5 else ct.confidence
-      val isOverlap = collected.overlapById.getOrElse(ct.turn.id, false)
+      val isOverlap = group.exists(c => collected.overlapById.getOrElse(c.turn.id, false))
       val baseMetadata = annotationAudio.metadata ++ Map(
         // String.format with an explicit Locale, not the f"..." interpolator (which uses the
         // JVM default locale). Under a comma-decimal locale (e.g. de_DE) f"$x%.4f" would emit
@@ -218,8 +249,9 @@ private[johnsnowlabs] class SpeakerDiarization(
       // The embedding model only produces one blended voice-print for an overlapping crop, so
       // this can't resolve to two confident global labels like normal clustering. Surface the
       // segmentation model's local-slot pairing instead of fabricating a second speaker.
-      val withOverlapClass = collected.overlapClassById
-        .get(ct.turn.id)
+      val withOverlapClass = group
+        .flatMap(c => collected.overlapClassById.get(c.turn.id))
+        .headOption
         .filter(_ => isOverlap)
         .map(cls => baseMetadata + ("overlapClasses" -> cls))
         .getOrElse(baseMetadata)
@@ -517,60 +549,78 @@ private[johnsnowlabs] class SpeakerDiarization(
     if (chunkSamples.isEmpty)
       return (Seq.empty, Map.empty, Map.empty, Map.empty, Seq.empty, 0)
 
-    val windowSize = (options.windowDurationSeconds * samplingRate).toInt
+    val windowSize = math.max(1, (options.windowDurationSeconds * samplingRate).toInt)
     val stepSize = math.max(1, (options.stepDurationSeconds * samplingRate).toInt)
     val n = chunkSamples.length
-    val minWindowSamples = math.max(1, samplingRate / 10)
+    if (n < math.max(1, samplingRate / 10))
+      return (Seq.empty, Map.empty, Map.empty, Map.empty, Seq.empty, 0)
 
-    val activitySum = new Array[Double](n)
-    val overlapSum = new Array[Double](n)
-    // Per-sample sum of the 3 pairwise-overlap classes, so an overlapping turn can report which
-    // pair was detected, not just that overlap happened.
-    val overlapClassSums = Array.fill(3)(new Array[Double](n))
-    val coverage = new Array[Int](n)
+    // Model output is aggregated on a 10ms grid rather than per sample: per-sample Double
+    // arrays cost ~200MB for a single 300s chunk.
+    val cell = math.max(1, samplingRate / 100)
+    val numCells = (n + cell - 1) / cell
+    val activitySum = new Array[Double](numCells)
+    val overlapSum = new Array[Double](numCells)
+    // Sums of the 3 pairwise-overlap classes, so an overlapping turn can report which pair was
+    // detected, not just that overlap happened.
+    val overlapClassSums = Array.fill(3)(new Array[Double](numCells))
+    val coverage = new Array[Int](numCells)
+    // Local speaker slots are only consistent within one window, so windows vote on *where* the
+    // dominant speaker switches, never on who is speaking.
+    val changeVotes = new Array[Int](numCells)
+    val windowCoverage = new Array[Int](numCells)
     var segmentationFailureCount = 0
 
     var windowStart = 0
-    while (windowStart < n) {
-      val windowEnd = math.min(windowStart + windowSize, n)
-      val window = chunkSamples.slice(windowStart, windowEnd)
-      val (speechActivity, overlapActivity, overlapClassProbs) =
-        if (window.length >= minWindowSamples) runSegmentationModel(window)
-        else (Array.empty[Float], Array.empty[Float], Array.empty[Array[Float]])
-      val numFrames = speechActivity.length
-      if (numFrames == 0 && window.length >= minWindowSamples) segmentationFailureCount += 1
-      if (numFrames > 0) {
-        val frameDurationSamples = math.max(1, window.length / numFrames)
-        var i = 0
-        while (i < numFrames) {
-          val frameStart = windowStart + i * frameDurationSamples
-          val frameEnd =
-            if (i == numFrames - 1) math.min(windowStart + window.length, n)
-            else math.min(frameStart + frameDurationSamples, n)
-          var s = frameStart
-          while (s < frameEnd) {
-            activitySum(s) += speechActivity(i)
-            overlapSum(s) += overlapActivity(i)
-            var c = 0
-            while (c < 3) {
-              overlapClassSums(c)(s) += overlapClassProbs(i)(c)
-              c += 1
-            }
-            coverage(s) += 1
-            s += 1
+    var lastWindow = false
+    while (!lastWindow) {
+      lastWindow = windowStart + windowSize >= n
+      // copyOfRange zero-pads past the end: the model is trained on fixed-length windows.
+      val window =
+        java.util.Arrays.copyOfRange(chunkSamples, windowStart, windowStart + windowSize)
+      val frames = runSegmentationModel(window)
+      if (frames.isEmpty) segmentationFailureCount += 1
+      val frameSamples = windowSize.toDouble / math.max(1, frames.length)
+      var prevSpeaker = -1
+      var f = 0
+      while (f < frames.length && windowStart + (f * frameSamples).toInt < n) {
+        val frame = frames(f)
+        val from = windowStart + (f * frameSamples).toInt
+        val to = math.min(n, windowStart + ((f + 1) * frameSamples).toInt)
+        var c = from / cell
+        while (c <= math.max(from, to - 1) / cell) {
+          activitySum(c) += frame.speech
+          overlapSum(c) += frame.overlap
+          var k = 0
+          while (k < 3) {
+            overlapClassSums(k)(c) += frame.overlapClasses(k)
+            k += 1
           }
-          i += 1
+          coverage(c) += 1
+          c += 1
         }
+        // Silence and overlap frames keep the last speaker, so a change across a short pause
+        // still gets a vote in case minDurationOff merges the two sides into one region.
+        if (frame.dominantSpeaker >= 0) {
+          if (prevSpeaker >= 0 && frame.dominantSpeaker != prevSpeaker)
+            changeVotes(from / cell) += 1
+          prevSpeaker = frame.dominantSpeaker
+        }
+        f += 1
+      }
+      var c = windowStart / cell
+      while (c <= (math.min(n, windowStart + windowSize) - 1) / cell) {
+        windowCoverage(c) += 1
+        c += 1
       }
       windowStart += stepSize
     }
 
-    val isSpeech = new Array[Boolean](n)
+    val isSpeech = new Array[Boolean](numCells)
     var active = false
     var i = 0
-    while (i < n) {
-      val cov = math.max(1, coverage(i))
-      val activity = activitySum(i) / cov
+    while (i < numCells) {
+      val activity = activitySum(i) / math.max(1, coverage(i))
       if (!active && activity >= options.onsetThreshold) active = true
       else if (active && activity < options.offsetThreshold) active = false
       isSpeech(i) = active
@@ -582,23 +632,41 @@ private[johnsnowlabs] class SpeakerDiarization(
 
     val rawTurns = new ArrayBuffer[(Int, Int)]()
     i = 0
-    while (i < n) {
+    while (i < numCells) {
       if (isSpeech(i)) {
         val start = i
-        while (i < n && isSpeech(i)) i += 1
+        while (i < numCells && isSpeech(i)) i += 1
         rawTurns += ((start, i))
       } else i += 1
     }
 
     val mergedTurns = new ArrayBuffer[(Int, Int)]()
     rawTurns.foreach { t =>
-      if (mergedTurns.nonEmpty && t._1 - mergedTurns.last._2 <= minGapSamples) {
+      if (mergedTurns.nonEmpty && (t._1 - mergedTurns.last._2) * cell <= minGapSamples) {
         mergedTurns(mergedTurns.length - 1) = (mergedTurns.last._1, t._2)
       } else {
         mergedTurns += t
       }
     }
-    val finalTurns = mergedTurns.filter { case (s, e) => (e - s) >= minDurationOnSamples }
+
+    // A speech region with no pause in it can still hold several speakers: cut it wherever the
+    // segmentation windows agree the dominant speaker switched.
+    val changeCells = SpeakerDiarization.speakerChangeCells(changeVotes, windowCoverage)
+    // Pieces shorter than minSegmentDuration can't found a speaker in clustering anyway, so a
+    // cut that would create one is more likely noise than a real change.
+    val minPieceCells =
+      math.max(samplingRate / 4, (options.minSegmentDurationSeconds * samplingRate).toInt) / cell
+    // minDurationOn applies to the final turns, after the cuts, so a cut can't leave a turn
+    // shorter than it in the output.
+    val finalTurns = mergedTurns
+      .flatMap { case (s, e) =>
+        val bounds = ArrayBuffer(s)
+        changeCells.foreach { c =>
+          if (c - bounds.last >= minPieceCells && e - c >= minPieceCells) bounds += c
+        }
+        (bounds :+ e).sliding(2).map(b => (b(0) * cell, math.min(n, b(1) * cell)))
+      }
+      .filter { case (s, e) => e - s >= minDurationOnSamples }
 
     val turns = new ArrayBuffer[SpeakerTurn]()
     val overlapFlags = scala.collection.mutable.Map.empty[String, Boolean]
@@ -607,35 +675,27 @@ private[johnsnowlabs] class SpeakerDiarization(
     val failedEmbeddingRanges = new ArrayBuffer[(Int, Int)]()
     finalTurns.zipWithIndex.foreach { case ((startSample, endSample), idx) =>
       val clip = chunkSamples.slice(startSample, endSample)
-      if (clip.nonEmpty) {
+      // The ResNet embedding model returns NaN for fewer than 9 fbank frames (~105ms). Shorter
+      // blips are threshold flicker, not speech turns; reporting them as embedding failures
+      // would be misleading.
+      if (clip.length >= samplingRate * 105 / 1000) {
         val embedding = runEmbeddingModel(cropToMaxSeconds(clip, options.maxEmbeddingClipSeconds))
         val beginMs = offsetMillis(chunkOffsetMs, startSample)
         val endMs = offsetMillis(chunkOffsetMs, endSample)
         if (embedding.nonEmpty) {
-          val meanOverlap = {
-            var sum = 0.0
-            var s = startSample
-            while (s < endSample) {
-              sum += overlapSum(s) / math.max(1, coverage(s))
-              s += 1
-            }
-            sum / (endSample - startSample)
-          }
+          val firstCell = startSample / cell
+          val endCell = (endSample + cell - 1) / cell
+          def meanOverCells(sums: Array[Double]): Double =
+            (firstCell until endCell).map(c => sums(c) / math.max(1, coverage(c))).sum /
+              (endCell - firstCell)
+          val meanOverlap = meanOverCells(overlapSum)
           val id = s"turn-$chunkOffsetMs-$idx"
           turns += SpeakerTurn(id, beginMs, endMs, embedding)
           val isOverlap = meanOverlap >= options.overlapDetectionThreshold
           overlapFlags(id) = isOverlap
           if (isOverlap) {
-            val meanClassProbs = Array.tabulate(3) { c =>
-              var sum = 0.0
-              var s = startSample
-              while (s < endSample) {
-                sum += overlapClassSums(c)(s) / math.max(1, coverage(s))
-                s += 1
-              }
-              sum
-            }
-            val bestClassIdx = meanClassProbs.zipWithIndex.maxBy(_._1)._2
+            val meanClassProbs = overlapClassSums.map(sums => meanOverCells(sums).toFloat)
+            val bestClassIdx = LinAlg.argmax(meanClassProbs)
             overlapClasses(id) = SpeakerDiarization.overlapClassNames(bestClassIdx)
           }
           val durationSeconds = (endSample - startSample).toDouble / samplingRate
@@ -716,13 +776,10 @@ private[johnsnowlabs] class SpeakerDiarization(
     }
   }
 
-  /** Runs the segmentation model on one window; returns per-frame `speechActivity`,
-    * `overlapActivity` (summed probability across all pairwise-overlap classes), and the 3
-    * individual pairwise-overlap class probabilities (`SPEAKERS_1_AND_2`, `SPEAKERS_1_AND_3`,
-    * `SPEAKERS_2_AND_3`, in that order; all-zero when the model has fewer than 7 output classes).
+  /** Runs the segmentation model on one window; returns one [[SegmentationFrame]] per output
+    * frame, or an empty array if inference failed.
     */
-  private def runSegmentationModel(
-      window: Array[Float]): (Array[Float], Array[Float], Array[Array[Float]]) = {
+  private def runSegmentationModel(window: Array[Float]): Array[SegmentationFrame] = {
     val (session, env) = segmentationWrapper.getSession(onnxSessionOptions)
     val inputTensor = OnnxTensor.createTensor(env, Array(Array(window)))
     try {
@@ -734,35 +791,27 @@ private[johnsnowlabs] class SpeakerDiarization(
         val numClasses = shape(2).toInt
         val flat = outputTensor.getFloatBuffer.array()
 
-        val speechActivity = new Array[Float](numFrames)
-        val overlapActivity = new Array[Float](numFrames)
-        val overlapClassProbs = new Array[Array[Float]](numFrames)
-        val logits = new Array[Float](numClasses)
-        var f = 0
-        while (f < numFrames) {
-          val base = f * numClasses
-          var c = 0
-          while (c < numClasses) {
-            logits(c) = flat(base + c)
-            c += 1
-          }
-          val probs = LinAlg.softmax(logits)
-          speechActivity(f) = 1.0f - probs(0)
-          if (numClasses >= 7) {
-            overlapActivity(f) = probs(4) + probs(5) + probs(6)
-            overlapClassProbs(f) = Array(probs(4), probs(5), probs(6))
-          } else {
-            overlapActivity(f) = 0.0f
-            overlapClassProbs(f) = Array(0.0f, 0.0f, 0.0f)
-          }
-          f += 1
+        Array.tabulate(numFrames) { f =>
+          val probs = LinAlg.softmax(flat.slice(f * numClasses, (f + 1) * numClasses))
+          // Powerset classes: 0 = silence, 1-3 = one local speaker, 4-6 = two at once.
+          val best = LinAlg.argmax(probs)
+          val dominantSpeaker =
+            if (best == 0) SegmentationFrame.Silence
+            else if (best <= 3 && numClasses >= 4) best - 1
+            else SegmentationFrame.Overlap
+          if (numClasses >= 7)
+            SegmentationFrame(
+              1.0f - probs(0),
+              probs(4) + probs(5) + probs(6),
+              Array(probs(4), probs(5), probs(6)),
+              dominantSpeaker)
+          else SegmentationFrame(1.0f - probs(0), 0.0f, Array(0.0f, 0.0f, 0.0f), dominantSpeaker)
         }
-        (speechActivity, overlapActivity, overlapClassProbs)
       } finally if (results != null) results.close()
     } catch {
       case e: Exception =>
         logger.error(s"Segmentation model inference failed: ${e.getMessage}", e)
-        (Array.empty[Float], Array.empty[Float], Array.empty[Array[Float]])
+        Array.empty[SegmentationFrame]
     } finally {
       inputTensor.close()
     }
@@ -800,7 +849,62 @@ private[johnsnowlabs] class SpeakerDiarization(
   }
 }
 
+/** One segmentation-model output frame.
+  *
+  * @param speech
+  *   probability that anyone is speaking
+  * @param overlap
+  *   summed probability of the 3 pairwise-overlap classes
+  * @param overlapClasses
+  *   the 3 pairwise-overlap class probabilities, in [[SpeakerDiarization.overlapClassNames]]
+  *   order (all zero for a model with fewer than 7 classes)
+  * @param dominantSpeaker
+  *   the window-local speaker slot (0-2) if the most likely class is a single speaker, else
+  *   [[SegmentationFrame.Silence]] or [[SegmentationFrame.Overlap]]
+  */
+private[ai] case class SegmentationFrame(
+    speech: Float,
+    overlap: Float,
+    overlapClasses: Array[Float],
+    dominantSpeaker: Int)
+
+private[ai] object SegmentationFrame {
+  val Silence: Int = -1
+  val Overlap: Int = -2
+}
+
 private[johnsnowlabs] object SpeakerDiarization {
+
+  /** Returns the cells where a speaker change happened: where at least half the windows covering
+    * a cell saw their dominant local speaker switch within `radius` cells of it (votes from
+    * different windows land a few frames apart), keeping only the strongest cell of each run.
+    */
+  def speakerChangeCells(
+      votes: Array[Int],
+      windowCoverage: Array[Int],
+      radius: Int = 25): Seq[Int] = {
+    val prefix = votes.scanLeft(0)(_ + _)
+    val score = Array.tabulate(votes.length) { c =>
+      val near = prefix(math.min(votes.length, c + radius + 1)) - prefix(math.max(0, c - radius))
+      near.toDouble / math.max(1, windowCoverage(c))
+    }
+    val changes = ArrayBuffer[Int]()
+    var c = 0
+    while (c < score.length) {
+      if (score(c) >= 0.5) {
+        // The windowed sum is flat around its peak: take the middle of the top plateau.
+        var firstBest = c
+        var lastBest = c
+        while (c < score.length && score(c) >= 0.5) {
+          if (score(c) > score(firstBest)) { firstBest = c; lastBest = c }
+          else if (score(c) == score(firstBest)) lastBest = c
+          c += 1
+        }
+        changes += (firstBest + lastBest) / 2
+      } else c += 1
+    }
+    changes.toSeq
+  }
 
   /** Names of the segmentation model's 3 pairwise-overlap powerset classes, indices 4-6 of its
     * 7-class output, in that order.
