@@ -31,7 +31,6 @@ import org.tensorflow.exceptions.TensorFlowException
 import org.tensorflow.proto.framework.{ConfigProto, GraphDef}
 
 import java.io._
-import java.net.URI
 import java.nio.file.{Files, Paths}
 import java.util.UUID
 import scala.util.{Failure, Success, Try}
@@ -572,7 +571,7 @@ object TensorflowWrapper {
       else
         listFiles.head
 
-    val uri = new URI(path.replaceAllLiterally("\\", "/"))
+    val uri = ResourceHelper.hadoopUriFromPath(path)
 
     val inputStream = ResourceHelper.getResourceStream(uri.toString)
 

@@ -203,12 +203,16 @@ object ResourceHelper {
     *   Absolute path to the temporary or local folder of the resource
     */
   def copyToLocal(path: String): String = try {
+    val noScheme = new Path(path).toUri.getScheme == null
+    // A plain local path is returned as is. Routing it through the file: URL below would
+    // percent-encode a space to %20, which the existence check then takes literally.
+    if (noScheme && new File(path).exists()) return new File(path).getAbsolutePath
     val localUri =
       if (CloudHelper.isCloudPath(path)) { // Download directly from Cloud Buckets
         CloudResources.downloadBucketToLocalTmp(path)
       } else { // Use Source Stream
         val pathWithProtocol: String =
-          if (new Path(path).toUri.getScheme == null) new File(path).toURI.toURL.toString
+          if (noScheme) new File(path).toURI.toURL.toString
           else path
         val resource = SourceStream(pathWithProtocol)
         val localTmpPath = resource.copyToLocal()

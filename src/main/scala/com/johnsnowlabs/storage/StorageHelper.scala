@@ -65,7 +65,7 @@ object StorageHelper {
       connection.findLocalIndex.replaceAllLiterally("\\", "/")).getPath)
     val index = new Path(indexUri)
 
-    val uri = new java.net.URI(path.replaceAllLiterally("\\", "/"))
+    val uri = com.johnsnowlabs.nlp.util.io.ResourceHelper.hadoopUriFromPath(path)
     val fs = FileSystem.get(uri, spark.sparkContext.hadoopConfiguration)
     val dst = new Path(path + {
       if (withinStorage) "/storage/" else ""
