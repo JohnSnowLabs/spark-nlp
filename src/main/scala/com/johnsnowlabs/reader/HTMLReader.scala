@@ -154,10 +154,21 @@ class HTMLReader(
       .withColumn(outputColumn, parseURLUDF(col("url")))
   }
 
-  private val parseHtmlUDF = udf((html: String) => {
-    val document = Jsoup.parse(html)
-    startTraversalFromBody(document)
-  })
+  private val parseHtmlUDF = udf((html: String) => parseHtml(html))
+
+  private def parseHtml(html: String): Array[HTMLElement] = {
+    val elements = startTraversalFromBody(Jsoup.parse(html))
+    // UTF-16 read as 8-bit puts a NUL in every other char; a stray NUL in valid HTML doesn't
+    def looksLikeUtf16 = html.count(_ == '\u0000') * 4 > html.length
+    if (elements.isEmpty && looksLikeUtf16)
+      Array(
+        HTMLElement(
+          ElementType.ERROR,
+          "Could not parse HTML: content contains NUL characters, it is likely in an " +
+            "unsupported encoding (e.g. UTF-16 without a BOM). Re-save it as UTF-8.",
+          mutable.Map()))
+    else elements
+  }
 
   private val parseURLUDF = udf((url: String) => {
     fetchUrlAsElements(url)
@@ -185,10 +196,7 @@ class HTMLReader(
     }
   }
 
-  def htmlToHTMLElement(html: String): Array[HTMLElement] = {
-    val document = Jsoup.parse(html)
-    startTraversalFromBody(document)
-  }
+  def htmlToHTMLElement(html: String): Array[HTMLElement] = parseHtml(html)
 
   def urlToHTMLElement(url: String): Array[HTMLElement] = {
     fetchUrlAsElements(url)
@@ -339,15 +347,17 @@ class HTMLReader(
           .hidden
         if (!isHiddenNode) {
           node match {
+            // Text nodes keep their own spacing and are joined as-is, like a browser renders
+            // them, so a word Word splits across runs (<span>Hyper</span><span>tension</span>)
+            // stays one word.
             case textNode: TextNode =>
               trackingNodes(textNode).visited = true
-              val text = textNode.text().trim
-              if (text.nonEmpty) textBuffer += text
+              textBuffer += textNode.text()
 
             case elem: Element =>
+              // own text arrives via the child TextNodes; adding ownText() too duplicated it
               trackingNodes(elem).visited = true
-              val text = elem.ownText().trim
-              if (text.nonEmpty) textBuffer += text
+              if (elem.tagName() == "br") textBuffer += " "
               elem.childNodes().asScala.foreach(traverseAndCollect)
 
             case _ => // Ignore other node types
@@ -356,7 +366,7 @@ class HTMLReader(
       }
 
       nodes.foreach(traverseAndCollect)
-      textBuffer.mkString(" ").replaceAll("\\s+", " ").trim
+      textBuffer.mkString.replaceAll("\\s+", " ").trim
     }
 
     /** Computes metadata for an HTML element (typically an <img> tag), including DOM path and
