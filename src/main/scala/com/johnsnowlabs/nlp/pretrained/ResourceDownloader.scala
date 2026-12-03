@@ -740,6 +740,7 @@ object PythonResourceDownloader {
     "Phi4Transformer" -> Phi4Transformer,
     "AutoGGUFReranker" -> AutoGGUFReranker,
     "ModernBertEmbeddings" -> ModernBertEmbeddings,
+    "ModernBertForTokenClassification" -> ModernBertForTokenClassification,
     "LLMEntityExtractor" -> LLMEntityExtractor,
     "BiEncoderMultimodalEmbeddings" -> BiEncoderMultimodalEmbeddings,
     "BGEM3Embeddings" -> BGEM3Embeddings,

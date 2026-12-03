@@ -882,6 +882,13 @@ package object annotator {
   type ModernBertEmbeddings = com.johnsnowlabs.nlp.embeddings.ModernBertEmbeddings
   object ModernBertEmbeddings extends ReadablePretrainedModernBertModel with ReadModernBertDLModel
 
+  type ModernBertForTokenClassification =
+    com.johnsnowlabs.nlp.annotators.classifier.dl.ModernBertForTokenClassification
+
+  object ModernBertForTokenClassification
+      extends ReadablePretrainedModernBertForTokenModel
+      with ReadModernBertForTokenDLModel
+
   type VectorDBConnector = com.johnsnowlabs.ml.ai.VectorDBConnector
   object VectorDBConnector extends DefaultParamsReadable[VectorDBConnector]
 
