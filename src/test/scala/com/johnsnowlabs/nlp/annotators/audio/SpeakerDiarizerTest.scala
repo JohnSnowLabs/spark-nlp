@@ -1,9 +1,10 @@
 package com.johnsnowlabs.nlp.annotators.audio
 
+import com.johnsnowlabs.ml.ai.util.Diarization.{RTTMExporter, RTTMSegment}
 import com.johnsnowlabs.nlp.util.io.ResourceHelper
 import com.johnsnowlabs.nlp.{Annotation, AnnotationAudio, AnnotatorType, AudioAssembler}
-import com.johnsnowlabs.tags.SlowTest
-import org.apache.spark.ml.Pipeline
+import com.johnsnowlabs.tags.{FastTest, SlowTest}
+import org.apache.spark.ml.{Pipeline, PipelineModel}
 import org.apache.spark.ml.param.ParamMap
 import org.scalatest.flatspec.AnyFlatSpec
 
@@ -40,6 +41,14 @@ class SpeakerDiarizerTest extends AnyFlatSpec with SpeakerDiarizerTestFixtures {
       s"strict minDurationOn produced more turns (${strictResult.length}) than permissive (${permissiveResult.length})")
     strictResult.foreach(a =>
       assert((a.end - a.begin) >= 3000 - 50, s"turn shorter than 3s survived: $a"))
+  }
+
+  it should "also hold for turns cut at a speaker change with no pause" taggedAs SlowTest in {
+    // It used to filter speech regions before they were cut at speaker changes, so a cut could
+    // still leave a shorter turn in the output.
+    val result = run(freshDiarizer().setMinDurationOn(1.0f), audio("four_speakers_gap0"))
+    assert(result.nonEmpty)
+    result.foreach(a => assert(a.end - a.begin >= 999, s"turn shorter than 1s survived: $a"))
   }
 
   "minDurationOff" should "merge turns separated by a gap shorter than this" taggedAs SlowTest in {
@@ -94,19 +103,48 @@ class SpeakerDiarizerTest extends AnyFlatSpec with SpeakerDiarizerTestFixtures {
       s"loose=${speakers(looseResult).distinct.length} strict=${speakers(strictResult).distinct.length}")
   }
 
-  "channelMode=stereo" should "assign one speaker per channel with no ML inference" taggedAs SlowTest in {
-    val d = freshDiarizer().setChannelMode("stereo")
-    val left = audio("stereo_left")
-    val right = audio("stereo_right")
+  "channelMode=stereo" should "give each channel's speech its own turns, labelled after the channel" taggedAs SlowTest in {
+    // A call with each party on their own channel: voice A of synthetic_2speaker on the left,
+    // voice B on the right, silence on a channel while the other party talks. Each channel used
+    // to come back as one turn spanning the whole call.
+    val mixed = audio("synthetic_2speaker")
+    val ref = reference("synthetic_2speaker")
+    def channel(speaker: String): Array[Float] = {
+      val out = new Array[Float](mixed.length)
+      ref.filter(_.speaker == speaker).foreach { s =>
+        val (b, e) =
+          ((s.tbegSeconds * 16000).toInt, math.min(mixed.length, (s.tendSeconds * 16000).toInt))
+        System.arraycopy(mixed, b, out, b, e - b)
+      }
+      out
+    }
     val row = Array(
-      AnnotationAudio(AnnotatorType.AUDIO, left, Map.empty),
-      AnnotationAudio(AnnotatorType.AUDIO, right, Map.empty))
-    val result = d.batchAnnotate(Seq(row)).head
-    assert(
-      result.length == 2,
-      s"expected exactly 2 annotations (one per channel), got ${result.length}")
-    assert(result.map(_.result).toSet == Set("SPEAKER_00", "SPEAKER_01"))
-    assert(result.forall(_.metadata("confidence") == "1.0000"))
+      AnnotationAudio(AnnotatorType.AUDIO, channel("GT_A"), Map.empty),
+      AnnotationAudio(AnnotatorType.AUDIO, channel("GT_B"), Map.empty))
+    val result = freshDiarizer().setChannelMode("stereo").batchAnnotate(Seq(row)).head
+
+    assert(result.map(a => (a.begin, a.end)) == result.map(a => (a.begin, a.end)).sorted)
+    Seq("GT_A" -> "SPEAKER_00", "GT_B" -> "SPEAKER_01").zipWithIndex.foreach {
+      case ((speaker, label), idx) =>
+        val turns = result.filter(_.result == label)
+        assert(
+          turns.length >= 3,
+          s"$label: ${labelled(turns)}"
+        ) // a pause inside an utterance may split it
+        assert(turns.forall(_.metadata("channel") == idx.toString))
+        assert(turns.forall(_.metadata("confidence") == "1.0000"))
+        assert(der(ref.filter(_.speaker == speaker), turns).total <= totalDerBudget)
+    }
+    assert(result.forall(_.metadata("overlap") == "false"), "the parties never talk at once")
+  }
+
+  it should "flag a turn as overlap when the other channel talks at the same time" taggedAs SlowTest in {
+    val speech = audio("single_speaker")
+    val row = Array(
+      AnnotationAudio(AnnotatorType.AUDIO, speech, Map.empty),
+      AnnotationAudio(AnnotatorType.AUDIO, speech.reverse, Map.empty))
+    val result = freshDiarizer().setChannelMode("stereo").batchAnnotate(Seq(row)).head
+    assert(result.exists(_.metadata("overlap") == "true"), labelled(result))
   }
 
   it should "reject an invalid channelMode value" taggedAs SlowTest in {
@@ -139,7 +177,7 @@ class SpeakerDiarizerTest extends AnyFlatSpec with SpeakerDiarizerTestFixtures {
     assert(distinctSpeakers.length >= 3 && distinctSpeakers.length <= 8, s"got $distinctSpeakers")
   }
 
-  "chunkOverlapSeconds" should "reduce chunk-boundary fragmentation of one continuous speaker turn" taggedAs SlowTest in {
+  "chunkOverlapSeconds" should "not fragment a speaker's turns at forced chunk boundaries" taggedAs SlowTest in {
     val withContext = freshDiarizer()
       .setMinDurationOn(0.3f)
       .setMaxChunkDurationSeconds(4.0f)
@@ -154,9 +192,10 @@ class SpeakerDiarizerTest extends AnyFlatSpec with SpeakerDiarizerTestFixtures {
 
     assert(speakers(withContextResult).distinct == Seq("SPEAKER_00"))
     assert(speakers(withoutContextResult).distinct == Seq("SPEAKER_00"))
+    // single_speaker.reference.rttm has 3 turns; forced 4s chunk boundaries must not add any.
     assert(
-      withContextResult.length < withoutContextResult.length,
-      s"expected real context to stitch boundary-split turns back together, got " +
+      withContextResult.length == 3 && withoutContextResult.length == 3,
+      s"expected chunk boundaries not to fragment turns, got " +
         s"withContext=${withContextResult.length} withoutContext=${withoutContextResult.length}")
   }
 
@@ -178,23 +217,37 @@ class SpeakerDiarizerTest extends AnyFlatSpec with SpeakerDiarizerTestFixtures {
       s"expected same label via explicit state blob: first=$labelFromFirstCall second=${secondResult.head.result}")
   }
 
-  it should "not crash or corrupt state when batchAnnotate races concurrently on the same instance" taggedAs SlowTest in {
-    // Mirrors LightPipeline.fullAnnotate(audios)'s internal `.par.map`: concurrent batchAnnotate
-    // calls on the same instance right after setStreamingPriorState.
-    val seed = freshDiarizer().setMinDurationOn(0.3f).setPersistClusterState(true)
-    val blob = run(seed, audio("single_speaker")).head.metadata("clusterStateSnapshot")
-
-    val shared = freshDiarizer().setMinDurationOn(0.3f)
-    shared.setStreamingPriorState(blob)
-
-    val row = Array(AnnotationAudio(AnnotatorType.AUDIO, audio("single_speaker"), Map.empty))
+  it should "give every concurrent batchAnnotate call on the same instance the same state" taggedAs SlowTest in {
+    // Mirrors LightPipeline.fullAnnotate(audios)'s internal `.par.map`. The state used to be
+    // cleared by whichever call read it first, so the other calls silently started from scratch.
+    val shared = freshDiarizer().setStreamingPriorState(stateFromVoiceB())
+    val row = Array(AnnotationAudio(AnnotatorType.AUDIO, audio("three_speakers"), Map.empty))
+    // First call on this thread: it reads the model broadcast, which sbt's test classloader can
+    // fail to decompress from a parallel-collection worker thread.
+    val expected = labelled(run(shared, audio("three_speakers")))
     val results = (1 to 8).par.map(_ => shared.batchAnnotate(Seq(row)).head).toIndexedSeq
+    results.foreach(r => assert(labelled(r) == expected))
+  }
 
-    assert(results.length == 8)
-    results.foreach(r =>
-      assert(
-        r.nonEmpty,
-        "every concurrent call must still produce output, not silently corrupt or drop it"))
+  it should "keep a voice from the earlier call on its earlier label, even when a new voice speaks first" taggedAs SlowTest in {
+    // three_speakers: voice A from 0s, voice B from 7s. The earlier call only heard B, so B must
+    // keep that call's label and A must get a new one. Without the state, A would be SPEAKER_00.
+    val result =
+      run(freshDiarizer().setStreamingPriorState(stateFromVoiceB()), audio("three_speakers"))
+    assert(labelAt(result, 11.0).contains(voiceBLabel), labelled(result))
+    assert(labelAt(result, 3.0).exists(_ != voiceBLabel), labelled(result))
+  }
+
+  it should "apply to every batch in a partition, not only the first" taggedAs SlowTest in {
+    import spark.implicits._
+    val d = freshDiarizer().setBatchSize(1).setStreamingPriorState(stateFromVoiceB())
+    val expected = labelled(run(d, audio("three_speakers")))
+    val df = Seq.fill(3)(audio("three_speakers")).toDF("audio_content").coalesce(1)
+    val perRow = Annotation.collect(
+      new Pipeline().setStages(Array(assembler, d)).fit(df).transform(df),
+      "speakers")
+    assert(perRow.length == 3)
+    perRow.foreach(row => assert(labelled(row.toSeq) == expected))
   }
 
   "persistClusterState" should "leave clusterStateSnapshot out of metadata by default" taggedAs SlowTest in {
@@ -375,6 +428,21 @@ class SpeakerDiarizerTest extends AnyFlatSpec with SpeakerDiarizerTestFixtures {
     run(d, audio("very_short"))
   }
 
+  "audio with a few NaN and Infinity samples" should "diarize the same as the clean audio" taggedAs SlowTest in {
+    // A handful of bad samples used to spread through the model windows and turn the whole
+    // recording into one turn with no usable voiceprint.
+    val clean = audio("synthetic_2speaker")
+    val corrupted = clean.clone()
+    (0 until corrupted.length by 3000).foreach(i => corrupted(i) = Float.NaN)
+    corrupted(5000) = Float.PositiveInfinity
+    val d = freshDiarizer()
+    val cleanResult = run(d, clean)
+    val result = run(d, corrupted)
+    assert(!result.exists(_.result == "UNKNOWN"), labelled(result))
+    assert(speakers(result).distinct == speakers(cleanResult).distinct, labelled(result))
+    assert(der(reference("synthetic_2speaker"), result).total <= totalDerBudget)
+  }
+
   "SpeakerDiarizer" should "not crash on audio containing NaN and Infinity samples" taggedAs SlowTest in {
     val clean = audio("single_speaker")
     val corrupted = clean.zipWithIndex.map {
@@ -422,6 +490,28 @@ class SpeakerDiarizerTest extends AnyFlatSpec with SpeakerDiarizerTestFixtures {
     val reloadedResult = run(reloaded, audio("synthetic_2speaker"))
     assert(speakers(originalResult) == speakers(reloadedResult))
     assert(originalResult.map(a => (a.begin, a.end)) == reloadedResult.map(a => (a.begin, a.end)))
+  }
+
+  "loading the same saved folder again" should "reuse the loaded model, and re-read it once the folder is overwritten" taggedAs SlowTest in {
+    // Each load used to allocate new ONNX sessions that were never closed, so repeated loads ran
+    // the GPU out of memory. The folder name has a space, which save and load used to reject.
+    val path =
+      java.nio.file.Files.createTempDirectory("diarizer saved ").resolve("model").toString
+    val original = freshDiarizer()
+    original.write.overwrite().save(path)
+    val first = SpeakerDiarizer.load(path)
+    val second = SpeakerDiarizer.load(path).setMinDurationOn(5.0f)
+    assert(first.getModelIfNotSet eq second.getModelIfNotSet)
+    assert(first.getMinDurationOn != second.getMinDurationOn, "params must stay per instance")
+
+    original.write.overwrite().save(path)
+    val afterOverwrite = SpeakerDiarizer.load(path)
+    assert(!(afterOverwrite.getModelIfNotSet eq first.getModelIfNotSet))
+    val result =
+      run(
+        afterOverwrite.setInputCols("audio_assembler").setOutputCol("speakers"),
+        audio("synthetic_2speaker"))
+    assert(result.nonEmpty)
   }
 
   "copy" should "preserve the loaded model, not just the params, so a copied instance can run inference directly" taggedAs SlowTest in {
@@ -489,6 +579,58 @@ class SpeakerDiarizerTest extends AnyFlatSpec with SpeakerDiarizerTestFixtures {
     assert(
       pipelineSpeakers.length >= 2,
       s"expected >=2 distinct speakers from synthetic_2speaker.wav via the real pipeline, got $pipelineSpeakers")
+  }
+
+  "SpeakerDiarizer" should "stay within its DER budget on every fixture with reference labels" taggedAs SlowTest in {
+    // Frame-level DER, no collar, default settings. The reference turns include about 0.3s of
+    // room tone on each side that the model rightly leaves out, which is most of the total DER,
+    // so confusion (speech given to the wrong voice) gets its own, much tighter budget. The gap0
+    // fixtures switch speakers with no pause in between.
+    val d = freshDiarizer()
+    derFixtures.foreach { name =>
+      assertDerWithinBudget(name, der(reference(name), run(d, audio(name))))
+    }
+  }
+
+  "audio longer than the default 300s chunk" should "keep every voice on one label across chunk boundaries" taggedAs SlowTest in {
+    val once = audio("long_multi_chunk")
+    val seconds = once.length / 16000.0
+    val result = run(freshDiarizer(), once ++ once ++ once) // about 8.4 minutes, two boundaries
+    val ref = (0 until 3).flatMap(k =>
+      reference("long_multi_chunk").map(s => s.copy(tbegSeconds = s.tbegSeconds + k * seconds)))
+    assert(
+      speakers(result).distinct.length == ref.map(_.speaker).distinct.length,
+      speakers(result).distinct)
+    assertDerWithinBudget("long_multi_chunk x3", der(ref, result))
+  }
+
+  "noise or music with no speech" should "not produce more than one speaker" taggedAs SlowTest in {
+    val n = 30 * 16000
+    val random = new scala.util.Random(7)
+    val noise = Array.fill(n)((random.nextGaussian() * 0.05).toFloat)
+    val chord = Array.tabulate(n) { i =>
+      val t = i / 16000.0
+      Seq(440.0, 554.37, 659.25).map(f => math.sin(2 * math.Pi * f * t)).sum.toFloat * 0.07f
+    }
+    val d = freshDiarizer()
+    Seq("white noise" -> noise, "a sustained chord" -> chord).foreach { case (name, samples) =>
+      val result = run(d, samples)
+      println(s"$name: ${labelled(result)}")
+      assert(speakers(result).distinct.length <= 1, s"$name produced ${labelled(result)}")
+    }
+  }
+
+  "a PipelineModel containing the diarizer" should "give the same output after saving to and loading from a folder with a space" taggedAs SlowTest in {
+    import spark.implicits._
+    val df = Seq(audio("synthetic_2speaker")).toDF("audio_content")
+    val model = new Pipeline().setStages(Array(assembler, freshDiarizer())).fit(df)
+    val path =
+      java.nio.file.Files.createTempDirectory("diarizer pipeline ").resolve("pipeline").toString
+    model.write.overwrite().save(path)
+    val before = Annotation.collect(model.transform(df), "speakers").head.toSeq
+    val after = Annotation.collect(PipelineModel.load(path).transform(df), "speakers").head.toSeq
+    assert(before.nonEmpty)
+    assert(labelled(after) == labelled(before))
   }
 
   "loadSavedModel" should "throw a clear error when pointed at a folder missing the ONNX files" taggedAs SlowTest in {
@@ -565,6 +707,126 @@ trait SpeakerDiarizerTestFixtures extends ScratchAudioTestFixtures { this: AnyFl
 
   protected def speakers(anns: Seq[Annotation]): Seq[String] = anns.map(_.result)
 
+  protected def assembler: AudioAssembler =
+    new AudioAssembler().setInputCol("audio_content").setOutputCol("audio_assembler")
+
+  protected def labelled(anns: Seq[Annotation]): Seq[(String, Int, Int)] =
+    anns.map(a => (a.result, a.begin, a.end))
+
+  protected def labelAt(anns: Seq[Annotation], seconds: Double): Option[String] =
+    anns.find(a => a.begin <= seconds * 1000 && a.end >= seconds * 1000).map(_.result)
+
+  /** Label voice B gets when it is the only voice heard (three_speakers, 7s to 16s). */
+  protected val voiceBLabel = "SPEAKER_00"
+
+  /** Cluster state after a call that only heard voice B of three_speakers. */
+  protected def stateFromVoiceB(): String = {
+    val voiceB = audio("three_speakers").slice(7 * 16000, 16 * 16000)
+    val result = run(freshDiarizer().setPersistClusterState(true), voiceB)
+    assert(speakers(result).distinct == Seq(voiceBLabel), labelled(result))
+    result.head.metadata("clusterStateSnapshot")
+  }
+
+  protected val derFixtures: Seq[String] = Seq(
+    "single_speaker",
+    "synthetic_2speaker",
+    "synthetic_2speaker_gap0",
+    "three_speakers",
+    "four_speakers",
+    "four_speakers_gap0",
+    "boundary_turn",
+    "long_multi_chunk")
+
+  /** Measured on these fixtures: total 10-12.5%, confusion near 0. */
+  protected val totalDerBudget = 0.15
+  protected val confusionBudget = 0.01
+
+  protected case class Der(total: Double, confusion: Double)
+
+  protected def assertDerWithinBudget(name: String, score: Der): Unit = {
+    println(f"DER $name%-24s total ${score.total}%.4f confusion ${score.confusion}%.4f")
+    assert(score.total <= totalDerBudget, f"$name: total DER ${score.total}%.4f")
+    assert(score.confusion <= confusionBudget, f"$name: confusion ${score.confusion}%.4f")
+  }
+
+  protected def reference(name: String): Seq[RTTMSegment] = {
+    val src = scala.io.Source.fromFile(s"$td/$name.reference.rttm")
+    try RTTMExporter.fromRTTM(src.mkString)
+    finally src.close()
+  }
+
+  /** Frame-level (10 ms) diarization error rate with no collar: missed speech, false alarm and
+    * speaker confusion over total reference speech, under the best one-to-one mapping of output
+    * labels to reference speakers. `confusion` is the speaker-confusion part alone.
+    */
+  protected def der(ref: Seq[RTTMSegment], hyp: Seq[Annotation]): Der = {
+    val refSpans = ref.map(s =>
+      (s.speaker, math.round(s.tbegSeconds * 100).toInt, math.round(s.tendSeconds * 100).toInt))
+    val hypSpans = hyp.map(a => (a.result, a.begin / 10, a.end / 10))
+    val frames = (refSpans ++ hypSpans).map(_._3).max
+    def perFrame(spans: Seq[(String, Int, Int)]): Array[Set[String]] = {
+      val out = Array.fill(frames)(Set.empty[String])
+      spans.foreach { case (s, b, e) => (b until e).foreach(i => out(i) += s) }
+      out
+    }
+    val r = perFrame(refSpans)
+    val h = perFrame(hypSpans)
+    val refSpeakers = refSpans.map(_._1).distinct
+    val hypSpeakers = hypSpans.map(_._1).distinct
+    val overlap = (for (hs <- hypSpeakers; rs <- refSpeakers)
+      yield (hs, rs) -> r.indices.count(i => h(i)(hs) && r(i)(rs))).toMap
+    val padded =
+      refSpeakers ++ Seq.fill(math.max(0, hypSpeakers.length - refSpeakers.length))("")
+    val bestCorrect = padded.permutations
+      .map(p => hypSpeakers.zip(p).map(m => overlap.getOrElse(m, 0)).sum)
+      .max
+    val refSpeech = r.map(_.size).sum.toDouble
+    val errors = r.indices.map(i => math.max(r(i).size, h(i).size)).sum - bestCorrect
+    val confusion = r.indices.map(i => math.min(r(i).size, h(i).size)).sum - bestCorrect
+    Der(errors / refSpeech, confusion / refSpeech)
+  }
+
   protected def transcripts(anns: Seq[Annotation]): String =
     anns.map(_.metadata.getOrElse("transcript", "")).mkString(" ")
+}
+
+/** Parameter checks that need no model files, so they run in CI. */
+class SpeakerDiarizerParamsTest extends AnyFlatSpec {
+
+  "SpeakerDiarizer params" should "reject out-of-range values as soon as they are set" taggedAs FastTest in {
+    val d = new SpeakerDiarizer()
+    val invalid: Seq[(String, () => Any)] = Seq(
+      "windowDuration 0" -> (() => d.setWindowDuration(0f)),
+      "stepDuration 0" -> (() => d.setStepDuration(0f)),
+      "onsetThreshold 1.5" -> (() => d.setOnsetThreshold(1.5f)),
+      "offsetThreshold -0.1" -> (() => d.setOffsetThreshold(-0.1f)),
+      "minDurationOn -1" -> (() => d.setMinDurationOn(-1f)),
+      "minDurationOff -1" -> (() => d.setMinDurationOff(-1f)),
+      "minSegmentDuration -1" -> (() => d.setMinSegmentDuration(-1f)),
+      "numSpeakers 0" -> (() => d.setNumSpeakers(0)),
+      "minSpeakers 0" -> (() => d.setMinSpeakers(0)),
+      "maxSpeakers 0" -> (() => d.setMaxSpeakers(0)),
+      "clusteringThreshold 2.5" -> (() => d.setClusteringThreshold(2.5f)),
+      "overlapThreshold 2" -> (() => d.setOverlapThreshold(2f)),
+      "maxChunkDurationSeconds 0" -> (() => d.setMaxChunkDurationSeconds(0f)),
+      "chunkOverlapSeconds -1" -> (() => d.setChunkOverlapSeconds(-1f)),
+      "maxEmbeddingClipSeconds -1" -> (() => d.setMaxEmbeddingClipSeconds(-1f)),
+      "maxAsrClipSeconds -1" -> (() => d.setMaxAsrClipSeconds(-1f)))
+    invalid.foreach { case (name, set) =>
+      assertThrows[IllegalArgumentException](set())
+      info(s"rejected $name")
+    }
+  }
+
+  it should "reject settings that contradict each other before doing any work" taggedAs FastTest in {
+    val row = Seq(Array(AnnotationAudio(AnnotatorType.AUDIO, Array.fill(16000)(0f), Map.empty)))
+    val stepTooLong = new SpeakerDiarizer().setWindowDuration(2f).setStepDuration(3f)
+    assert(
+      intercept[IllegalArgumentException](stepTooLong.batchAnnotate(row)).getMessage
+        .contains("stepDuration"))
+    val minAboveMax = new SpeakerDiarizer().setMinSpeakers(5).setMaxSpeakers(3)
+    assert(
+      intercept[IllegalArgumentException](minAboveMax.batchAnnotate(row)).getMessage
+        .contains("minSpeakers"))
+  }
 }

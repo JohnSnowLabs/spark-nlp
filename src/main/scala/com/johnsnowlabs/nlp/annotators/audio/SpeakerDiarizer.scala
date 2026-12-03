@@ -26,9 +26,18 @@ import com.johnsnowlabs.ml.util.ONNX
 import com.johnsnowlabs.nlp._
 import com.johnsnowlabs.nlp.annotators.audio.feature_extractor.WhisperPreprocessor
 import com.johnsnowlabs.nlp.serialization.{MapFeature, StructFeature}
+import com.johnsnowlabs.nlp.util.io.ResourceHelper
 import org.apache.hadoop.fs.{FileSystem, Path}
+import org.apache.spark.SparkContext
 import org.apache.spark.broadcast.Broadcast
-import org.apache.spark.ml.param.{BooleanParam, FloatParam, IntParam, Param, ParamMap}
+import org.apache.spark.ml.param.{
+  BooleanParam,
+  FloatParam,
+  IntParam,
+  Param,
+  ParamMap,
+  ParamValidators
+}
 import org.apache.spark.ml.util.Identifiable
 import org.apache.spark.sql.SparkSession
 import org.slf4j.LoggerFactory
@@ -39,7 +48,9 @@ import org.slf4j.LoggerFactory
   * ASR sub-model has been bundled at load time and `transcribe` is `true`, a transcript per turn.
   * Input is `AUDIO`, output is `SPEAKER`: one annotation per detected speaker turn, with the
   * speaker label in `result` and `begin`/`end` in milliseconds. When transcription is enabled,
-  * the turn's transcript is available at `metadata("transcript")`.
+  * the turn's transcript is available at `metadata("transcript")`. Transcripts are in English
+  * unless `asrLanguage` names the spoken language: the bundled Whisper model's default prompt
+  * asks for English, so other languages come out translated.
   *
   * Transcription is off by default and entirely optional: without a bundled ASR sub-model (see
   * [[ReadSpeakerDiarizerDLModel.loadSavedModel(modelPath:String,spark:*]] `loadSavedModel`'s
@@ -88,7 +99,11 @@ class SpeakerDiarizer(override val uid: String)
     * @group param
     */
   val windowDuration =
-    new FloatParam(this, "windowDuration", "Segmentation model sliding window size, in seconds")
+    new FloatParam(
+      this,
+      "windowDuration",
+      "Segmentation model sliding window size, in seconds",
+      ParamValidators.gt[Float](0))
 
   /** @group setParam */
   def setWindowDuration(value: Float): this.type = set(windowDuration, value)
@@ -100,7 +115,11 @@ class SpeakerDiarizer(override val uid: String)
     * @group param
     */
   val stepDuration =
-    new FloatParam(this, "stepDuration", "Hop between segmentation sliding windows, in seconds")
+    new FloatParam(
+      this,
+      "stepDuration",
+      "Hop between segmentation sliding windows, in seconds",
+      ParamValidators.gt[Float](0))
 
   /** @group setParam */
   def setStepDuration(value: Float): this.type = set(stepDuration, value)
@@ -112,7 +131,11 @@ class SpeakerDiarizer(override val uid: String)
     * @group param
     */
   val onsetThreshold =
-    new FloatParam(this, "onsetThreshold", "Speech-activity onset probability cutoff")
+    new FloatParam(
+      this,
+      "onsetThreshold",
+      "Speech-activity onset probability cutoff",
+      ParamValidators.inRange[Float](0, 1))
 
   /** @group setParam */
   def setOnsetThreshold(value: Float): this.type = set(onsetThreshold, value)
@@ -124,7 +147,11 @@ class SpeakerDiarizer(override val uid: String)
     * @group param
     */
   val offsetThreshold =
-    new FloatParam(this, "offsetThreshold", "Speech-activity offset probability cutoff")
+    new FloatParam(
+      this,
+      "offsetThreshold",
+      "Speech-activity offset probability cutoff",
+      ParamValidators.inRange[Float](0, 1))
 
   /** @group setParam */
   def setOffsetThreshold(value: Float): this.type = set(offsetThreshold, value)
@@ -136,7 +163,11 @@ class SpeakerDiarizer(override val uid: String)
     * @group param
     */
   val minDurationOn =
-    new FloatParam(this, "minDurationOn", "Discard speech turns shorter than this (seconds)")
+    new FloatParam(
+      this,
+      "minDurationOn",
+      "Discard speech turns shorter than this (seconds)",
+      ParamValidators.gtEq[Float](0))
 
   /** @group setParam */
   def setMinDurationOn(value: Float): this.type = set(minDurationOn, value)
@@ -150,7 +181,8 @@ class SpeakerDiarizer(override val uid: String)
   val minDurationOff = new FloatParam(
     this,
     "minDurationOff",
-    "Merge speech runs separated by a gap shorter than this (seconds)")
+    "Merge speech runs separated by a gap shorter than this (seconds)",
+    ParamValidators.gtEq[Float](0))
 
   /** @group setParam */
   def setMinDurationOff(value: Float): this.type = set(minDurationOff, value)
@@ -165,7 +197,8 @@ class SpeakerDiarizer(override val uid: String)
   val minSegmentDuration = new FloatParam(
     this,
     "minSegmentDuration",
-    "Turns shorter than this (seconds) still get a fallback embedding rather than being dropped")
+    "Turns shorter than this (seconds) still get a fallback embedding rather than being dropped",
+    ParamValidators.gtEq[Float](0))
 
   /** @group setParam */
   def setMinSegmentDuration(value: Float): this.type = set(minSegmentDuration, value)
@@ -176,7 +209,11 @@ class SpeakerDiarizer(override val uid: String)
   /** Exact speaker count, if known: skips threshold search entirely.
     * @group param
     */
-  val numSpeakers = new IntParam(this, "numSpeakers", "Exact speaker count if known")
+  val numSpeakers = new IntParam(
+    this,
+    "numSpeakers",
+    "Exact speaker count if known",
+    ParamValidators.gtEq[Int](1))
 
   /** @group setParam */
   def setNumSpeakers(value: Int): this.type = set(numSpeakers, value)
@@ -187,7 +224,11 @@ class SpeakerDiarizer(override val uid: String)
   /** Lower bound on cluster count when `numSpeakers` is unset (Default: `1`).
     * @group param
     */
-  val minSpeakers = new IntParam(this, "minSpeakers", "Lower bound on cluster count")
+  val minSpeakers = new IntParam(
+    this,
+    "minSpeakers",
+    "Lower bound on cluster count",
+    ParamValidators.gtEq[Int](1))
 
   /** @group setParam */
   def setMinSpeakers(value: Int): this.type = set(minSpeakers, value)
@@ -198,7 +239,11 @@ class SpeakerDiarizer(override val uid: String)
   /** Upper bound on cluster count when `numSpeakers` is unset (Default: `20`).
     * @group param
     */
-  val maxSpeakers = new IntParam(this, "maxSpeakers", "Upper bound on cluster count")
+  val maxSpeakers = new IntParam(
+    this,
+    "maxSpeakers",
+    "Upper bound on cluster count",
+    ParamValidators.gtEq[Int](1))
 
   /** @group setParam */
   def setMaxSpeakers(value: Int): this.type = set(maxSpeakers, value)
@@ -207,11 +252,15 @@ class SpeakerDiarizer(override val uid: String)
   def getMaxSpeakers: Int = $(maxSpeakers)
 
   /** Cosine-distance cutoff for agglomerative clustering, ignored if `numSpeakers` is set
-    * (Default: `0.7`).
+    * (Default: `0.5`).
     * @group param
     */
   val clusteringThreshold =
-    new FloatParam(this, "clusteringThreshold", "Cosine-distance cutoff for clustering")
+    new FloatParam(
+      this,
+      "clusteringThreshold",
+      "Cosine-distance cutoff for clustering",
+      ParamValidators.inRange[Float](0, 2))
 
   /** @group setParam */
   def setClusteringThreshold(value: Float): this.type = set(clusteringThreshold, value)
@@ -252,14 +301,16 @@ class SpeakerDiarizer(override val uid: String)
   /** @group getParam */
   def getTranscribe: Boolean = $(transcribe)
 
-  /** Optional target language for transcription, formatted like Whisper's own tokens (e.g.
-    * `<|en|>`).
+  /** Language of the speech, formatted like Whisper's own tokens (e.g. `<|fr|>`). Unset, the
+    * bundled model's default prompt asks for English, so speech in another language comes out
+    * translated into English rather than transcribed.
     * @group param
     */
   val asrLanguage = new Param[String](
     this,
     "asrLanguage",
-    "Optional target language for transcription, formatted like Whisper's language tokens (e.g. <|en|>)")
+    "Optional target language for transcription, formatted like Whisper's language tokens (e.g. <|en|>)",
+    (v: String) => v.length == 6 && v.startsWith("<|") && v.endsWith("|>"))
 
   /** @group setParam */
   def setAsrLanguage(value: String): this.type = {
@@ -275,7 +326,11 @@ class SpeakerDiarizer(override val uid: String)
   /** Optional task for the bundled ASR model: `<|transcribe|>` or `<|translate|>`.
     * @group param
     */
-  val asrTask = new Param[String](this, "asrTask", "<|transcribe|> or <|translate|>")
+  val asrTask = new Param[String](
+    this,
+    "asrTask",
+    "<|transcribe|> or <|translate|>",
+    ParamValidators.inArray[String](Array("<|translate|>", "<|transcribe|>")))
 
   /** @group setParam */
   def setAsrTask(value: String): this.type = {
@@ -337,19 +392,14 @@ class SpeakerDiarizer(override val uid: String)
     this
   }
 
-  /** Atomically reads and clears the explicit prior state, so that two `batchAnnotate` calls
-    * racing on the same instance (e.g. via `LightPipeline`'s `.par`) can't both consume it, or
-    * one clear it out from under the other before it's read. Synchronizes on `this` rather than a
-    * dedicated lock object, since a plain `Object` field would break Spark's closure-cleaner
-    * serialization check (`java.lang.Object` isn't `Serializable`) the moment this annotator is
-    * used in a `transform()` pipeline.
+  /** Reads the explicit prior state without clearing it: as documented on
+    * [[setStreamingPriorState]], it applies to every batch until [[unsetStreamingPriorState]].
+    * Clearing it here would drop it for every batch after the first in a partition. Synchronizes
+    * on `this` rather than a dedicated lock object, since a plain `Object` field would break
+    * Spark's closure-cleaner serialization check (`java.lang.Object` isn't `Serializable`).
     */
-  private def takeExplicitPriorState(): Option[ClusterState] =
-    this.synchronized {
-      val state = _explicitPriorState
-      _explicitPriorState = None
-      state
-    }
+  private def explicitPriorState: Option[ClusterState] =
+    this.synchronized(_explicitPriorState)
 
   private var _explicitPriorState: Option[ClusterState] = None
 
@@ -358,7 +408,11 @@ class SpeakerDiarizer(override val uid: String)
     * @group param
     */
   val overlapThreshold =
-    new FloatParam(this, "overlapThreshold", "Mean overlap-class probability that flags a turn")
+    new FloatParam(
+      this,
+      "overlapThreshold",
+      "Mean overlap-class probability that flags a turn",
+      ParamValidators.inRange[Float](0, 1))
 
   /** @group setParam */
   def setOverlapThreshold(value: Float): this.type = set(overlapThreshold, value)
@@ -366,9 +420,10 @@ class SpeakerDiarizer(override val uid: String)
   /** @group getParam */
   def getOverlapThreshold: Float = $(overlapThreshold)
 
-  /** `"mono"` (default: run the full ML pipeline) or `"stereo"` (two input columns, one speaker
-    * per channel, no ML at all - see [[SpeakerDiarizer!.useProfile useProfile]]'s scaladoc for
-    * when that assumption is appropriate).
+  /** `"mono"` (default: run the full pipeline) or `"stereo"` (two input columns, one speaker per
+    * channel: each channel's speech is detected on its own and labelled after the channel,
+    * `SPEAKER_00` for the first column and `SPEAKER_01` for the second, with no clustering; a
+    * turn is flagged `overlap` when the other channel talks at the same time).
     * @group param
     */
   val channelMode = new Param[String](this, "channelMode", "\"mono\" or \"stereo\"")
@@ -389,7 +444,8 @@ class SpeakerDiarizer(override val uid: String)
   val maxChunkDurationSeconds = new FloatParam(
     this,
     "maxChunkDurationSeconds",
-    "Long audio is chunked at this size, in seconds")
+    "Long audio is chunked at this size, in seconds",
+    ParamValidators.gt[Float](0))
 
   /** @group setParam */
   def setMaxChunkDurationSeconds(value: Float): this.type = set(maxChunkDurationSeconds, value)
@@ -404,7 +460,8 @@ class SpeakerDiarizer(override val uid: String)
   val chunkOverlapSeconds = new FloatParam(
     this,
     "chunkOverlapSeconds",
-    "Audio context padded onto each side of an internal chunk boundary, in seconds")
+    "Audio context padded onto each side of an internal chunk boundary, in seconds",
+    ParamValidators.gtEq[Float](0))
 
   /** @group setParam */
   def setChunkOverlapSeconds(value: Float): this.type = set(chunkOverlapSeconds, value)
@@ -419,7 +476,8 @@ class SpeakerDiarizer(override val uid: String)
   val maxEmbeddingClipSeconds = new FloatParam(
     this,
     "maxEmbeddingClipSeconds",
-    "A turn longer than this (seconds) is cropped before embedding")
+    "A turn longer than this (seconds) is cropped before embedding",
+    ParamValidators.gtEq[Float](0))
 
   /** @group setParam */
   def setMaxEmbeddingClipSeconds(value: Float): this.type = set(maxEmbeddingClipSeconds, value)
@@ -434,7 +492,8 @@ class SpeakerDiarizer(override val uid: String)
   val maxAsrClipSeconds = new FloatParam(
     this,
     "maxAsrClipSeconds",
-    "A turn longer than this (seconds) is cropped before transcription")
+    "A turn longer than this (seconds) is cropped before transcription",
+    ParamValidators.gtEq[Float](0))
 
   /** @group setParam */
   def setMaxAsrClipSeconds(value: Float): this.type = set(maxAsrClipSeconds, value)
@@ -452,7 +511,7 @@ class SpeakerDiarizer(override val uid: String)
     minSegmentDuration -> 0.5f,
     minSpeakers -> 1,
     maxSpeakers -> 20,
-    clusteringThreshold -> 0.7f,
+    clusteringThreshold -> 0.5f,
     persistEmbeddings -> false,
     transcribe -> false,
     persistClusterState -> false,
@@ -491,13 +550,11 @@ class SpeakerDiarizer(override val uid: String)
           .setTranscribe(true)
           .setMinSpeakers(2)
           .setMaxSpeakers(12)
-          .setClusteringThreshold(0.65f)
       case "podcast" =>
         setChannelMode("mono")
           .setTranscribe(true)
           .setMinSpeakers(1)
           .setMaxSpeakers(6)
-          .setClusteringThreshold(0.7f)
       case other =>
         throw new IllegalArgumentException(
           s"Unknown profile '$other'. Expected one of: call_center, meeting, podcast")
@@ -534,7 +591,7 @@ class SpeakerDiarizer(override val uid: String)
   private[audio] def setAsrGenerationConfig(value: GenerationConfig): this.type =
     set(asrGenerationConfig, value)
 
-  private var _model: Option[Broadcast[SpeakerDiarization]] = None
+  private[audio] var _model: Option[Broadcast[SpeakerDiarization]] = None
 
   /** @group getParam */
   def getModelIfNotSet: SpeakerDiarization = _model.get.value
@@ -562,6 +619,13 @@ class SpeakerDiarizer(override val uid: String)
   override def copy(extra: ParamMap): SpeakerDiarizer = {
     val copied = super.copy(extra)
     copied._model = this._model
+    // `features` (asrPreprocessor/asrVocabulary/... and any added later) live in a per-instance
+    // ArrayBuffer, not in Spark's paramMap, so the reflection-based super.copy() above leaves
+    // them unset on the fresh instance. Both instances are the same class built through the same
+    // constructor, so their `features` line up 1:1 in declaration order.
+    this.features.zip(copied.features).foreach { case (original, target) =>
+      target.setValue(original.get)
+    }
     copied
   }
 
@@ -593,9 +657,17 @@ class SpeakerDiarizer(override val uid: String)
 
   override def batchAnnotate(
       batchedAnnotations: Seq[Array[AnnotationAudio]]): Seq[Seq[Annotation]] = {
-    val explicitPriorState = takeExplicitPriorState()
-    val hadExplicitPriorState = explicitPriorState.isDefined
-    val initialPriorState = explicitPriorState.getOrElse(ClusterState.empty)
+    require(
+      getStepDuration <= getWindowDuration,
+      s"stepDuration ($getStepDuration) must not exceed windowDuration ($getWindowDuration), " +
+        "or the audio between windows is never looked at")
+    require(
+      getMinSpeakers <= getMaxSpeakers,
+      s"minSpeakers ($getMinSpeakers) must not exceed maxSpeakers ($getMaxSpeakers)")
+
+    val priorState = explicitPriorState
+    val hadExplicitPriorState = priorState.isDefined
+    val initialPriorState = priorState.getOrElse(ClusterState.empty)
 
     val options = DiarizationOptions(
       windowDurationSeconds = getWindowDuration,
@@ -636,8 +708,13 @@ class SpeakerDiarizer(override val uid: String)
     // Every row diarizes independently from the same initialPriorState - never threaded row to
     // row, since a batch of unrelated recordings must not leak speakers between files. Carrying
     // state across recordings is only the explicit setStreamingPriorState/persistClusterState
-    // round trip above. Independent rows can run concurrently.
-    batchedAnnotations.par.map { audioAnnotations =>
+    // round trip above.
+    //
+    // Rows are safe to run concurrently, but not necessarily faster: batchSize defaults to 1 (so
+    // `.par` would just pay ForkJoinPool overhead for a single element), and each row's ONNX
+    // session already parallelizes internally via its own intra-op thread pool, which would
+    // oversubscribe cores if nested under `.par` for batchSize > 1. Plain, sequential .map.
+    batchedAnnotations.map { audioAnnotations =>
       if (audioAnnotations.nonEmpty) {
         val (annotationsPerInput, newState) =
           getModelIfNotSet.diarize(audioAnnotations.toSeq, options)
@@ -649,7 +726,7 @@ class SpeakerDiarizer(override val uid: String)
               annotation.metadata + ("clusterStateSnapshot" -> snapshot)))
         } else flattened
       } else Seq.empty
-    }.seq
+    }
   }
 }
 
@@ -677,14 +754,68 @@ trait ReadSpeakerDiarizerDLModel extends ReadOnnxModel {
   override val onnxFile: String = "speaker_diarizer_onnx"
   val suffix: String = "_speaker_diarizer"
 
-  def readModel(instance: SpeakerDiarizer, path: String, spark: SparkSession): Unit = {
+  /** Models already read in this JVM, by saved folder. ONNX Runtime sessions are never closed, so
+    * a fresh set per `load()` of the same folder piles up until the GPU runs out of memory.
+    * Reusing the broadcast reuses its sessions. The key includes every file's size and
+    * modification time, so a folder overwritten with a new model is read again.
+    */
+  // ponytail: entries are never evicted; memory grows with the number of distinct saved
+  // models loaded per JVM. Add eviction plus session close() if that ever gets large.
+  private val loadedModels =
+    scala.collection.mutable.Map.empty[String, (SparkContext, Broadcast[SpeakerDiarization])]
+
+  private def savedModelKey(path: String, spark: SparkSession): String = {
+    val fs =
+      FileSystem.get(
+        ResourceHelper.hadoopUriFromPath(path),
+        spark.sparkContext.hadoopConfiguration)
+    val root = fs.makeQualified(new Path(path))
+    val files = fs.listFiles(root, true)
+    val stamps = Iterator
+      .continually(files)
+      .takeWhile(_.hasNext)
+      .map(_.next())
+      .map(f => s"${f.getPath}:${f.getLen}:${f.getModificationTime}")
+      .toSeq
+      .sorted
+    (root.toString +: stamps).mkString("|")
+  }
+
+  def readModel(instance: SpeakerDiarizer, path: String, spark: SparkSession): Unit =
+    loadedModels.synchronized {
+      val key = savedModelKey(path, spark)
+      loadedModels.get(key) match {
+        case Some((sc, model)) if (sc eq spark.sparkContext) && !sc.isStopped =>
+          instance._model = Some(model)
+        case _ =>
+          readModelFromDisk(instance, path, spark)
+          loadedModels(key) = (spark.sparkContext, instance._model.get)
+      }
+    }
+
+  private def readModelFromDisk(
+      instance: SpeakerDiarizer,
+      path: String,
+      spark: SparkSession): Unit = {
     instance.getEngine match {
       case ONNX.name =>
         val coreWrappers =
           readOnnxModels(path, spark, Seq("segmentation_model", "embedding_model"), suffix)
 
+        // Gated on the ASR Features actually being present, not on the current `transcribe`
+        // value: `transcribe` is a pure runtime toggle a caller may still flip on after loading
+        // (see loadSavedModel's docs), so gating the sub-model's existence on it would silently
+        // and permanently drop a bundled-but-not-yet-enabled ASR sub-model on every reload.
+        // Checking all four Features together (not just one) also means a partially-written
+        // bundle degrades to "no ASR" here instead of crashing later on a missing Feature.
+        val asrBundlePresent =
+          instance.asrPreprocessor.get.isDefined &&
+            instance.asrVocabulary.get.isDefined &&
+            instance.asrAddedSpecialTokens.get.isDefined &&
+            instance.asrGenerationConfig.get.isDefined
+
         val whisperModel: Option[Whisper] =
-          if (instance.getTranscribe && instance.asrPreprocessor.get.isDefined) {
+          if (asrBundlePresent) {
             val asrWrappers = readOnnxModels(
               path,
               spark,
