@@ -24,6 +24,7 @@ import com.johnsnowlabs.reader.util.DocxParser.{
   RichXWPFTable
 }
 import com.johnsnowlabs.reader.util.HTMLParser
+import com.johnsnowlabs.reader.util.PoiClasspath
 import org.apache.poi.hwpf.HWPFDocument
 import org.apache.poi.xwpf.usermodel.{XWPFDocument, XWPFParagraph, XWPFTable}
 import org.apache.spark.sql.DataFrame
@@ -172,6 +173,8 @@ class WordReader(
         Seq(HTMLElement(ElementType.UNCATEGORIZED_TEXT, "Unknown file format", mutable.Map()))
       }
     } catch {
+      case PoiClasspath(msg) =>
+        Seq(HTMLElement(ElementType.ERROR, msg, mutable.Map()))
       case e: Exception =>
         Seq(
           HTMLElement(ElementType.ERROR, s"Could not parse Word: ${e.getMessage}", mutable.Map()))

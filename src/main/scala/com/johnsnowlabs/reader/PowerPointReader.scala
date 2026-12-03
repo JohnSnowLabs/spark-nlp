@@ -18,6 +18,7 @@ package com.johnsnowlabs.reader
 
 import com.johnsnowlabs.nlp.util.io.ResourceHelper
 import com.johnsnowlabs.partition.util.PartitionHelper.datasetWithBinaryFile
+import com.johnsnowlabs.reader.util.PoiClasspath
 import com.johnsnowlabs.reader.util.PptParser.{RichHSLFSlide, RichXSLFSlide}
 import org.apache.poi.hslf.usermodel.HSLFSlideShow
 import org.apache.poi.xslf.usermodel.{XMLSlideShow, XSLFPictureShape}
@@ -152,6 +153,8 @@ class PowerPointReader(
         Seq(HTMLElement(ElementType.ERROR, "Unsupported PowerPoint file format", mutable.Map()))
       }
     } catch {
+      case PoiClasspath(msg) =>
+        Seq(HTMLElement(ElementType.ERROR, msg, mutable.Map()))
       case ex: Exception =>
         Seq(
           HTMLElement(
