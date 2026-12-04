@@ -49,8 +49,9 @@ object SparkNLP {
     * @param cluster_tmp_dir
     *   The location to use on a cluster for temporary files such as unpacking indexes for
     *   WordEmbeddings. By default, this location is the location of `hadoop.tmp.dir` set via
-    *   Hadoop configuration for Apache Spark. It can be a local, HDFS, DBFS, or S3 path. On S3,
-    *   its temporary files are deleted when the Spark application ends.
+    *   Hadoop configuration for Apache Spark. It can be a local, HDFS, DBFS, S3, or GCS (gs://)
+    *   path. On S3 and GCS its temporary files are deleted when the Spark application ends. GCS
+    *   requires a Hadoop connector on the driver and executors.
     * @param params
     *   Custom parameters to set for the Spark configuration (Default: `Map.empty`)
     * @return

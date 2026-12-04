@@ -26,8 +26,8 @@ import java.nio.file.AccessDeniedException
 import scala.collection.mutable
 import scala.util.control.NonFatal
 
-/** Deletes the S3 storage folders registered by [[StorageLocator]] when the application ends.
-  * Other filesystems use Hadoop's deleteOnExit, which cannot take an S3 path.
+/** Deletes cloud object-store folders registered by [[StorageLocator]] when the application ends.
+  * Other filesystems use Hadoop's deleteOnExit.
   */
 object StorageTmpDirCleanup {
 
@@ -81,9 +81,14 @@ object StorageTmpDirCleanup {
         } else true
       } catch {
         case NonFatal(e) if isPermissionDenied(e) =>
+          val permissions = if (path.toUri.getScheme == "gs") {
+            "storage.objects.delete on the prefix and storage.objects.list on the bucket. "
+          } else {
+            "s3:DeleteObject on the folder and s3:ListBucket on the bucket. "
+          }
           logger.warn(
             s"Could not delete Spark NLP temporary storage folder $path: access denied. Check " +
-              "s3:DeleteObject on the folder and s3:ListBucket on the bucket. " +
+              permissions +
               s"Cause: ${e.getClass.getName}: ${e.getMessage}")
           false
         case NonFatal(e) =>
@@ -96,13 +101,14 @@ object StorageTmpDirCleanup {
     }
   }
 
-  /** S3A throws AccessDeniedException; EMRFS wraps the AWS 403 message in an IOException. */
+  /** S3A and GCS may throw AccessDeniedException; SDKs can wrap a 403 in an IOException. */
   private[storage] def isPermissionDenied(e: Throwable): Boolean =
     Iterator.iterate(e)(_.getCause).takeWhile(_ != null).take(10).exists {
       case _: AccessDeniedException => true
       case cause =>
         Option(cause.getMessage).exists(message =>
-          message.contains("Access Denied") || message.contains("Status Code: 403"))
+          message.contains("Access Denied") || message.contains("Status Code: 403") ||
+            message.contains("403 Forbidden") || message.contains("PERMISSION_DENIED"))
     }
 
 }
