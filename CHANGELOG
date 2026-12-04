@@ -1,4 +1,22 @@
 =======
+7.0.2
+=======
+---------------------------
+New Features & Enhancements
+---------------------------
+Spark 3.x Lane
+
+* [SPARKNLP-1459] Fix duplicated text and silent empty results in HTML reader #14922
+* [SPARKNLP-1460] Shade commons-io and commons-compress so POI readers work on Spark 3.5.1 #14923
+* [SPARKNLP-1466] Add ModernBertForTokenClassification #14921
+* [SPARKNLP-1469] Support GCS and S3 embeddings storage #14928
+
+Spark 4.x Lane
+Same than Spark 3.x and:
+* [SPARKNLP-1458] Reduce Spark 4 simple-annotator row conversion overhead #14920
+
+
+=======
 7.0.1
 =======
 ---------------------------

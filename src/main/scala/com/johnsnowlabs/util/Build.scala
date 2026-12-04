@@ -17,5 +17,5 @@
 package com.johnsnowlabs.util
 
 object Build {
-  val version: String = "7.0.1"
+  val version: String = "7.0.2"
 }
