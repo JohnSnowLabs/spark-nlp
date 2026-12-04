@@ -125,8 +125,9 @@ def start(gpu=False,
         The location to use on a cluster for temporary files such as unpacking indexes
         for WordEmbeddings. By default, this location is the location of
         `hadoop.tmp.dir` set via Hadoop configuration for Apache Spark. It can be a
-        local, HDFS, DBFS, or S3 path. On S3, its temporary files are deleted when the
-        Spark application ends.
+        local, HDFS, DBFS, S3, or GCS (``gs://``) path. On S3 and GCS, its
+        temporary files are deleted when the Spark application ends. A Hadoop
+        GCS connector must be available to both driver and executors for GCS.
     real_time_output : bool, optional
         Whether to read and print JVM output in real time, by default False
     output_level : int, optional
