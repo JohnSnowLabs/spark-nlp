@@ -45,7 +45,7 @@ To use Spark NLP in Python, follow these steps:
    - **cache_folder** (`str`) – Folder for pretrained models (`~/cache_pretrained` by default).  
    - **log_folder** (`str`) – Where annotator logs are saved during training (`~/annotator_logs` by default).  
    - **params** (`dict`) – Custom Spark config options.  
-   - **cluster_tmp_dir** (`str`) – Temporary folder for storage indexes such as WordEmbeddings (local, HDFS, DBFS, or S3).  
+   - **cluster_tmp_dir** (`str`) – Temporary folder for storage indexes such as WordEmbeddings (local, HDFS, DBFS, S3, or GCS with a Hadoop connector).
    - **real_time_output** (`bool`, default `False`) – Show JVM output live.  
    - **output_level** (`int`, default `1`) – Logging verbosity.  
 
