@@ -1,7 +1,7 @@
 #!/bin/bash
 
 #default values for pyspark, spark-nlp, and SPARK_HOME
-SPARKNLP="7.0.1"
+SPARKNLP="7.0.2"
 PYSPARK="3.4.4"
 
 while getopts s:p:g option; do

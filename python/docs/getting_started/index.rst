@@ -92,7 +92,7 @@ Use the existing Java 8/11 support baseline for Spark 3.x and Java 17 for Spark 
 
     java -version
     # openjdk version "1.8.0_292"   # Apache Spark 3.x
-    # openjdk version "17.0.15"     # Apache Spark 4.x
+    # openjdk version "17.0.25"     # Apache Spark 4.x
 
 Using Conda
 ===========
