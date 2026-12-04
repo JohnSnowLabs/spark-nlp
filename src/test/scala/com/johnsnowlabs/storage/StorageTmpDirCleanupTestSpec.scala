@@ -205,6 +205,27 @@ class StorageTmpDirCleanupTestSpec extends AnyFlatSpec with BeforeAndAfterEach {
     assert(StorageLocator.s3TmpFolder("hdfs://namenode/tmp/abc123_cdx", s3Default).isEmpty)
   }
 
+  it should "route an explicit S3A temporary directory to S3A even with a local default filesystem" taggedAs FastTest in {
+    val spark = ResourceHelper.spark
+    val conf = spark.sparkContext.hadoopConfiguration
+    val previousDefault = Option(conf.get("fs.defaultFS"))
+    conf.set("fs.defaultFS", "file:///")
+    try {
+      val location = s3Path("base/abc123_cdx").toString
+      val locator = new StorageLocator("EMBEDDINGS", "routingprobe", spark) {
+        override protected def getTmpLocation: String = location
+      }
+
+      assert(locator.clusterFilePath == new Path(location, "EMBEDDINGS_routingprobe"))
+      assert(locator.destinationScheme == "s3a")
+    } finally {
+      previousDefault match {
+        case Some(value) => conf.set("fs.defaultFS", value)
+        case None => conf.unset("fs.defaultFS")
+      }
+    }
+  }
+
   "ConfigLoader" should "put cluster_tmp_dir in a per-JVM _cdx subfolder of the configured path" taggedAs FastTest in {
     ResourceHelper.spark
     val tmpLocation = ConfigLoader.getConfigStringValue(ConfigHelper.storageTmpDir)

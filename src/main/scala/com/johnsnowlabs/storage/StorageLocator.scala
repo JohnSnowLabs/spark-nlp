@@ -15,21 +15,39 @@
  */
 
 package com.johnsnowlabs.storage
-
 import com.johnsnowlabs.util.{ConfigHelper, ConfigLoader}
-import org.apache.hadoop.fs.{FileSystem, Path}
+import org.apache.hadoop.fs.{FileSystem, Path, UnsupportedFileSystemException}
 import org.apache.spark.sql.SparkSession
 
 case class StorageLocator(database: String, storageRef: String, sparkSession: SparkSession) {
 
   private lazy val fileSystem = FileSystem.get(sparkSession.sparkContext.hadoopConfiguration)
+  private val tmpLocation = getTmpLocation
+  private val isGcsTmpLocation = tmpLocation.startsWith("gs:")
 
   private val clusterTmpLocation: String = {
-    val tmpLocation = getTmpLocation
     StorageLocator
       .s3TmpFolder(tmpLocation, fileSystem)
       .foreach(StorageTmpDirCleanup.register(_, sparkSession.sparkContext))
-    if (tmpLocation.matches("s3[a]?:/.*")) {
+    if (isGcsTmpLocation) {
+      val gcsPath = new Path(tmpLocation)
+      require(
+        Option(gcsPath.toUri.getAuthority).exists(_.nonEmpty),
+        s"GCS cluster_tmp_dir must include a bucket: $tmpLocation")
+      try {
+        gcsPath.getFileSystem(sparkSession.sparkContext.hadoopConfiguration)
+      } catch {
+        case e: Exception
+            if e.isInstanceOf[UnsupportedFileSystemException] ||
+              Option(e.getCause).exists(_.isInstanceOf[ClassNotFoundException]) =>
+          throw new IllegalArgumentException(
+            "GCS connector is not available for cluster_tmp_dir. Install the Hadoop GCS " +
+              "connector on the Spark driver and executors; check fs.gs.impl if configured.",
+            e)
+      }
+      StorageTmpDirCleanup.register(gcsPath, sparkSession.sparkContext)
+      tmpLocation
+    } else if (tmpLocation.matches("s3[a]?:/.*")) {
       tmpLocation
     } else {
       fileSystem.getScheme match {
@@ -49,9 +67,10 @@ case class StorageLocator(database: String, storageRef: String, sparkSession: Sp
   }
 
   val clusterFileName: String = { StorageHelper.resolveStorageName(database, storageRef) }
-
   val clusterFilePath: Path = {
-    if (!getTmpLocation.matches("s3[a]?:/.*")) {
+    if (isGcsTmpLocation) {
+      new Path(clusterTmpLocation, clusterFileName)
+    } else if (!tmpLocation.matches("s3[a]?:/.*")) {
       val scheme = Option(new Path(clusterTmpLocation).toUri.getScheme).getOrElse("")
       scheme match {
         case "dbfs" | "hdfs" => mergePaths()
@@ -75,7 +94,9 @@ case class StorageLocator(database: String, storageRef: String, sparkSession: Sp
     } else Path.mergePaths(new Path(clusterTmpLocation), new Path("/" + clusterFileName))
   }
 
-  val destinationScheme: String = fileSystem.getScheme
+  val destinationScheme: String =
+    if (isGcsTmpLocation || tmpLocation.matches("s3[a]?:/.*")) clusterFilePath.toUri.getScheme
+    else fileSystem.getScheme
 
   protected def getTmpLocation: String = {
     ConfigLoader.getConfigStringValue(ConfigHelper.storageTmpDir)
