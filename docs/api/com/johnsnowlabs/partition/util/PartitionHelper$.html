@@ -3,9 +3,9 @@
         <head>
           <meta http-equiv="X-UA-Compatible" content="IE=edge" />
           <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-          <title>Spark NLP 7.0.1 ScalaDoc  - com.johnsnowlabs.partition.util.PartitionHelper</title>
-          <meta name="description" content="Spark NLP 7.0.1 ScalaDoc - com.johnsnowlabs.partition.util.PartitionHelper" />
-          <meta name="keywords" content="Spark NLP 7.0.1 ScalaDoc com.johnsnowlabs.partition.util.PartitionHelper" />
+          <title>Spark NLP 7.0.2 ScalaDoc  - com.johnsnowlabs.partition.util.PartitionHelper</title>
+          <meta name="description" content="Spark NLP 7.0.2 ScalaDoc - com.johnsnowlabs.partition.util.PartitionHelper" />
+          <meta name="keywords" content="Spark NLP 7.0.2 ScalaDoc com.johnsnowlabs.partition.util.PartitionHelper" />
           <meta http-equiv="content-type" content="text/html; charset=UTF-8" />
           
       
@@ -28,7 +28,7 @@
         </head>
         <body>
       <div id="search">
-        <span id="doc-title">Spark NLP 7.0.1 ScalaDoc<span id="doc-version"></span></span>
+        <span id="doc-title">Spark NLP 7.0.2 ScalaDoc<span id="doc-version"></span></span>
         <span class="close-results"><span class="left">&lt;</span> Back</span>
         <div id="textfilter">
           <span class="input">
@@ -358,6 +358,25 @@
       </span>
       
       
+    </li><li name="com.johnsnowlabs.partition.util.PartitionHelper#decodeText" visbl="pub" class="indented0 " data-isabs="false" fullComment="yes" group="Ungrouped">
+      <a id="decodeText(bytes:Array[Byte]):String"></a><a id="decodeText(Array[Byte]):String"></a>
+      <span class="permalink">
+      <a href="../../../../com/johnsnowlabs/partition/util/PartitionHelper$.html#decodeText(bytes:Array[Byte]):String" title="Permalink">
+        <i class="material-icons"></i>
+      </a>
+    </span>
+      <span class="modifier_kind">
+        <span class="modifier"></span>
+        <span class="kind">def</span>
+      </span>
+      <span class="symbol">
+        <span class="name">decodeText</span><span class="params">(<span name="bytes">bytes: <span class="extype" name="scala.Array">Array</span>[<span class="extype" name="scala.Byte">Byte</span>]</span>)</span><span class="result">: <span class="extype" name="scala.Predef.String">String</span></span>
+      </span>
+      
+      <p class="shortcomment cmt">Decodes file bytes, keeping valid UTF-8 exactly as wholeTextFiles did.</p><div class="fullcomment"><div class="comment cmt"><p>Decodes file bytes, keeping valid UTF-8 exactly as wholeTextFiles did.</p><ul><li>A UTF-16 BOM (Word's &quot;Save as Web Page&quot; with Unicode) decodes as UTF-16.</li><li>Valid UTF-8 decodes as UTF-8, whatever a <code>&lt;meta&gt;</code> tag claims.</li><li>Otherwise the charset declared by an HTML <code>&lt;meta&gt;</code> or XML declaration in the first 64 KB
+    is used, e.g. the windows-1252 Word and Outlook often save. A declared UTF-16/32 is
+    ignored, as browsers do, since these bytes have no BOM.</li><li>With no usable declaration, invalid bytes become U+FFFD as before.
+</li></ul></div></div>
     </li><li name="scala.AnyRef#eq" visbl="pub" class="indented0 " data-isabs="false" fullComment="yes" group="Ungrouped">
       <a id="eq(x$1:AnyRef):Boolean"></a><a id="eq(AnyRef):Boolean"></a>
       <span class="permalink">

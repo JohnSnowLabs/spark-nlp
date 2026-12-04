@@ -3,9 +3,9 @@
         <head>
           <meta http-equiv="X-UA-Compatible" content="IE=edge" />
           <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-          <title>Spark NLP 7.0.1 ScalaDoc  - com.johnsnowlabs.nlp.annotators.tokenizer.bpe.ModernBertTokenizer</title>
-          <meta name="description" content="Spark NLP 7.0.1 ScalaDoc - com.johnsnowlabs.nlp.annotators.tokenizer.bpe.ModernBertTokenizer" />
-          <meta name="keywords" content="Spark NLP 7.0.1 ScalaDoc com.johnsnowlabs.nlp.annotators.tokenizer.bpe.ModernBertTokenizer" />
+          <title>Spark NLP 7.0.2 ScalaDoc  - com.johnsnowlabs.nlp.annotators.tokenizer.bpe.ModernBertTokenizer</title>
+          <meta name="description" content="Spark NLP 7.0.2 ScalaDoc - com.johnsnowlabs.nlp.annotators.tokenizer.bpe.ModernBertTokenizer" />
+          <meta name="keywords" content="Spark NLP 7.0.2 ScalaDoc com.johnsnowlabs.nlp.annotators.tokenizer.bpe.ModernBertTokenizer" />
           <meta http-equiv="content-type" content="text/html; charset=UTF-8" />
           
       
@@ -28,7 +28,7 @@
         </head>
         <body>
       <div id="search">
-        <span id="doc-title">Spark NLP 7.0.1 ScalaDoc<span id="doc-version"></span></span>
+        <span id="doc-title">Spark NLP 7.0.2 ScalaDoc<span id="doc-version"></span></span>
         <span class="close-results"><span class="left">&lt;</span> Back</span>
         <div id="textfilter">
           <span class="input">
@@ -433,6 +433,24 @@
       </span>
       
       <div class="fullcomment"><dl class="attributes block"> <dt>Definition Classes</dt><dd>BpeTokenizer</dd></dl></div>
+    </li><li name="com.johnsnowlabs.nlp.annotators.tokenizer.bpe.ModernBertTokenizer#addedTokenPattern" visbl="prt" class="indented0 " data-isabs="false" fullComment="yes" group="Ungrouped">
+      <a id="addedTokenPattern:scala.util.matching.Regex"></a><a id="addedTokenPattern:Regex"></a>
+      <span class="permalink">
+      <a href="../../../../../../com/johnsnowlabs/nlp/annotators/tokenizer/bpe/ModernBertTokenizer.html#addedTokenPattern:scala.util.matching.Regex" title="Permalink">
+        <i class="material-icons"></i>
+      </a>
+    </span>
+      <span class="modifier_kind">
+        <span class="modifier"></span>
+        <span class="kind">lazy val</span>
+      </span>
+      <span class="symbol">
+        <span class="name">addedTokenPattern</span><span class="result">: <span class="extype" name="scala.util.matching.Regex">Regex</span></span>
+      </span>
+      
+      <p class="shortcomment cmt">Matches the special and added tokens of the vocabulary.</p><div class="fullcomment"><div class="comment cmt"><p>Matches the special and added tokens of the vocabulary. Longer tokens come first, so that
+the longest token wins when several of them start at the same position.
+</p></div><dl class="attributes block"> <dt>Attributes</dt><dd>protected </dd></dl></div>
     </li><li name="com.johnsnowlabs.nlp.annotators.tokenizer.bpe.BpeTokenizer#alwaysAddPrefix" visbl="pub" class="indented0 " data-isabs="false" fullComment="yes" group="Ungrouped">
       <a id="alwaysAddPrefix:Boolean"></a>
       <span class="permalink">
@@ -500,6 +518,26 @@ run The leading space is then stripped from the stored wordpiece for offset alig
       </span>
       
       <div class="fullcomment"><dl class="attributes block"> <dt>Attributes</dt><dd>protected </dd><dt>Definition Classes</dt><dd>BpeTokenizer</dd></dl></div>
+    </li><li name="com.johnsnowlabs.nlp.annotators.tokenizer.bpe.ModernBertTokenizer#byteLevelPattern" visbl="prt" class="indented0 " data-isabs="false" fullComment="yes" group="Ungrouped">
+      <a id="byteLevelPattern:scala.util.matching.Regex"></a><a id="byteLevelPattern:Regex"></a>
+      <span class="permalink">
+      <a href="../../../../../../com/johnsnowlabs/nlp/annotators/tokenizer/bpe/ModernBertTokenizer.html#byteLevelPattern:scala.util.matching.Regex" title="Permalink">
+        <i class="material-icons"></i>
+      </a>
+    </span>
+      <span class="modifier_kind">
+        <span class="modifier"></span>
+        <span class="kind">val</span>
+      </span>
+      <span class="symbol">
+        <span class="name">byteLevelPattern</span><span class="result">: <span class="extype" name="scala.util.matching.Regex">Regex</span></span>
+      </span>
+      
+      <p class="shortcomment cmt">Split pattern of the HuggingFace <code>ByteLevel</code> pre-tokenizer (<code>use_regex = true</code>), which is
+what ModernBERT's <code>tokenizer.json</code> declares.</p><div class="fullcomment"><div class="comment cmt"><p>Split pattern of the HuggingFace <code>ByteLevel</code> pre-tokenizer (<code>use_regex = true</code>), which is
+what ModernBERT's <code>tokenizer.json</code> declares. <code>(?U)</code> makes <code>\s</code> match Unicode white space
+like the original implementation.
+</p></div><dl class="attributes block"> <dt>Attributes</dt><dd>protected </dd></dl></div>
     </li><li name="com.johnsnowlabs.nlp.annotators.tokenizer.bpe.ModernBertTokenizer#bytesToUnicodeMapping" visbl="prt" class="indented0 " data-isabs="false" fullComment="yes" group="Ungrouped">
       <a id="bytesToUnicodeMapping:Map[Int,String]"></a>
       <span class="permalink">
@@ -620,6 +658,37 @@ run The leading space is then stripped from the stored wordpiece for offset alig
       </span>
       
       <div class="fullcomment"><dl class="attributes block"> <dt>Definition Classes</dt><dd>BpeTokenizer</dd></dl></div>
+    </li><li name="com.johnsnowlabs.nlp.annotators.tokenizer.bpe.ModernBertTokenizer#encodeWord" visbl="pub" class="indented0 " data-isabs="false" fullComment="yes" group="Ungrouped">
+      <a id="encodeWord(indToken:com.johnsnowlabs.nlp.annotators.common.IndexedToken):Array[com.johnsnowlabs.nlp.annotators.common.TokenPiece]"></a><a id="encodeWord(IndexedToken):Array[TokenPiece]"></a>
+      <span class="permalink">
+      <a href="../../../../../../com/johnsnowlabs/nlp/annotators/tokenizer/bpe/ModernBertTokenizer.html#encodeWord(indToken:com.johnsnowlabs.nlp.annotators.common.IndexedToken):Array[com.johnsnowlabs.nlp.annotators.common.TokenPiece]" title="Permalink">
+        <i class="material-icons"></i>
+      </a>
+    </span>
+      <span class="modifier_kind">
+        <span class="modifier"></span>
+        <span class="kind">def</span>
+      </span>
+      <span class="symbol">
+        <span class="name">encodeWord</span><span class="params">(<span name="indToken">indToken: <a href="../../common/IndexedToken.html" class="extype" name="com.johnsnowlabs.nlp.annotators.common.IndexedToken">IndexedToken</a></span>)</span><span class="result">: <span class="extype" name="scala.Array">Array</span>[<a href="../../common/TokenPiece.html" class="extype" name="com.johnsnowlabs.nlp.annotators.common.TokenPiece">TokenPiece</a>]</span>
+      </span>
+      
+      <p class="shortcomment cmt">Encodes a single, already tokenized word the way the HuggingFace tokenizer does when it is
+called with <code>is_split_into_words=True</code> and <code>add_prefix_space=True</code>: special and added tokens
+of the vocabulary that occur in the word are mapped to their ids directly.</p><div class="fullcomment"><div class="comment cmt"><p>Encodes a single, already tokenized word the way the HuggingFace tokenizer does when it is
+called with <code>is_split_into_words=True</code> and <code>add_prefix_space=True</code>: special and added tokens
+of the vocabulary that occur in the word are mapped to their ids directly. Every remaining
+part of the word is NFC normalized, prefixed with a space (every word, including the first
+one of a sentence, and also the part that follows an added token), split with the
+<code>ByteLevel</code> pattern and each of the resulting parts is BPE encoded on its own.</p><p>Both the NFC normalization and the character classes of the split pattern (<code>\p{L}</code>, <code>\p{N}</code>,
+white space) use the Unicode tables of the running JVM. For characters that were added to
+Unicode, or changed class, after the Unicode version of the JVM (6.2 for Java 8), the result
+can therefore differ from the HuggingFace tokenizer.</p><p>All returned pieces carry the indexes of the given token. Only the first piece is marked as
+word start.</p><p>A part of more than <code>longPartLength</code> characters is merged by <code>mergeLongWord</code>, so that a very
+long token does not take minutes to encode.
+</p></div><dl class="paramcmts block"><dt class="param">indToken</dt><dd class="cmt"><p>
+  The word to encode, without a leading space</p></dd><dt>returns</dt><dd class="cmt"><p>
+  Array of TokenPieces, corresponding to the encoded word</p></dd></dl></div>
     </li><li name="scala.AnyRef#eq" visbl="pub" class="indented0 " data-isabs="false" fullComment="yes" group="Ungrouped">
       <a id="eq(x$1:AnyRef):Boolean"></a><a id="eq(AnyRef):Boolean"></a>
       <span class="permalink">
@@ -776,6 +845,49 @@ run The leading space is then stripped from the stored wordpiece for offset alig
       </span>
       
       <div class="fullcomment"><dl class="attributes block"> <dt>Definition Classes</dt><dd>Any</dd></dl></div>
+    </li><li name="com.johnsnowlabs.nlp.annotators.tokenizer.bpe.ModernBertTokenizer#longPartLength" visbl="prt" class="indented0 " data-isabs="false" fullComment="yes" group="Ungrouped">
+      <a id="longPartLength:Int"></a>
+      <span class="permalink">
+      <a href="../../../../../../com/johnsnowlabs/nlp/annotators/tokenizer/bpe/ModernBertTokenizer.html#longPartLength:Int" title="Permalink">
+        <i class="material-icons"></i>
+      </a>
+    </span>
+      <span class="modifier_kind">
+        <span class="modifier"></span>
+        <span class="kind">val</span>
+      </span>
+      <span class="symbol">
+        <span class="name">longPartLength</span><span class="result">: <span class="extype" name="scala.Int">Int</span></span>
+      </span>
+      
+      <p class="shortcomment cmt">Parts of a word (see <code>encodeWord</code>) with more characters than this are merged by
+<code>mergeLongWord</code>, shorter ones by <code>performMerges</code> like everywhere else.</p><div class="fullcomment"><div class="comment cmt"><p>Parts of a word (see <code>encodeWord</code>) with more characters than this are merged by
+<code>mergeLongWord</code>, shorter ones by <code>performMerges</code> like everywhere else.
+</p></div><dl class="attributes block"> <dt>Attributes</dt><dd>protected </dd></dl></div>
+    </li><li name="com.johnsnowlabs.nlp.annotators.tokenizer.bpe.ModernBertTokenizer#mergeLongWord" visbl="prt" class="indented0 " data-isabs="false" fullComment="yes" group="Ungrouped">
+      <a id="mergeLongWord(symbols:Array[String]):Array[String]"></a><a id="mergeLongWord(Array[String]):Array[String]"></a>
+      <span class="permalink">
+      <a href="../../../../../../com/johnsnowlabs/nlp/annotators/tokenizer/bpe/ModernBertTokenizer.html#mergeLongWord(symbols:Array[String]):Array[String]" title="Permalink">
+        <i class="material-icons"></i>
+      </a>
+    </span>
+      <span class="modifier_kind">
+        <span class="modifier"></span>
+        <span class="kind">def</span>
+      </span>
+      <span class="symbol">
+        <span class="name">mergeLongWord</span><span class="params">(<span name="symbols">symbols: <span class="extype" name="scala.Array">Array</span>[<span class="extype" name="scala.Predef.String">String</span>]</span>)</span><span class="result">: <span class="extype" name="scala.Array">Array</span>[<span class="extype" name="scala.Predef.String">String</span>]</span>
+      </span>
+      
+      <p class="shortcomment cmt">Does the BPE merges for a long sequence of symbols.</p><div class="fullcomment"><div class="comment cmt"><p>Does the BPE merges for a long sequence of symbols.</p><p><code>performMerges</code> looks at every pair of the word again after each merge. That is fine for
+words, but takes minutes for a single token of some ten thousand characters, for example a
+base64 attachment inside a text. Here the pairs that can be merged wait in a queue, ordered
+by rank and then by position, and a merge only adds the two pairs it creates, which is how
+the HuggingFace implementation works. For the merges of a trained vocabulary both give the
+same pieces.
+</p></div><dl class="paramcmts block"><dt class="param">symbols</dt><dd class="cmt"><p>
+  The word as single symbols</p></dd><dt>returns</dt><dd class="cmt"><p>
+  The merged pieces</p></dd></dl><dl class="attributes block"> <dt>Attributes</dt><dd>protected </dd></dl></div>
     </li><li name="com.johnsnowlabs.nlp.annotators.tokenizer.bpe.BpeTokenizer#merges" visbl="pub" class="indented0 " data-isabs="false" fullComment="yes" group="Ungrouped">
       <a id="merges:Map[(String,String),Int]"></a>
       <span class="permalink">
