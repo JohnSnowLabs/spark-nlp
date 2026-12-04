@@ -3,9 +3,9 @@
         <head>
           <meta http-equiv="X-UA-Compatible" content="IE=edge" />
           <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-          <title>Spark NLP 7.0.1 ScalaDoc  - com.johnsnowlabs.nlp.SparkNLP</title>
-          <meta name="description" content="Spark NLP 7.0.1 ScalaDoc - com.johnsnowlabs.nlp.SparkNLP" />
-          <meta name="keywords" content="Spark NLP 7.0.1 ScalaDoc com.johnsnowlabs.nlp.SparkNLP" />
+          <title>Spark NLP 7.0.2 ScalaDoc  - com.johnsnowlabs.nlp.SparkNLP</title>
+          <meta name="description" content="Spark NLP 7.0.2 ScalaDoc - com.johnsnowlabs.nlp.SparkNLP" />
+          <meta name="keywords" content="Spark NLP 7.0.2 ScalaDoc com.johnsnowlabs.nlp.SparkNLP" />
           <meta http-equiv="content-type" content="text/html; charset=UTF-8" />
           
       
@@ -28,7 +28,7 @@
         </head>
         <body>
       <div id="search">
-        <span id="doc-title">Spark NLP 7.0.1 ScalaDoc<span id="doc-version"></span></span>
+        <span id="doc-title">Spark NLP 7.0.2 ScalaDoc<span id="doc-version"></span></span>
         <span class="close-results"><span class="left">&lt;</span> Back</span>
         <div id="textfilter">
           <span class="input">
@@ -976,8 +976,9 @@
   users home directory under <code>annotator_logs</code>.)</p></dd><dt class="param">cluster_tmp_dir</dt><dd class="cmt"><p>
   The location to use on a cluster for temporary files such as unpacking indexes for
   WordEmbeddings. By default, this location is the location of <code>hadoop.tmp.dir</code> set via
-  Hadoop configuration for Apache Spark. It can be a local, HDFS, DBFS, or S3 path. On S3,
-  its temporary files are deleted when the Spark application ends.</p></dd><dt class="param">params</dt><dd class="cmt"><p>
+  Hadoop configuration for Apache Spark. It can be a local, HDFS, DBFS, S3, or GCS (gs://)
+  path. On S3 and GCS its temporary files are deleted when the Spark application ends. GCS
+  requires a Hadoop connector on the driver and executors.</p></dd><dt class="param">params</dt><dd class="cmt"><p>
   Custom parameters to set for the Spark configuration (Default: <code>Map.empty</code>)</p></dd><dt>returns</dt><dd class="cmt"><p>
   SparkSession</p></dd></dl></div>
     </li><li name="scala.AnyRef#synchronized" visbl="pub" class="indented0 " data-isabs="false" fullComment="yes" group="Ungrouped">

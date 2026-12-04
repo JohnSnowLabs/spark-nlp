@@ -6044,6 +6044,164 @@ provided.</p>
 
 <div class="h3-box tabs-python-scala-box">
 
+  <h2 id="dolphinfordocumentparsing">DolphinForDocumentParsing</h2>
+
+  <p>Document image parsing with ByteDance Dolphin.</p>
+
+  <p>Dolphin follows an analyze-then-parse design. Stage 1 generates the page’s layout elements in
+reading order; each element is then cropped and parsed independently in stage 2, batched by type.
+Tables come back as HTML, formulas as LaTeX, and text as markdown. Because parsing happens
+per element rather than as one long generation over the page, output stays on task and the
+elements decode in parallel.</p>
+
+  <p>Unlike a chat-style vision model, the task prompt is the <strong>decoder prefix</strong>: the image goes to the
+encoder and the model continues the prompt. There is no chat template and no image placeholder
+token.</p>
+
+  <p>Dolphin 1.5 and 1.0 load the same way. The release is recognised from its stage-1 output, which
+decides the box geometry and whether formulas and code get their own prompts (1.5 only).</p>
+
+  <p><code class="language-plaintext highlighter-rouge">setParsingMode</code> selects what you are handing the annotator, not which capability to use — <code class="language-plaintext highlighter-rouge">page</code>
+already parses tables, formulas and text:</p>
+
+  <table>
+    <thead>
+      <tr>
+        <th>mode</th>
+        <th>input</th>
+        <th>work done</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code class="language-plaintext highlighter-rouge">page</code> (default)</td>
+        <td>a whole page</td>
+        <td>stage 1 + stage 2</td>
+      </tr>
+      <tr>
+        <td><code class="language-plaintext highlighter-rouge">layout</code></td>
+        <td>a whole page</td>
+        <td>stage 1 only — detect regions without transcribing them</td>
+      </tr>
+      <tr>
+        <td><code class="language-plaintext highlighter-rouge">table</code> / <code class="language-plaintext highlighter-rouge">text</code> / <code class="language-plaintext highlighter-rouge">formula</code> / <code class="language-plaintext highlighter-rouge">code</code></td>
+        <td>an already-cropped region</td>
+        <td>stage 2 only; <code class="language-plaintext highlighter-rouge">formula</code> and <code class="language-plaintext highlighter-rouge">code</code> are Dolphin 1.5 prompts</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <p>Generation stops at the decoder’s 4096-position window.</p>
+
+  <p>Pretrained models can be loaded with <code class="language-plaintext highlighter-rouge">pretrained</code> of the companion object:</p>
+
+  <div class="language-scala highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="k">val</span> <span class="nv">dolphin</span> <span class="k">=</span> <span class="nv">DolphinForDocumentParsing</span><span class="o">.</span><span class="py">pretrained</span><span class="o">()</span>
+  <span class="o">.</span><span class="py">setInputCols</span><span class="o">(</span><span class="s">"image_assembler"</span><span class="o">)</span>
+  <span class="o">.</span><span class="py">setOutputCol</span><span class="o">(</span><span class="s">"elements"</span><span class="o">)</span>
+</code></pre></div>  </div>
+
+  <p>The default model is <code class="language-plaintext highlighter-rouge">"dolphin_1_5"</code>.</p>
+
+  <p>With <code class="language-plaintext highlighter-rouge">outputFormat</code> set to <code class="language-plaintext highlighter-rouge">elements</code> (the default) each annotation carries <code class="language-plaintext highlighter-rouge">dolphinLabel</code>,
+<code class="language-plaintext highlighter-rouge">elementType</code>, <code class="language-plaintext highlighter-rouge">readingOrder</code>, <code class="language-plaintext highlighter-rouge">readingGroup</code> and <code class="language-plaintext highlighter-rouge">bboxNormalized</code> in its metadata. In <code class="language-plaintext highlighter-rouge">page</code> and
+<code class="language-plaintext highlighter-rouge">layout</code> modes it also carries <code class="language-plaintext highlighter-rouge">bbox</code>, the element’s box in the input image’s pixels
+(<code class="language-plaintext highlighter-rouge">x1,y1,x2,y2</code>); <code class="language-plaintext highlighter-rouge">bboxNormalized</code> is that box as fractions of the image’s width and height, and
+<code class="language-plaintext highlighter-rouge">0,0,1,1</code> in the crop modes. Tables additionally carry <code class="language-plaintext highlighter-rouge">tableJson</code> in the same shape <code class="language-plaintext highlighter-rouge">Reader2Table</code>
+produces, and <code class="language-plaintext highlighter-rouge">layout</code> mode adds Dolphin’s raw layout output as <code class="language-plaintext highlighter-rouge">layoutRaw</code>. Setting <code class="language-plaintext highlighter-rouge">outputFormat</code>
+to <code class="language-plaintext highlighter-rouge">markdown</code> emits a single assembled document per page instead, with <code class="language-plaintext highlighter-rouge">elementCount</code> and
+<code class="language-plaintext highlighter-rouge">layoutRaw</code>. An image that fails to parse yields one empty annotation whose <code class="language-plaintext highlighter-rouge">exception</code> key holds
+the error.</p>
+
+  <p>Note that the task comes from <code class="language-plaintext highlighter-rouge">parsingMode</code>, not from the image annotation’s <code class="language-plaintext highlighter-rouge">text</code> field —
+<code class="language-plaintext highlighter-rouge">Reader2Image</code> defaults its <code class="language-plaintext highlighter-rouge">promptTemplate</code> to <code class="language-plaintext highlighter-rouge">qwen2vl-chat</code>, and that markup would otherwise be
+fed to Dolphin as a task prompt.</p>
+
+  <p><strong>Input Annotator Types:</strong> <code class="language-plaintext highlighter-rouge">IMAGE</code></p>
+
+  <p><strong>Output Annotator Type:</strong> <code class="language-plaintext highlighter-rouge">DOCUMENT</code></p>
+
+  <table>
+    <tbody>
+      <tr>
+        <td><strong>Python API:</strong> <a href="/api/python/reference/autosummary/sparknlp/annotator/cv/dolphin_for_document_parsing/index.html#sparknlp.annotator.cv.dolphin_for_document_parsing.DolphinForDocumentParsing">DolphinForDocumentParsing</a></td>
+        <td><strong>Scala API:</strong> <a href="/api/com/johnsnowlabs/nlp/annotators/cv/DolphinForDocumentParsing">DolphinForDocumentParsing</a></td>
+        <td><strong>Source:</strong> <a href="https://github.com/JohnSnowLabs/spark-nlp/tree/master/src/main/scala/com/johnsnowlabs/nlp/annotators/cv/DolphinForDocumentParsing.scala">DolphinForDocumentParsing</a></td>
+      </tr>
+    </tbody>
+  </table>
+
+  <details>
+
+<summary class="button"><b>Show Example</b></summary>
+
+<div class="tabs-box tabs-new">
+
+      <div class="tabs-python-scala-head"><button class="tab-python-scala-li tabheader_active">Python</button><button class="tab-python-scala-li">Scala</button></div>
+
+      <div class="language-python highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="kn">import</span> <span class="nn">sparknlp</span>
+<span class="kn">from</span> <span class="nn">sparknlp.base</span> <span class="kn">import</span> <span class="o">*</span>
+<span class="kn">from</span> <span class="nn">sparknlp.annotator</span> <span class="kn">import</span> <span class="o">*</span>
+<span class="kn">from</span> <span class="nn">pyspark.ml</span> <span class="kn">import</span> <span class="n">Pipeline</span>
+
+<span class="n">imageDF</span> <span class="o">=</span> <span class="n">spark</span><span class="p">.</span><span class="n">read</span><span class="p">.</span><span class="nb">format</span><span class="p">(</span><span class="s">"image"</span><span class="p">).</span><span class="n">load</span><span class="p">(</span><span class="n">path</span><span class="o">=</span><span class="s">"./pages/"</span><span class="p">)</span>
+
+<span class="n">imageAssembler</span> <span class="o">=</span> <span class="n">ImageAssembler</span><span class="p">()</span> \
+    <span class="p">.</span><span class="n">setInputCol</span><span class="p">(</span><span class="s">"image"</span><span class="p">)</span> \
+    <span class="p">.</span><span class="n">setOutputCol</span><span class="p">(</span><span class="s">"image_assembler"</span><span class="p">)</span>
+
+<span class="n">dolphin</span> <span class="o">=</span> <span class="n">DolphinForDocumentParsing</span><span class="p">.</span><span class="n">pretrained</span><span class="p">()</span> \
+    <span class="p">.</span><span class="n">setInputCols</span><span class="p">(</span><span class="s">"image_assembler"</span><span class="p">)</span> \
+    <span class="p">.</span><span class="n">setOutputCol</span><span class="p">(</span><span class="s">"elements"</span><span class="p">)</span> \
+    <span class="p">.</span><span class="n">setParsingMode</span><span class="p">(</span><span class="s">"page"</span><span class="p">)</span>
+
+<span class="n">pipeline</span> <span class="o">=</span> <span class="n">Pipeline</span><span class="p">().</span><span class="n">setStages</span><span class="p">([</span><span class="n">imageAssembler</span><span class="p">,</span> <span class="n">dolphin</span><span class="p">])</span>
+<span class="n">result</span> <span class="o">=</span> <span class="n">pipeline</span><span class="p">.</span><span class="n">fit</span><span class="p">(</span><span class="n">imageDF</span><span class="p">).</span><span class="n">transform</span><span class="p">(</span><span class="n">imageDF</span><span class="p">)</span>
+
+<span class="n">result</span><span class="p">.</span><span class="n">selectExpr</span><span class="p">(</span><span class="s">"explode(elements) as e"</span><span class="p">)</span> \
+    <span class="p">.</span><span class="n">selectExpr</span><span class="p">(</span><span class="s">"e.metadata['dolphinLabel'] as label"</span><span class="p">,</span> <span class="s">"e.result"</span><span class="p">)</span> \
+    <span class="p">.</span><span class="n">show</span><span class="p">(</span><span class="n">truncate</span><span class="o">=</span><span class="mi">60</span><span class="p">)</span>
+<span class="o">+-----+------------------------------------------------------------+</span>
+<span class="o">|</span><span class="n">label</span><span class="o">|</span>                                                      <span class="n">result</span><span class="o">|</span>
+<span class="o">+-----+------------------------------------------------------------+</span>
+<span class="o">|</span><span class="n">sec_0</span><span class="o">|</span>        <span class="n">LLaMA</span><span class="p">:</span> <span class="n">Open</span> <span class="ow">and</span> <span class="n">Efficient</span> <span class="n">Foundation</span> <span class="n">Language</span> <span class="n">Models</span><span class="o">|</span>
+<span class="o">|</span> <span class="n">para</span><span class="o">|</span><span class="n">Hugo</span> <span class="n">Touvron</span><span class="p">;</span> <span class="n">Thibaut</span> <span class="n">Lavril</span><span class="p">;</span> <span class="n">Gautier</span> <span class="n">Izacard</span><span class="p">;</span> <span class="n">Xavier</span> <span class="n">Mar</span><span class="p">...</span><span class="o">|</span>
+<span class="o">|</span> <span class="n">para</span><span class="o">|</span>                                                     <span class="n">Meta</span> <span class="n">AI</span><span class="o">|</span>
+<span class="o">|</span><span class="n">sec_1</span><span class="o">|</span>                                                    <span class="n">Abstract</span><span class="o">|</span>
+<span class="o">+-----+------------------------------------------------------------+</span>
+</code></pre></div>      </div>
+
+      <div class="language-scala highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="k">import</span> <span class="nn">com.johnsnowlabs.nlp.ImageAssembler</span>
+<span class="k">import</span> <span class="nn">com.johnsnowlabs.nlp.annotator.DolphinForDocumentParsing</span>
+<span class="k">import</span> <span class="nn">org.apache.spark.ml.Pipeline</span>
+
+<span class="k">val</span> <span class="nv">imageDF</span> <span class="k">=</span> <span class="nv">spark</span><span class="o">.</span><span class="py">read</span><span class="o">.</span><span class="py">format</span><span class="o">(</span><span class="s">"image"</span><span class="o">).</span><span class="py">load</span><span class="o">(</span><span class="s">"./pages/"</span><span class="o">)</span>
+
+<span class="k">val</span> <span class="nv">imageAssembler</span> <span class="k">=</span> <span class="k">new</span> <span class="nc">ImageAssembler</span><span class="o">()</span>
+  <span class="o">.</span><span class="py">setInputCol</span><span class="o">(</span><span class="s">"image"</span><span class="o">)</span>
+  <span class="o">.</span><span class="py">setOutputCol</span><span class="o">(</span><span class="s">"image_assembler"</span><span class="o">)</span>
+
+<span class="k">val</span> <span class="nv">dolphin</span> <span class="k">=</span> <span class="nv">DolphinForDocumentParsing</span><span class="o">.</span><span class="py">pretrained</span><span class="o">()</span>
+  <span class="o">.</span><span class="py">setInputCols</span><span class="o">(</span><span class="s">"image_assembler"</span><span class="o">)</span>
+  <span class="o">.</span><span class="py">setOutputCol</span><span class="o">(</span><span class="s">"elements"</span><span class="o">)</span>
+  <span class="o">.</span><span class="py">setParsingMode</span><span class="o">(</span><span class="s">"page"</span><span class="o">)</span>
+
+<span class="k">val</span> <span class="nv">pipeline</span> <span class="k">=</span> <span class="k">new</span> <span class="nc">Pipeline</span><span class="o">().</span><span class="py">setStages</span><span class="o">(</span><span class="nc">Array</span><span class="o">(</span><span class="n">imageAssembler</span><span class="o">,</span> <span class="n">dolphin</span><span class="o">))</span>
+<span class="k">val</span> <span class="nv">result</span> <span class="k">=</span> <span class="nv">pipeline</span><span class="o">.</span><span class="py">fit</span><span class="o">(</span><span class="n">imageDF</span><span class="o">).</span><span class="py">transform</span><span class="o">(</span><span class="n">imageDF</span><span class="o">)</span>
+
+<span class="n">result</span>
+  <span class="o">.</span><span class="py">selectExpr</span><span class="o">(</span><span class="s">"explode(elements) as e"</span><span class="o">)</span>
+  <span class="o">.</span><span class="py">selectExpr</span><span class="o">(</span><span class="s">"e.metadata['dolphinLabel'] as label"</span><span class="o">,</span> <span class="s">"e.result"</span><span class="o">)</span>
+  <span class="o">.</span><span class="py">show</span><span class="o">(</span><span class="n">truncate</span> <span class="k">=</span> <span class="mi">60</span><span class="o">)</span>
+</code></pre></div>      </div>
+
+    </div>
+
+</details>
+
+</div>
+
+<div class="h3-box tabs-python-scala-box">
+
   <h2 id="e5embeddings">E5Embeddings</h2>
 
   <p>Sentence embeddings using E5.</p>
@@ -10414,6 +10572,149 @@ common GPUs.</em></p>
         </div>
 
       </div>
+
+    </div>
+
+</details>
+
+</div>
+
+<div class="h3-box tabs-python-scala-box">
+
+  <h2 id="modernbertfortokenclassification">ModernBertForTokenClassification</h2>
+
+  <p>ModernBertForTokenClassification can load ModernBERT Models with a token classification head on top
+(a linear layer on top of the hidden-states output) e.g. for Named-Entity-Recognition (NER) tasks.</p>
+
+  <p>Models are imported with <code class="language-plaintext highlighter-rouge">loadSavedModel</code> of the companion object from a Hugging Face
+<code class="language-plaintext highlighter-rouge">ModernBertForTokenClassification</code> that was exported to ONNX. The folder has to contain the exported
+<code class="language-plaintext highlighter-rouge">model.onnx</code> and an <code class="language-plaintext highlighter-rouge">assets</code> folder with the <code class="language-plaintext highlighter-rouge">tokenizer.json</code> of the model and a <code class="language-plaintext highlighter-rouge">labels.txt</code> (one label per
+line, in the order of the ids of the model):</p>
+  <div class="language-plaintext highlighter-rouge"><div class="highlight"><pre class="highlight"><code>val tokenClassifier = ModernBertForTokenClassification.loadSavedModel("/path/to/export", spark)
+  .setInputCols("token", "document")
+  .setOutputCol("label")
+</code></pre></div>  </div>
+
+  <p>Every token is encoded on its own with a leading space, the way the Hugging Face tokenizer encodes
+pre-tokenized input (<code class="language-plaintext highlighter-rouge">is_split_into_words=True</code>, <code class="language-plaintext highlighter-rouge">add_prefix_space=True</code>). The label of a token is the label
+predicted for its first sub-token.</p>
+
+  <p>The annotator tags the tokens of its <code class="language-plaintext highlighter-rouge">token</code> column, usually the ones of the Spark NLP <code class="language-plaintext highlighter-rouge">Tokenizer</code>, and sends
+every sentence of its <code class="language-plaintext highlighter-rouge">document</code> column to the model on its own. Its tags can therefore differ from those of a
+Hugging Face pipeline for the same text, which splits the words in another way or sees the whole document at
+once.</p>
+
+  <p><strong>Note:</strong> The annotator does not split long inputs into several windows. The sub-tokens of a sentence (or of
+the document, if no sentence detector is used) that exceed <code class="language-plaintext highlighter-rouge">maxSentenceLength</code> (default <code class="language-plaintext highlighter-rouge">512</code>, at most <code class="language-plaintext highlighter-rouge">8192</code>)
+are truncated and their tokens do not get a label, like in the other token classification annotators.</p>
+
+  <p>For available pretrained models please see the
+<a href="https://sparknlp.org/models?task=Named+Entity+Recognition">Models Hub</a>.</p>
+
+  <p>For an example of how to export a Hugging Face model and import it, see
+<a href="https://github.com/JohnSnowLabs/spark-nlp/blob/master/examples/python/transformers/onnx/HuggingFace_ONNX_in_Spark_NLP_ModernBertForTokenClassification.ipynb">HuggingFace ONNX in Spark NLP ModernBertForTokenClassification</a>.</p>
+
+  <p>To see which models are compatible and how to import them see
+<a href="https://github.com/JohnSnowLabs/spark-nlp/discussions/5669">Import Transformers into Spark NLP 🚀</a> and the
+<a href="https://github.com/JohnSnowLabs/spark-nlp/blob/master/src/test/scala/com/johnsnowlabs/nlp/annotators/classifier/dl/ModernBertForTokenClassificationTestSpec.scala">ModernBertForTokenClassificationTestSpec</a>.</p>
+
+  <p><strong>Sources</strong> :</p>
+
+  <p><a href="https://arxiv.org/abs/2412.13663">Smarter, Better, Faster, Longer: A Modern Bidirectional Encoder for Fast, Memory Efficient, and Long Context Finetuning and Inference</a></p>
+
+  <p><a href="https://huggingface.co/answerdotai/ModernBERT-base">https://huggingface.co/answerdotai/ModernBERT-base</a></p>
+
+  <p><strong>Input Annotator Types:</strong> <code class="language-plaintext highlighter-rouge">DOCUMENT, TOKEN</code></p>
+
+  <p><strong>Output Annotator Type:</strong> <code class="language-plaintext highlighter-rouge">NAMED_ENTITY</code></p>
+
+  <table>
+    <tbody>
+      <tr>
+        <td><strong>Python API:</strong> <a href="/api/python/reference/autosummary/sparknlp/annotator/classifier_dl/modernbert_for_token_classification/index.html#sparknlp.annotator.classifier_dl.modernbert_for_token_classification.ModernBertForTokenClassification">ModernBertForTokenClassification</a></td>
+        <td><strong>Scala API:</strong> <a href="/api/com/johnsnowlabs/nlp/annotators/classifier/dl/ModernBertForTokenClassification">ModernBertForTokenClassification</a></td>
+        <td><strong>Source:</strong> <a href="https://github.com/JohnSnowLabs/spark-nlp/tree/master/src/main/scala/com/johnsnowlabs/nlp/annotators/classifier/dl/ModernBertForTokenClassification.scala">ModernBertForTokenClassification</a></td>
+      </tr>
+    </tbody>
+  </table>
+
+  <details>
+
+<summary class="button"><b>Show Example</b></summary>
+
+<div class="tabs-box tabs-new">
+
+      <div class="tabs-python-scala-head"><button class="tab-python-scala-li tabheader_active">Python</button><button class="tab-python-scala-li">Scala</button></div>
+
+      <div class="language-python highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="kn">import</span> <span class="nn">sparknlp</span>
+<span class="kn">from</span> <span class="nn">sparknlp.base</span> <span class="kn">import</span> <span class="o">*</span>
+<span class="kn">from</span> <span class="nn">sparknlp.annotator</span> <span class="kn">import</span> <span class="o">*</span>
+<span class="kn">from</span> <span class="nn">pyspark.ml</span> <span class="kn">import</span> <span class="n">Pipeline</span>
+
+<span class="n">documentAssembler</span> <span class="o">=</span> <span class="n">DocumentAssembler</span><span class="p">()</span> \
+    <span class="p">.</span><span class="n">setInputCol</span><span class="p">(</span><span class="s">"text"</span><span class="p">)</span> \
+    <span class="p">.</span><span class="n">setOutputCol</span><span class="p">(</span><span class="s">"document"</span><span class="p">)</span>
+
+<span class="n">tokenizer</span> <span class="o">=</span> <span class="n">Tokenizer</span><span class="p">()</span> \
+    <span class="p">.</span><span class="n">setInputCols</span><span class="p">([</span><span class="s">"document"</span><span class="p">])</span> \
+    <span class="p">.</span><span class="n">setOutputCol</span><span class="p">(</span><span class="s">"token"</span><span class="p">)</span>
+
+<span class="n">tokenClassifier</span> <span class="o">=</span> <span class="n">ModernBertForTokenClassification</span><span class="p">.</span><span class="n">loadSavedModel</span><span class="p">(</span><span class="s">"/path/to/export"</span><span class="p">,</span> <span class="n">spark</span><span class="p">)</span> \
+    <span class="p">.</span><span class="n">setInputCols</span><span class="p">([</span><span class="s">"token"</span><span class="p">,</span> <span class="s">"document"</span><span class="p">])</span> \
+    <span class="p">.</span><span class="n">setOutputCol</span><span class="p">(</span><span class="s">"label"</span><span class="p">)</span> \
+    <span class="p">.</span><span class="n">setCaseSensitive</span><span class="p">(</span><span class="bp">True</span><span class="p">)</span>
+
+<span class="n">pipeline</span> <span class="o">=</span> <span class="n">Pipeline</span><span class="p">().</span><span class="n">setStages</span><span class="p">([</span>
+    <span class="n">documentAssembler</span><span class="p">,</span>
+    <span class="n">tokenizer</span><span class="p">,</span>
+    <span class="n">tokenClassifier</span>
+<span class="p">])</span>
+
+<span class="n">data</span> <span class="o">=</span> <span class="n">spark</span><span class="p">.</span><span class="n">createDataFrame</span><span class="p">([[</span><span class="s">"John Lenon was born in London and lived in Paris. My name is Sarah and I live in London"</span><span class="p">]]).</span><span class="n">toDF</span><span class="p">(</span><span class="s">"text"</span><span class="p">)</span>
+<span class="n">result</span> <span class="o">=</span> <span class="n">pipeline</span><span class="p">.</span><span class="n">fit</span><span class="p">(</span><span class="n">data</span><span class="p">).</span><span class="n">transform</span><span class="p">(</span><span class="n">data</span><span class="p">)</span>
+
+<span class="n">result</span><span class="p">.</span><span class="n">select</span><span class="p">(</span><span class="s">"label.result"</span><span class="p">).</span><span class="n">show</span><span class="p">(</span><span class="n">truncate</span><span class="o">=</span><span class="bp">False</span><span class="p">)</span>
+<span class="o">+------------------------------------------------------------------------------------+</span>
+<span class="o">|</span><span class="n">result</span>                                                                              <span class="o">|</span>
+<span class="o">+------------------------------------------------------------------------------------+</span>
+<span class="o">|</span><span class="p">[</span><span class="n">B</span><span class="o">-</span><span class="n">PER</span><span class="p">,</span> <span class="n">I</span><span class="o">-</span><span class="n">PER</span><span class="p">,</span> <span class="n">O</span><span class="p">,</span> <span class="n">O</span><span class="p">,</span> <span class="n">O</span><span class="p">,</span> <span class="n">B</span><span class="o">-</span><span class="n">LOC</span><span class="p">,</span> <span class="n">O</span><span class="p">,</span> <span class="n">O</span><span class="p">,</span> <span class="n">O</span><span class="p">,</span> <span class="n">B</span><span class="o">-</span><span class="n">LOC</span><span class="p">,</span> <span class="n">O</span><span class="p">,</span> <span class="n">O</span><span class="p">,</span> <span class="n">O</span><span class="p">,</span> <span class="n">O</span><span class="p">,</span> <span class="n">B</span><span class="o">-</span><span class="n">PER</span><span class="p">,</span> <span class="n">O</span><span class="p">,</span> <span class="n">O</span><span class="p">,</span> <span class="n">O</span><span class="p">,</span> <span class="n">O</span><span class="p">,</span> <span class="n">B</span><span class="o">-</span><span class="n">LOC</span><span class="p">]</span><span class="o">|</span>
+<span class="o">+------------------------------------------------------------------------------------+</span>
+</code></pre></div>      </div>
+
+      <div class="language-scala highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="k">import</span> <span class="nn">spark.implicits._</span>
+<span class="k">import</span> <span class="nn">com.johnsnowlabs.nlp.base._</span>
+<span class="k">import</span> <span class="nn">com.johnsnowlabs.nlp.annotator._</span>
+<span class="k">import</span> <span class="nn">org.apache.spark.ml.Pipeline</span>
+
+<span class="k">val</span> <span class="nv">documentAssembler</span> <span class="k">=</span> <span class="k">new</span> <span class="nc">DocumentAssembler</span><span class="o">()</span>
+  <span class="o">.</span><span class="py">setInputCol</span><span class="o">(</span><span class="s">"text"</span><span class="o">)</span>
+  <span class="o">.</span><span class="py">setOutputCol</span><span class="o">(</span><span class="s">"document"</span><span class="o">)</span>
+
+<span class="k">val</span> <span class="nv">tokenizer</span> <span class="k">=</span> <span class="k">new</span> <span class="nc">Tokenizer</span><span class="o">()</span>
+  <span class="o">.</span><span class="py">setInputCols</span><span class="o">(</span><span class="s">"document"</span><span class="o">)</span>
+  <span class="o">.</span><span class="py">setOutputCol</span><span class="o">(</span><span class="s">"token"</span><span class="o">)</span>
+
+<span class="k">val</span> <span class="nv">tokenClassifier</span> <span class="k">=</span> <span class="nv">ModernBertForTokenClassification</span><span class="o">.</span><span class="py">loadSavedModel</span><span class="o">(</span><span class="s">"/path/to/export"</span><span class="o">,</span> <span class="n">spark</span><span class="o">)</span>
+  <span class="o">.</span><span class="py">setInputCols</span><span class="o">(</span><span class="s">"token"</span><span class="o">,</span> <span class="s">"document"</span><span class="o">)</span>
+  <span class="o">.</span><span class="py">setOutputCol</span><span class="o">(</span><span class="s">"label"</span><span class="o">)</span>
+  <span class="o">.</span><span class="py">setCaseSensitive</span><span class="o">(</span><span class="kc">true</span><span class="o">)</span>
+
+<span class="k">val</span> <span class="nv">pipeline</span> <span class="k">=</span> <span class="k">new</span> <span class="nc">Pipeline</span><span class="o">().</span><span class="py">setStages</span><span class="o">(</span><span class="nc">Array</span><span class="o">(</span>
+  <span class="n">documentAssembler</span><span class="o">,</span>
+  <span class="n">tokenizer</span><span class="o">,</span>
+  <span class="n">tokenClassifier</span>
+<span class="o">))</span>
+
+<span class="k">val</span> <span class="nv">data</span> <span class="k">=</span> <span class="nc">Seq</span><span class="o">(</span><span class="s">"John Lenon was born in London and lived in Paris. My name is Sarah and I live in London"</span><span class="o">).</span><span class="py">toDF</span><span class="o">(</span><span class="s">"text"</span><span class="o">)</span>
+<span class="k">val</span> <span class="nv">result</span> <span class="k">=</span> <span class="nv">pipeline</span><span class="o">.</span><span class="py">fit</span><span class="o">(</span><span class="n">data</span><span class="o">).</span><span class="py">transform</span><span class="o">(</span><span class="n">data</span><span class="o">)</span>
+
+<span class="nv">result</span><span class="o">.</span><span class="py">select</span><span class="o">(</span><span class="s">"label.result"</span><span class="o">).</span><span class="py">show</span><span class="o">(</span><span class="kc">false</span><span class="o">)</span>
+<span class="o">+------------------------------------------------------------------------------------+</span>
+<span class="o">|</span><span class="n">result</span>                                                                              <span class="o">|</span>
+<span class="o">+------------------------------------------------------------------------------------+</span>
+<span class="o">|[</span><span class="kt">B-PER</span>, <span class="kt">I-PER</span>, <span class="kt">O</span>, <span class="kt">O</span>, <span class="kt">O</span>, <span class="kt">B-LOC</span>, <span class="kt">O</span>, <span class="kt">O</span>, <span class="kt">O</span>, <span class="kt">B-LOC</span>, <span class="kt">O</span>, <span class="kt">O</span>, <span class="kt">O</span>, <span class="kt">O</span>, <span class="kt">B-PER</span>, <span class="kt">O</span>, <span class="kt">O</span>, <span class="kt">O</span>, <span class="kt">O</span>, <span class="kt">B-LOC</span><span class="o">]|</span>
+<span class="o">+------------------------------------------------------------------------------------+</span>
+</code></pre></div>      </div>
 
     </div>
 
@@ -17715,6 +18016,11 @@ RoBertaForQuestionAnswering.</p>
         <td style="text-align: left">MarianTransformer</td>
         <td style="text-align: left"><a href="https://github.com/JohnSnowLabs/spark-nlp/blob/master/examples/python/transformers/onnx/HuggingFace_ONNX_in_Spark_NLP_Marian.ipynb">HuggingFace ONNX in Spark NLP Marian</a></td>
         <td style="text-align: left"><a href="https://colab.research.google.com/github/JohnSnowLabs/spark-nlp/blob/master/examples/python/transformers/onnx/HuggingFace_ONNX_in_Spark_NLP_Marian.ipynb"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open In Colab" /></a></td>
+      </tr>
+      <tr>
+        <td style="text-align: left">ModernBertForTokenClassification</td>
+        <td style="text-align: left"><a href="https://github.com/JohnSnowLabs/spark-nlp/blob/master/examples/python/transformers/onnx/HuggingFace_ONNX_in_Spark_NLP_ModernBertForTokenClassification.ipynb">HuggingFace ONNX in Spark NLP ModernBertForTokenClassification</a></td>
+        <td style="text-align: left"><a href="https://colab.research.google.com/github/JohnSnowLabs/spark-nlp/blob/master/examples/python/transformers/onnx/HuggingFace_ONNX_in_Spark_NLP_ModernBertForTokenClassification.ipynb"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open In Colab" /></a></td>
       </tr>
       <tr>
         <td style="text-align: left">MPNet</td>

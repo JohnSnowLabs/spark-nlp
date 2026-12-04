@@ -842,6 +842,17 @@
 
   <p>For explicit ODT parsing, set <code class="language-plaintext highlighter-rouge">contentType</code> to <code class="language-plaintext highlighter-rouge">application/vnd.oasis.opendocument.text</code>.</p>
 
+  <p>Word, PowerPoint and Excel files are parsed with Apache POI, which needs <code class="language-plaintext highlighter-rouge">commons-io</code> 2.16+ and <code class="language-plaintext highlighter-rouge">commons-compress</code> 1.27+. Spark 3.3.x, 3.4.x, 3.5.0 and 3.5.1 ship an older <code class="language-plaintext highlighter-rouge">commons-io</code> (2.11.0 or 2.13.0) and <code class="language-plaintext highlighter-rouge">commons-compress</code> (1.21 to 1.23.0) and load them first. Spark 3.5.2 and later 3.5.x releases ship <code class="language-plaintext highlighter-rouge">commons-io</code> 2.16.1, so ordinary files read, but they still ship <code class="language-plaintext highlighter-rouge">commons-compress</code> 1.23.0, which some POI code paths (such as encrypted OOXML files) cannot use. With the Maven package (<code class="language-plaintext highlighter-rouge">--packages</code> or <code class="language-plaintext highlighter-rouge">spark.jars.packages</code>, which <code class="language-plaintext highlighter-rouge">sparknlp.start()</code> uses), a read that hits this conflict returns an element with <code class="language-plaintext highlighter-rouge">elementType</code> <code class="language-plaintext highlighter-rouge">Error</code> that describes it. There are two ways around it:</p>
+
+  <ul>
+    <li>Use the Spark NLP fat jar instead of the Maven package, for example <code class="language-plaintext highlighter-rouge">--jars spark-nlp-assembly-&lt;version&gt;.jar</code> or <code class="language-plaintext highlighter-rouge">spark.jars</code>. It carries its own relocated copies of both libraries. This is the simplest option.</li>
+    <li>Keep the Maven package and put newer copies ahead of Spark’s on every node. Download <code class="language-plaintext highlighter-rouge">commons-io-2.18.0.jar</code> and <code class="language-plaintext highlighter-rouge">commons-compress-1.27.1.jar</code> from Maven Central to the same local path on the driver and on every worker, then set:</li>
+  </ul>
+
+  <div class="language-plaintext highlighter-rouge"><div class="highlight"><pre class="highlight"><code>spark.driver.extraClassPath   /opt/jars/commons-io-2.18.0.jar:/opt/jars/commons-compress-1.27.1.jar
+spark.executor.extraClassPath /opt/jars/commons-io-2.18.0.jar:/opt/jars/commons-compress-1.27.1.jar
+</code></pre></div>  </div>
+
 </div>
 <div class="h3-box">
 

@@ -554,7 +554,7 @@
       <tr>
         <td><code class="language-plaintext highlighter-rouge">spark.jsl.settings.storage.cluster_tmp_dir</code></td>
         <td><code class="language-plaintext highlighter-rouge">hadoop.tmp.dir</code></td>
-        <td>The location to use on a cluster for temporary files such as unpacking indexes for WordEmbeddings. By default, this location is the location of <code class="language-plaintext highlighter-rouge">hadoop.tmp.dir</code> set via Hadoop configuration for Apache Spark. It can be a local, HDFS, DBFS, or S3 path. See <a href="#s3-integration">S3 Integration</a> for how S3 folders are cleaned up</td>
+        <td>The location to use on a cluster for temporary files such as unpacking indexes for WordEmbeddings. By default, this location is the location of <code class="language-plaintext highlighter-rouge">hadoop.tmp.dir</code> set via Hadoop configuration for Apache Spark. It can be a local, HDFS, DBFS, S3, or GCS (<code class="language-plaintext highlighter-rouge">gs://</code>) path. See <a href="#s3-integration">S3 Integration</a> and <a href="#gcs-temporary-storage">GCS temporary storage</a> for cleanup requirements</td>
       </tr>
       <tr>
         <td><code class="language-plaintext highlighter-rouge">spark.jsl.settings.pretrained.download_threads</code></td>
@@ -677,9 +677,9 @@
     <span class="p">.</span><span class="n">config</span><span class="p">(</span><span class="s">"spark.kryoserializer.buffer.max"</span><span class="p">,</span> <span class="s">"2000m"</span><span class="p">)</span>
     <span class="p">.</span><span class="n">config</span><span class="p">(</span><span class="s">"spark.jsl.settings.pretrained.cache_folder"</span><span class="p">,</span> <span class="s">"sample_data/pretrained"</span><span class="p">)</span>
     <span class="p">.</span><span class="n">config</span><span class="p">(</span><span class="s">"spark.jsl.settings.storage.cluster_tmp_dir"</span><span class="p">,</span> <span class="s">"sample_data/storage"</span><span class="p">)</span>
-    <span class="p">.</span><span class="n">config</span><span class="p">(</span><span class="s">"spark.jars.packages"</span><span class="p">,</span> <span class="s">"com.johnsnowlabs.nlp:spark-nlp_2.12:7.0.1"</span><span class="p">)</span>
-    <span class="c1"># Apache Spark 4.0.0 (Scala 2.13): com.johnsnowlabs.nlp:spark-nlp-spark400_2.13:7.0.1
-</span>    <span class="c1"># Apache Spark 4.0.1, 4.1.0, 4.1.1, 4.1.2 (Scala 2.13): com.johnsnowlabs.nlp:spark-nlp_2.13:7.0.1
+    <span class="p">.</span><span class="n">config</span><span class="p">(</span><span class="s">"spark.jars.packages"</span><span class="p">,</span> <span class="s">"com.johnsnowlabs.nlp:spark-nlp_2.12:7.0.2"</span><span class="p">)</span>
+    <span class="c1"># Apache Spark 4.0.0 (Scala 2.13): com.johnsnowlabs.nlp:spark-nlp-spark400_2.13:7.0.2
+</span>    <span class="c1"># Apache Spark 4.0.1, 4.1.0, 4.1.1, 4.1.2 (Scala 2.13): com.johnsnowlabs.nlp:spark-nlp_2.13:7.0.2
 </span>    <span class="p">.</span><span class="n">getOrCreate</span><span class="p">()</span>
 </code></pre></div>  </div>
 
@@ -692,11 +692,11 @@
   <span class="nt">--conf</span> spark.kryoserializer.buffer.max<span class="o">=</span>2000M <span class="se">\</span>
   <span class="nt">--conf</span> spark.jsl.settings.pretrained.cache_folder<span class="o">=</span><span class="s2">"sample_data/pretrained"</span> <span class="se">\</span>
   <span class="nt">--conf</span> spark.jsl.settings.storage.cluster_tmp_dir<span class="o">=</span><span class="s2">"sample_data/storage"</span> <span class="se">\</span>
-  <span class="nt">--packages</span> com.johnsnowlabs.nlp:spark-nlp_2.12:7.0.1
+  <span class="nt">--packages</span> com.johnsnowlabs.nlp:spark-nlp_2.12:7.0.2
 </code></pre></div>  </div>
 
-  <p>On Apache Spark 4.0.0, use <code class="language-plaintext highlighter-rouge">com.johnsnowlabs.nlp:spark-nlp-spark400_2.13:7.0.1</code>; on Apache Spark 4.0.1,
-4.1.0, 4.1.1, or 4.1.2, use <code class="language-plaintext highlighter-rouge">com.johnsnowlabs.nlp:spark-nlp_2.13:7.0.1</code>.</p>
+  <p>On Apache Spark 4.0.0, use <code class="language-plaintext highlighter-rouge">com.johnsnowlabs.nlp:spark-nlp-spark400_2.13:7.0.2</code>; on Apache Spark 4.0.1,
+4.1.0, 4.1.1, or 4.1.2, use <code class="language-plaintext highlighter-rouge">com.johnsnowlabs.nlp:spark-nlp_2.13:7.0.2</code>.</p>
 
   <p><strong>pyspark:</strong></p>
 
@@ -707,11 +707,11 @@
   <span class="nt">--conf</span> spark.kryoserializer.buffer.max<span class="o">=</span>2000M <span class="se">\</span>
   <span class="nt">--conf</span> spark.jsl.settings.pretrained.cache_folder<span class="o">=</span><span class="s2">"sample_data/pretrained"</span> <span class="se">\</span>
   <span class="nt">--conf</span> spark.jsl.settings.storage.cluster_tmp_dir<span class="o">=</span><span class="s2">"sample_data/storage"</span> <span class="se">\</span>
-  <span class="nt">--packages</span> com.johnsnowlabs.nlp:spark-nlp_2.12:7.0.1
+  <span class="nt">--packages</span> com.johnsnowlabs.nlp:spark-nlp_2.12:7.0.2
 </code></pre></div>  </div>
 
-  <p>On Apache Spark 4.0.0, use <code class="language-plaintext highlighter-rouge">com.johnsnowlabs.nlp:spark-nlp-spark400_2.13:7.0.1</code>; on Apache Spark 4.0.1,
-4.1.0, 4.1.1, or 4.1.2, use <code class="language-plaintext highlighter-rouge">com.johnsnowlabs.nlp:spark-nlp_2.13:7.0.1</code>.</p>
+  <p>On Apache Spark 4.0.0, use <code class="language-plaintext highlighter-rouge">com.johnsnowlabs.nlp:spark-nlp-spark400_2.13:7.0.2</code>; on Apache Spark 4.0.1,
+4.1.0, 4.1.1, or 4.1.2, use <code class="language-plaintext highlighter-rouge">com.johnsnowlabs.nlp:spark-nlp_2.13:7.0.2</code>.</p>
 
   <p><strong>Databricks:</strong></p>
 
@@ -829,6 +829,48 @@ This script requires three arguments:</p>
 </span></code></pre></div>  </div>
 
   <p>For buckets encrypted with SSE-KMS, also allow <code class="language-plaintext highlighter-rouge">kms:GenerateDataKey</code> and <code class="language-plaintext highlighter-rouge">kms:Decrypt</code> on the key. Without <code class="language-plaintext highlighter-rouge">s3:DeleteObject</code> the job still finishes, and the driver log names the folder that was left behind. A driver that crashes cannot clean up, so an S3 lifecycle rule on the prefix is a useful backstop.</p>
+
+  <h3 id="gcs-temporary-storage">GCS temporary storage</h3>
+
+  <p>For a Spark cluster whose executors do not share the driver’s disk, configure a bucket and prefix <strong>before</strong> starting Spark:</p>
+
+  <div class="language-text highlighter-rouge"><div class="highlight"><pre class="highlight"><code>spark.jsl.settings.storage.cluster_tmp_dir=gs://my-bucket/sparknlp-tmp
+</code></pre></div>  </div>
+
+  <p>The Hadoop Cloud Storage connector must support <code class="language-plaintext highlighter-rouge">gs://</code> on the driver <strong>and</strong> executors; the <code class="language-plaintext highlighter-rouge">google-cloud-storage</code> Java SDK included by Spark NLP is not a replacement for that connector. Dataproc includes the Hadoop connector on its cluster nodes. On other Spark distributions, install a connector version compatible with their Hadoop runtime and configure its <code class="language-plaintext highlighter-rouge">fs.gs.impl</code> according to the connector’s instructions. Use the cluster’s workload identity or service account; do not put a JSON key in source code. The identity needs object create, get and list access for staging and distributing the index, plus delete for cleanup (<code class="language-plaintext highlighter-rouge">storage.objects.create</code>, <code class="language-plaintext highlighter-rouge">storage.objects.get</code>, <code class="language-plaintext highlighter-rouge">storage.objects.list</code>, <code class="language-plaintext highlighter-rouge">storage.objects.delete</code>) scoped to the bucket/prefix where practical. Spark NLP copies the index to a per-application <code class="language-plaintext highlighter-rouge">&lt;random id&gt;_cdx</code> folder; executors fetch and open local copies rather than querying GCS for every token. Cleanup runs when the Spark application ends, not when a pipeline finishes. Call <code class="language-plaintext highlighter-rouge">spark.stop()</code> when the job is done. If cleanup lacks permission or the driver exits abruptly, the folder may remain; set an appropriate bucket lifecycle policy as a backstop.</p>
+
+  <p>This example fits a small local dictionary and performs an executor action; run it with the matching Spark NLP JAR and Python package already configured on a Dataproc Spark 3 cluster (or another cluster with the Hadoop GCS connector):</p>
+
+  <div class="language-python highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="kn">from</span> <span class="nn">pathlib</span> <span class="kn">import</span> <span class="n">Path</span>
+<span class="kn">from</span> <span class="nn">tempfile</span> <span class="kn">import</span> <span class="n">TemporaryDirectory</span>
+
+<span class="kn">from</span> <span class="nn">pyspark.ml</span> <span class="kn">import</span> <span class="n">Pipeline</span>
+<span class="kn">from</span> <span class="nn">pyspark.sql</span> <span class="kn">import</span> <span class="n">SparkSession</span>
+<span class="kn">from</span> <span class="nn">sparknlp.base</span> <span class="kn">import</span> <span class="n">DocumentAssembler</span>
+<span class="kn">from</span> <span class="nn">sparknlp.annotator</span> <span class="kn">import</span> <span class="n">Tokenizer</span><span class="p">,</span> <span class="n">WordEmbeddings</span>
+<span class="kn">from</span> <span class="nn">sparknlp.common</span> <span class="kn">import</span> <span class="n">ReadAs</span>
+
+<span class="n">spark</span> <span class="o">=</span> <span class="p">(</span><span class="n">SparkSession</span><span class="p">.</span><span class="n">builder</span>
+         <span class="p">.</span><span class="n">appName</span><span class="p">(</span><span class="s">"gcs-word-embeddings"</span><span class="p">)</span>
+         <span class="p">.</span><span class="n">config</span><span class="p">(</span><span class="s">"spark.jsl.settings.storage.cluster_tmp_dir"</span><span class="p">,</span> <span class="s">"gs://my-bucket/sparknlp-tmp"</span><span class="p">)</span>
+         <span class="p">.</span><span class="n">getOrCreate</span><span class="p">())</span>
+
+<span class="k">with</span> <span class="n">TemporaryDirectory</span><span class="p">()</span> <span class="k">as</span> <span class="n">temp</span><span class="p">:</span>
+    <span class="n">dictionary</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">temp</span><span class="p">)</span> <span class="o">/</span> <span class="s">"words.txt"</span>
+    <span class="n">dictionary</span><span class="p">.</span><span class="n">write_text</span><span class="p">(</span><span class="s">"hello 0.1 0.2 0.3 0.4</span><span class="se">\n</span><span class="s">world 0.4 0.3 0.2 0.1</span><span class="se">\n</span><span class="s">"</span><span class="p">)</span>
+    <span class="n">stages</span> <span class="o">=</span> <span class="p">[</span>
+        <span class="n">DocumentAssembler</span><span class="p">().</span><span class="n">setInputCol</span><span class="p">(</span><span class="s">"text"</span><span class="p">).</span><span class="n">setOutputCol</span><span class="p">(</span><span class="s">"document"</span><span class="p">),</span>
+        <span class="n">Tokenizer</span><span class="p">().</span><span class="n">setInputCols</span><span class="p">(</span><span class="s">"document"</span><span class="p">).</span><span class="n">setOutputCol</span><span class="p">(</span><span class="s">"token"</span><span class="p">),</span>
+        <span class="n">WordEmbeddings</span><span class="p">().</span><span class="n">setStoragePath</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">dictionary</span><span class="p">),</span> <span class="n">ReadAs</span><span class="p">.</span><span class="n">TEXT</span><span class="p">)</span>
+            <span class="p">.</span><span class="n">setStorageRef</span><span class="p">(</span><span class="s">"gcs_demo"</span><span class="p">).</span><span class="n">setDimension</span><span class="p">(</span><span class="mi">4</span><span class="p">)</span>
+            <span class="p">.</span><span class="n">setInputCols</span><span class="p">(</span><span class="s">"document"</span><span class="p">,</span> <span class="s">"token"</span><span class="p">).</span><span class="n">setOutputCol</span><span class="p">(</span><span class="s">"embeddings"</span><span class="p">),</span>
+    <span class="p">]</span>
+    <span class="n">data</span> <span class="o">=</span> <span class="n">spark</span><span class="p">.</span><span class="n">createDataFrame</span><span class="p">([(</span><span class="s">"hello world"</span><span class="p">,),</span> <span class="p">(</span><span class="s">"hello"</span><span class="p">,)],</span> <span class="p">[</span><span class="s">"text"</span><span class="p">]).</span><span class="n">repartition</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span>
+    <span class="n">result</span> <span class="o">=</span> <span class="n">Pipeline</span><span class="p">(</span><span class="n">stages</span><span class="o">=</span><span class="n">stages</span><span class="p">).</span><span class="n">fit</span><span class="p">(</span><span class="n">data</span><span class="p">).</span><span class="n">transform</span><span class="p">(</span><span class="n">data</span><span class="p">)</span>
+    <span class="n">result</span><span class="p">.</span><span class="n">selectExpr</span><span class="p">(</span><span class="s">"explode(embeddings) as embedding"</span><span class="p">).</span><span class="n">select</span><span class="p">(</span><span class="s">"embedding.result"</span><span class="p">).</span><span class="n">show</span><span class="p">()</span>
+
+<span class="n">spark</span><span class="p">.</span><span class="n">stop</span><span class="p">()</span>
+</code></pre></div>  </div>
 
 </div>
 </div><div class="d-print-none"><footer class="article__footer"><span class="footer_date">Last updated
