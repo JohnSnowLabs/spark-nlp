@@ -20,7 +20,7 @@ import com.johnsnowlabs.ml.ai.MergeTokenStrategy
 import com.johnsnowlabs.nlp.{Annotation, AnnotatorType, DocumentAssembler}
 import com.johnsnowlabs.nlp.base._
 import com.johnsnowlabs.nlp.util.io.ResourceHelper
-import com.johnsnowlabs.tags.SlowTest
+import com.johnsnowlabs.tags.{Extraction, ONNX, SlowTest, TensorFlow, Text}
 import com.johnsnowlabs.util.Benchmark
 import org.apache.spark.ml.{Pipeline, PipelineModel}
 import org.scalactic.TolerantNumerics
@@ -30,7 +30,7 @@ class RoBertaForQuestionAnsweringTestSpec extends AnyFlatSpec {
 
   import ResourceHelper.spark.implicits._
 
-  "RoBertaForQuestionAnswering" should "correctly load custom model with extracted signatures" taggedAs SlowTest in {
+  "RoBertaForQuestionAnswering" should "correctly load custom model with extracted signatures" taggedAs (SlowTest, ONNX, Extraction, Text) in {
 
     val beyonceContext =
       """Beyoncé Giselle Knowles-Carter (/biːˈjɒnseɪ/ bee-YON-say) (born September 4, 1981) is an American singer, songwriter, record producer and actress. Born and raised in Houston, Texas, she performed in various singing and dancing competitions as a child, and rose to fame in the late 1990s as lead singer of R&B girl-group Destiny's Child. Managed by her father, Mathew Knowles, the group became one of the world's best-selling girl groups of all time. Their hiatus saw the release of Beyoncé's debut album, Dangerously in Love (2003), which established her as a solo artist worldwide, earned five Grammy Awards and featured the Billboard Hot 100 number-one singles "Crazy in Love" and "Baby Boy"."""
@@ -171,7 +171,7 @@ class RoBertaForQuestionAnsweringTestSpec extends AnyFlatSpec {
     }
   }
 
-  "RoBertaForQuestionAnswering" should "produce correct score and index" taggedAs SlowTest in {
+  "RoBertaForQuestionAnswering" should "produce correct score and index" taggedAs (SlowTest, ONNX, Extraction, Text) in {
 
     val context = "My name is Sarah and I live in London"
     val ddd = Seq(("Where do I live?", context))
@@ -218,7 +218,7 @@ class RoBertaForQuestionAnsweringTestSpec extends AnyFlatSpec {
     * confirms that switch didn't change any answer - batched output must match the old per-row
     * output exactly, for every batch size and on every compute engine.
     */
-  "RoBertaForQuestionAnswering" should "give the same answers batched as one row at a time" taggedAs SlowTest in {
+  "RoBertaForQuestionAnswering" should "give the same answers batched as one row at a time" taggedAs (SlowTest, ONNX, TensorFlow, Extraction, Text) in {
     val text = "My name is Clara, I live in New York and Hellen lives in Paris."
     val questions = Seq(
       "What is his name?",
@@ -276,7 +276,7 @@ class RoBertaForQuestionAnsweringTestSpec extends AnyFlatSpec {
     * run through the pipeline at different batch sizes. Confirms output is unaffected by
     * `setBatchSize`.
     */
-  it should "produce identical pipeline output regardless of batch size" taggedAs SlowTest in {
+  it should "produce identical pipeline output regardless of batch size" taggedAs (SlowTest, ONNX, Extraction, Text) in {
     val text = "My name is Clara, I live in New York and Hellen lives in Paris."
     val questions = Seq(
       "What is his name?",

@@ -19,14 +19,14 @@ package com.johnsnowlabs.nlp.annotators.classifier.dl
 import com.johnsnowlabs.nlp.annotators.Tokenizer
 import com.johnsnowlabs.nlp.base.DocumentAssembler
 import com.johnsnowlabs.nlp.util.io.ResourceHelper
-import com.johnsnowlabs.tags.SlowTest
+import com.johnsnowlabs.tags.{Classification, ONNX, SlowTest, Text}
 import org.apache.spark.ml.Pipeline
 import org.apache.spark.sql.functions.explode
 import org.scalatest.flatspec.AnyFlatSpec
 
 class CamemBertForZeroShotClassificationTestSpec extends AnyFlatSpec {
 
-  "CamemBertForZeroShotClassification" should "correctly load custom ONNX model" taggedAs SlowTest in {
+  "CamemBertForZeroShotClassification" should "correctly load custom ONNX model" taggedAs (SlowTest, ONNX, Classification, Text) in {
     import ResourceHelper.spark.implicits._
 
     val dataDf = Seq("L'équipe de France joue aujourd'hui au Parc des Princes").toDF("text")

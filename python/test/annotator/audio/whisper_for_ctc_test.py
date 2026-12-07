@@ -33,10 +33,7 @@ class WhisperTestSetUp(unittest.TestCase):
             .setInputCol("audio_content") \
             .setOutputCol("audio_assembler")
 
-        # Edit Manually
-        model_path = "exported_onnx/openai/whisper-tiny"
-        self.speech_to_text = WhisperForCTC \
-            .loadSavedModel(model_path, SparkSessionForTest.spark) \
+        self.speech_to_text = WhisperForCTC.pretrained() \
             .setInputCols("audio_assembler") \
             .setOutputCol("text")
 
@@ -51,6 +48,9 @@ class WhisperForCTCTestSpec(WhisperTestSetUp, unittest.TestCase):
     def setUp(self):
         super().setUp()
 
+    @pytest.mark.onnx
+    @pytest.mark.speech_recognition
+    @pytest.mark.audio
     def runTest(self):
         self.data.show()
 
@@ -116,6 +116,9 @@ class WhisperForCTCLangTaskTestSpec(WhisperTestSetUp, unittest.TestCase):
 
         self.data = SparkSessionForTest.spark.createDataFrame([[raw_floats]]).toDF("audio_content")
 
+    @pytest.mark.onnx
+    @pytest.mark.speech_recognition
+    @pytest.mark.audio
     def runTest(self):
         self.speech_to_text.setLanguage("<|de|>").setTask("<|translate|>")
         pipeline = Pipeline(stages=[self.audio_assembler, self.speech_to_text])

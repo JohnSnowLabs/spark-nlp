@@ -30,6 +30,9 @@ class CrossEncoderTestSpec(unittest.TestCase):
             "In 2014, the city state Berlin had 37,368 live births.",
         ]
 
+    @pytest.mark.onnx
+    @pytest.mark.ranking
+    @pytest.mark.text
     def test_run(self):
         document = MultiDocumentAssembler() \
             .setInputCols(["query", "passage"]) \

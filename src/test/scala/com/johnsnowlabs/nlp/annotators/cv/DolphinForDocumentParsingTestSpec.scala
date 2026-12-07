@@ -19,7 +19,7 @@ package com.johnsnowlabs.nlp.annotators.cv
 import com.johnsnowlabs.ml.ai.util.DolphinUtils
 import com.johnsnowlabs.nlp.util.io.ResourceHelper
 import com.johnsnowlabs.nlp.{Annotation, ImageAssembler}
-import com.johnsnowlabs.tags.SlowTest
+import com.johnsnowlabs.tags.{Ingestion, ONNX, SlowTest, Vision}
 import org.apache.commons.io.FileUtils
 import org.apache.spark.ml.Pipeline
 import org.apache.spark.sql.DataFrame
@@ -71,7 +71,7 @@ class DolphinForDocumentParsingTestSpec extends AnyFlatSpec {
 
   // ---------------------------------------------------------------- element level
 
-  "DolphinForDocumentParsing" should "parse a cropped table to HTML with Reader2Table json" taggedAs SlowTest in {
+  "DolphinForDocumentParsing" should "parse a cropped table to HTML with Reader2Table json" taggedAs (SlowTest, ONNX, Ingestion, Vision) in {
     val annotations = run(configured("table"), "table_1.jpeg")
     assert(annotations.length == 1)
     val table = annotations.head
@@ -81,7 +81,7 @@ class DolphinForDocumentParsingTestSpec extends AnyFlatSpec {
     assert((parse(table.metadata("tableJson")) \ "rows").children.nonEmpty)
   }
 
-  it should "read formula and code crops with their own prompts" taggedAs SlowTest in {
+  it should "read formula and code crops with their own prompts" taggedAs (SlowTest, ONNX, Ingestion, Vision) in {
     val formula = run(configured("formula"), "line_formula.jpeg").head
     assert(formula.result == reference.find("line_formula.jpeg", "formula").output)
     assert(formula.metadata("dolphinLabel") == "equ")
@@ -92,7 +92,7 @@ class DolphinForDocumentParsingTestSpec extends AnyFlatSpec {
 
   // ---------------------------------------------------------------- layout
 
-  it should "detect layout elements without transcribing them" taggedAs SlowTest in {
+  it should "detect layout elements without transcribing them" taggedAs (SlowTest, ONNX, Ingestion, Vision) in {
     val annotations = run(configured("layout"), "page_1.jpeg")
     val expected = reference.find("page_1.jpeg", "layout").boxes
     assert(annotations.map(_.metadata("dolphinLabel")) == expected.map(_.label))
@@ -102,7 +102,7 @@ class DolphinForDocumentParsingTestSpec extends AnyFlatSpec {
 
   // ---------------------------------------------------------------- page level
 
-  it should "parse a full page into elements in reading order" taggedAs SlowTest in {
+  it should "parse a full page into elements in reading order" taggedAs (SlowTest, ONNX, Ingestion, Vision) in {
     val annotations = run(configured("page"), "page_1.jpeg")
     val expected = reference.find("page_1.jpeg", "page").elements
     assert(
@@ -115,7 +115,7 @@ class DolphinForDocumentParsingTestSpec extends AnyFlatSpec {
     }
   }
 
-  it should "assemble a page into markdown" taggedAs SlowTest in {
+  it should "assemble a page into markdown" taggedAs (SlowTest, ONNX, Ingestion, Vision) in {
     val annotations = run(configured("page", outputFormat = "markdown"), "page_1.jpeg")
     assert(annotations.length == 1, "markdown mode emits one annotation per page")
     val elements = reference.find("page_1.jpeg", "page").elements
@@ -148,7 +148,7 @@ class DolphinForDocumentParsingTestSpec extends AnyFlatSpec {
     }
   }
 
-  it should "return one row of output per input row" taggedAs SlowTest in {
+  it should "return one row of output per input row" taggedAs (SlowTest, ONNX, Ingestion, Vision) in {
     val textModel = configured("text")
     val assembler = new ImageAssembler().setInputCol("image").setOutputCol("image_assembler")
     // Two small crops: the contract under test is row in/row out, and the page fixture would add a
@@ -165,7 +165,7 @@ class DolphinForDocumentParsingTestSpec extends AnyFlatSpec {
   // Elements finish at wildly different lengths. Without a per-sequence finish latch the loop runs
   // every batch to maxOutputLength, because `ids.last == eos` stops holding once a finished row is
   // padded.
-  it should "terminate on the shortest element, not the longest" taggedAs SlowTest in {
+  it should "terminate on the shortest element, not the longest" taggedAs (SlowTest, ONNX, Ingestion, Vision) in {
     val fast = configured("text").setMaxOutputLength(512)
     val started = System.currentTimeMillis()
     val annotations = run(fast, "para_1.jpg")

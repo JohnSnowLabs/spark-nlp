@@ -31,6 +31,9 @@ class MPNetEmbeddingsTestSpec(unittest.TestCase):
             .setInputCols(["documents"]) \
             .setOutputCol("mpnet_embeddings")
 
+    @pytest.mark.onnx
+    @pytest.mark.embeddings
+    @pytest.mark.text
     def runTest(self):
         data = self.spark.createDataFrame([
             [1, "This is an example sentence"],

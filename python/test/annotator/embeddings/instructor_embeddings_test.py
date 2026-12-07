@@ -31,6 +31,9 @@ class InstructorEmbeddingsTestSpec(unittest.TestCase):
             .setInputCols(["documents"]) \
             .setOutputCol("instructor")
 
+    @pytest.mark.onnx
+    @pytest.mark.embeddings
+    @pytest.mark.text
     def runTest(self):
         data = self.spark.createDataFrame([
             [1, """Capitalism has been dominant in the Western world since the end of feudalism, but most feel[who?] that 

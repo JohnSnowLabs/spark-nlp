@@ -20,7 +20,7 @@ import com.johnsnowlabs.nlp.annotators.{StopWordsCleaner, Tokenizer}
 import com.johnsnowlabs.nlp.base.DocumentAssembler
 import com.johnsnowlabs.nlp.training.CoNLL
 import com.johnsnowlabs.nlp.util.io.ResourceHelper
-import com.johnsnowlabs.tags.SlowTest
+import com.johnsnowlabs.tags.{Embeddings, ONNX, SlowTest, Text}
 import com.johnsnowlabs.util.Benchmark
 import org.apache.spark.ml.{Pipeline, PipelineModel}
 import org.apache.spark.sql.functions.{col, explode, size}
@@ -28,7 +28,7 @@ import org.scalatest.flatspec.AnyFlatSpec
 
 class DistilBertEmbeddingsTestSpec extends AnyFlatSpec {
 
-  "DistilBertEmbeddings" should "correctly work with empty tokens" taggedAs SlowTest in {
+  "DistilBertEmbeddings" should "correctly work with empty tokens" taggedAs (SlowTest, ONNX, Embeddings, Text) in {
 
     val smallCorpus = ResourceHelper.spark.read
       .option("header", "true")
@@ -153,7 +153,7 @@ class DistilBertEmbeddingsTestSpec extends AnyFlatSpec {
     loadedDistilBertModel.getDimension
 
   }
-  "DistilBertEmbeddings" should "be aligned with custom tokens from Tokenizer" taggedAs SlowTest in {
+  "DistilBertEmbeddings" should "be aligned with custom tokens from Tokenizer" taggedAs (SlowTest, ONNX, Embeddings, Text) in {
 
     import ResourceHelper.spark.implicits._
 

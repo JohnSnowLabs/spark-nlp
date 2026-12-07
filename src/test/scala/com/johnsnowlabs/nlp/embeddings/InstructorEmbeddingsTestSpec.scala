@@ -19,14 +19,14 @@ package com.johnsnowlabs.nlp.embeddings
 import com.johnsnowlabs.nlp.annotators.Tokenizer
 import com.johnsnowlabs.nlp.base.DocumentAssembler
 import com.johnsnowlabs.nlp.util.io.ResourceHelper
-import com.johnsnowlabs.tags.SlowTest
+import com.johnsnowlabs.tags.{Embeddings, ONNX, SlowTest, Text}
 import com.johnsnowlabs.util.Benchmark
 import org.apache.spark.ml.{Pipeline, PipelineModel}
 import org.scalatest.flatspec.AnyFlatSpec
 
 class InstructorEmbeddingsTestSpec extends AnyFlatSpec {
 
-  "Instructor Embeddings" should "correctly embed multiple sentences" taggedAs SlowTest in {
+  "Instructor Embeddings" should "correctly embed multiple sentences" taggedAs (SlowTest, ONNX, Embeddings, Text) in {
 
     import ResourceHelper.spark.implicits._
 

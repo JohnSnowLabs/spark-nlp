@@ -23,6 +23,7 @@ from test.util import SparkContextForTest
 
 
 @pytest.mark.slow
+@pytest.mark.onnx
 class XlmRoBertaForQuestionAnsweringTestSpec(unittest.TestCase, HasMaxSentenceLengthTests):
     def setUp(self):
         self.tested_annotator = XlmRoBertaForQuestionAnswering.pretrained() \
@@ -30,6 +31,8 @@ class XlmRoBertaForQuestionAnsweringTestSpec(unittest.TestCase, HasMaxSentenceLe
             .setOutputCol("answer") \
             .setCaseSensitive(False)
 
+    @pytest.mark.extraction
+    @pytest.mark.text
     def test_run(self):
         documentAssembler = MultiDocumentAssembler() \
             .setInputCols(["question", "context"]) \

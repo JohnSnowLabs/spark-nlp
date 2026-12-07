@@ -75,22 +75,34 @@ class DolphinForDocumentParsingTestSetup(unittest.TestCase):
 @pytest.mark.slow
 class DolphinElementLevelTest(DolphinForDocumentParsingTestSetup):
 
+    @pytest.mark.onnx
+    @pytest.mark.ingestion
+    @pytest.mark.vision
     def test_parses_a_cropped_table_to_html(self):
         elements = self.run_on("table_1.jpeg", parsingMode="table")
         self.assertEqual(1, len(elements))
         self.assertTrue(elements[0].result.startswith("<table>"))
         self.assertEqual("Table", elements[0].metadata["elementType"])
 
+    @pytest.mark.onnx
+    @pytest.mark.ingestion
+    @pytest.mark.vision
     def test_table_carries_reader2table_compatible_json(self):
         elements = self.run_on("table_1.jpeg", parsingMode="table")
         table_json = elements[0].metadata.get("tableJson")
         self.assertIsNotNone(table_json)
         self.assertIn("rows", json.loads(table_json))
 
+    @pytest.mark.onnx
+    @pytest.mark.ingestion
+    @pytest.mark.vision
     def test_parses_a_cropped_text_line(self):
         elements = self.run_on("para_1.jpg", parsingMode="text")
         self.assertEqual(self.reference("para_1.jpg", "text")["output"], elements[0].result)
 
+    @pytest.mark.onnx
+    @pytest.mark.ingestion
+    @pytest.mark.vision
     def test_parses_a_formula_with_the_formula_prompt(self):
         elements = self.run_on("line_formula.jpeg", parsingMode="formula")
         self.assertEqual(self.reference("line_formula.jpeg", "formula")["output"],
@@ -101,12 +113,18 @@ class DolphinElementLevelTest(DolphinForDocumentParsingTestSetup):
 @pytest.mark.slow
 class DolphinPageLevelTest(DolphinForDocumentParsingTestSetup):
 
+    @pytest.mark.onnx
+    @pytest.mark.ingestion
+    @pytest.mark.vision
     def test_detects_layout_without_transcribing(self):
         elements = self.run_on("page_1.jpeg", parsingMode="layout")
         self.assertGreater(len(elements), 1)
         self.assertTrue(all(e.result == "" for e in elements))
         self.assertTrue(all("bbox" in e.metadata for e in elements))
 
+    @pytest.mark.onnx
+    @pytest.mark.ingestion
+    @pytest.mark.vision
     def test_parses_a_page_into_ordered_elements(self):
         elements = self.run_on("page_1.jpeg", parsingMode="page")
         expected = self.reference("page_1.jpeg", "page")["elements"]
@@ -116,6 +134,9 @@ class DolphinPageLevelTest(DolphinForDocumentParsingTestSetup):
             [(int(e.metadata["readingOrder"]), e.metadata["dolphinLabel"], e.metadata["bbox"],
               e.result) for e in elements])
 
+    @pytest.mark.onnx
+    @pytest.mark.ingestion
+    @pytest.mark.vision
     def test_assembles_markdown(self):
         elements = self.run_on("page_1.jpeg", parsingMode="page", outputFormat="markdown")
         self.assertEqual(1, len(elements))

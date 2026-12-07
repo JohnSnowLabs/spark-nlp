@@ -30,6 +30,9 @@ class UAEEmbeddingsTestSpec(unittest.TestCase):
             .setOutputCol("embeddings") \
             .setPoolingStrategy("cls_avg")
 
+    @pytest.mark.onnx
+    @pytest.mark.embeddings
+    @pytest.mark.text
     def test_run(self):
         data = self.spark.createDataFrame([["hello world"], ["hello moon"]]).toDF("text")
 

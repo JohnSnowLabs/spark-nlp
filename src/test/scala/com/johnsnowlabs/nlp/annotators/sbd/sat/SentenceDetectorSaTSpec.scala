@@ -18,7 +18,7 @@ package com.johnsnowlabs.nlp.annotators.sbd.sat
 
 import com.johnsnowlabs.nlp.DocumentAssembler
 import com.johnsnowlabs.nlp.util.io.ResourceHelper
-import com.johnsnowlabs.tags.SlowTest
+import com.johnsnowlabs.tags.{ONNX, SlowTest, Text, TextProcessing}
 import org.apache.spark.ml.Pipeline
 import org.apache.spark.sql.SparkSession
 import org.scalatest.flatspec.AnyFlatSpec
@@ -278,17 +278,17 @@ class SentenceDetectorSaTSpec extends AnyFlatSpec with Matchers {
     segment("Hello world. Goodbye world.", reloaded).length should be >= 1
   }
 
-  "SentenceDetectorSaTModel" should "segment a long English document (>500 words)" taggedAs SlowTest in {
+  "SentenceDetectorSaTModel" should "segment a long English document (>500 words)" taggedAs (SlowTest, ONNX, TextProcessing, Text) in {
     val sentences = segment(longEnglish, loadModel())
     sentences.length should be >= 2
   }
 
-  "SentenceDetectorSaTModel" should "segment a long German document (>500 words)" taggedAs SlowTest in {
+  "SentenceDetectorSaTModel" should "segment a long German document (>500 words)" taggedAs (SlowTest, ONNX, TextProcessing, Text) in {
     val sentences = segment(longGerman, loadModel())
     sentences.length should be >= 2
   }
 
-  "SentenceDetectorSaTModel" should "respect min/max sentence length bounds" taggedAs SlowTest in {
+  "SentenceDetectorSaTModel" should "respect min/max sentence length bounds" taggedAs (SlowTest, ONNX, TextProcessing, Text) in {
     val minLen = 150
     val maxLen = 305
 
