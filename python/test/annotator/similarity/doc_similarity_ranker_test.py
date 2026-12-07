@@ -37,6 +37,9 @@ class DocumentSimilarityRankerTestSpec(unittest.TestCase):
             ["Eighth document, the warmest place in France is the French Riviera coast in Southern France."]
         ]).toDF("text")
 
+    @pytest.mark.onnx
+    @pytest.mark.ranking
+    @pytest.mark.text
     def runTest(self):
         document_assembler = DocumentAssembler() \
             .setInputCol("text") \

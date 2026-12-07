@@ -65,6 +65,9 @@ class VisionEncoderDecoderForImageCaptioningTestSpec(VisionEncoderDecoderForImag
     def setUp(self):
         super().setUp()
 
+    @pytest.mark.onnx
+    @pytest.mark.generation
+    @pytest.mark.vision
     def runTest(self):
         result = self.model.transform(self.data).select("image.origin", "caption.result").collect()
 

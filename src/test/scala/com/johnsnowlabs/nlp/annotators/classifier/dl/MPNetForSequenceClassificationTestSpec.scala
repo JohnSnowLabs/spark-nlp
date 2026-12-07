@@ -4,7 +4,7 @@ import com.johnsnowlabs.nlp.Annotation
 import com.johnsnowlabs.nlp.annotators.Tokenizer
 import com.johnsnowlabs.nlp.base.{DocumentAssembler, LightPipeline}
 import com.johnsnowlabs.nlp.util.io.ResourceHelper.spark
-import com.johnsnowlabs.tags.SlowTest
+import com.johnsnowlabs.tags.{Classification, ONNX, SlowTest, Text}
 import org.apache.spark.ml.Pipeline
 import org.scalatest.flatspec.AnyFlatSpec
 
@@ -38,7 +38,7 @@ class MPNetForSequenceClassificationTestSpec extends AnyFlatSpec {
 
   behavior of "MPNetForSequenceClassification"
 
-  it should "correctly classify" taggedAs SlowTest in {
+  it should "correctly classify" taggedAs (SlowTest, ONNX, Classification, Text) in {
     val pipelineModel = pipeline.fit(data)
     val pipelineDF = pipelineModel.transform(data)
 

@@ -3,14 +3,14 @@ package com.johnsnowlabs.nlp.e2e
 import com.johnsnowlabs.nlp.SparkAccessor.spark
 import com.johnsnowlabs.nlp.annotators.classifier.dl.RoBertaForQuestionAnswering
 import com.johnsnowlabs.nlp.base.{DocumentAssembler, MultiDocumentAssembler}
-import com.johnsnowlabs.tags.SlowTest
+import com.johnsnowlabs.tags.{Extraction, ONNX, SlowTest, Text}
 import org.apache.spark.ml.Pipeline
 import org.scalatest.flatspec.AnyFlatSpec
 
 class QaSpacingE2ESpec extends AnyFlatSpec {
   import spark.implicits._
 
-  "RoBertaForQuestionAnswering" should "not leave stray spaces around punctuation/contractions in the answer" taggedAs SlowTest in {
+  "RoBertaForQuestionAnswering" should "not leave stray spaces around punctuation/contractions in the answer" taggedAs (SlowTest, ONNX, Extraction, Text) in {
     val data = Seq(
       (
         "What is the name of the stadium?",

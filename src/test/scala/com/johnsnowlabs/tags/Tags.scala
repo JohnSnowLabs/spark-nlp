@@ -22,10 +22,21 @@ object FastTest extends Tag("com.johnsnowlabs.tags.FastTest")
 object SlowTest extends Tag("com.johnsnowlabs.tags.SlowTest")
 
 // Opt-in pilot dimensions; existing tests need not carry these tags.
+// Engine tags name every engine a case needs, helper models included.
 object ONNX extends Tag("com.johnsnowlabs.tags.ONNX")
 object TensorFlow extends Tag("com.johnsnowlabs.tags.TensorFlow")
 object Embeddings extends Tag("com.johnsnowlabs.tags.Embeddings")
+object Classification extends Tag("com.johnsnowlabs.tags.Classification")
+object Extraction extends Tag("com.johnsnowlabs.tags.Extraction")
+object Generation extends Tag("com.johnsnowlabs.tags.Generation")
+object Ranking extends Tag("com.johnsnowlabs.tags.Ranking")
+object SpeechRecognition extends Tag("com.johnsnowlabs.tags.SpeechRecognition")
+object Ingestion extends Tag("com.johnsnowlabs.tags.Ingestion")
+object PipelineInfrastructure extends Tag("com.johnsnowlabs.tags.PipelineInfrastructure")
+object TextProcessing extends Tag("com.johnsnowlabs.tags.TextProcessing")
 object Text extends Tag("com.johnsnowlabs.tags.Text")
+object Vision extends Tag("com.johnsnowlabs.tags.Vision")
+object Audio extends Tag("com.johnsnowlabs.tags.Audio")
 object ResourceIntensiveTest extends Tag("com.johnsnowlabs.tags.ResourceIntensiveTest")
 
 object TestTaxonomy {
@@ -35,7 +46,17 @@ object TestTaxonomy {
     ONNX,
     TensorFlow,
     Embeddings,
+    Classification,
+    Extraction,
+    Generation,
+    Ranking,
+    SpeechRecognition,
+    Ingestion,
+    PipelineInfrastructure,
+    TextProcessing,
     Text,
+    Vision,
+    Audio,
     ResourceIntensiveTest).map(tag => tag.name.split('.').last -> tag).toMap
 
   /** Accept Scala tag names and the Python marker vocabulary used by teammates. */
@@ -45,6 +66,16 @@ object TestTaxonomy {
     "onnx" -> ONNX,
     "tensorflow" -> TensorFlow,
     "embeddings" -> Embeddings,
+    "classification" -> Classification,
+    "extraction" -> Extraction,
+    "generation" -> Generation,
+    "ranking" -> Ranking,
+    "speech_recognition" -> SpeechRecognition,
+    "ingestion" -> Ingestion,
+    "pipeline_infrastructure" -> PipelineInfrastructure,
+    "text_processing" -> TextProcessing,
     "text" -> Text,
+    "vision" -> Vision,
+    "audio" -> Audio,
     "resource_intensive" -> ResourceIntensiveTest)
 }

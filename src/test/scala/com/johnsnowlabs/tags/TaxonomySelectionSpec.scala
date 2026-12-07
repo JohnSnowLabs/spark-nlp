@@ -136,16 +136,20 @@ class TaxonomySelectionSpec extends AnyFunSuite {
       Set("light embeddings control"))
   }
 
-  test("ALBERT pilot has exactly one classified case and is not resource-intensive") {
+  test("ALBERT classifies its two ONNX cases and is not resource-intensive") {
     val suite = new com.johnsnowlabs.nlp.embeddings.AlbertEmbeddingsTestSpec
-    val name = "AlbertEmbeddings should be aligned with custom tokens from Tokenizer"
-    assert(TaxonomyRunner.select(suite, "onnx and embeddings and text") == Vector(name))
-    assert(suite.tags(name).contains(SlowTest.name))
-    assert(suite.tags(name).contains(ONNX.name))
-    assert(!suite.tags(name).contains(TensorFlow.name))
-    assert(!suite.tags(name).contains(ResourceIntensiveTest.name))
+    val names = Vector(
+      "AlbertEmbeddings should be aligned with custom tokens from Tokenizer",
+      "AlbertEmbeddings should correctly load pretrained model")
+    assert(TaxonomyRunner.select(suite, "onnx and embeddings and text") == names)
+    names.foreach { name =>
+      assert(suite.tags(name).contains(SlowTest.name))
+      assert(suite.tags(name).contains(ONNX.name))
+      assert(!suite.tags(name).contains(TensorFlow.name))
+      assert(!suite.tags(name).contains(ResourceIntensiveTest.name))
+    }
     assert(TaxonomyRunner.select(suite,
-      "onnx and embeddings and text and not resource_intensive") == Vector(name))
+      "onnx and embeddings and text and not resource_intensive") == names)
     assert(suite.testNames.size == 4)
   }
 }

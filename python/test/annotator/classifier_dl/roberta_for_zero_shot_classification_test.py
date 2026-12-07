@@ -27,6 +27,9 @@ class RoBertaForZeroShotClassificationTestSpec(unittest.TestCase):
         self.inputDataset = self.spark.createDataFrame([[self.text]]) \
             .toDF("text")
 
+    @pytest.mark.onnx
+    @pytest.mark.classification
+    @pytest.mark.text
     def runTest(self):
         document_assembler = DocumentAssembler() \
             .setInputCol("text") \

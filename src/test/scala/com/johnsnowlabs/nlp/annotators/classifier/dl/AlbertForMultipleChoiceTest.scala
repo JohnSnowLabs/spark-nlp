@@ -3,7 +3,7 @@ package com.johnsnowlabs.nlp.annotators.classifier.dl
 import com.johnsnowlabs.nlp.{Annotation, AssertAnnotations, MultiDocumentAssembler}
 import com.johnsnowlabs.nlp.annotators.SparkSessionTest
 import com.johnsnowlabs.nlp.base.LightPipeline
-import com.johnsnowlabs.tags.SlowTest
+import com.johnsnowlabs.tags.{Classification, ONNX, SlowTest, Text}
 import org.apache.spark.ml.Pipeline
 import org.scalatest.flatspec.AnyFlatSpec
 
@@ -17,7 +17,7 @@ class AlbertForMultipleChoiceTest extends AnyFlatSpec with SparkSessionTest {
     Seq(("The Eiffel Tower is located in which country?", "Germany, France, Italy"))
       .toDF("question", "context")
 
-  "AlbertForMultipleChoice" should "answer a multiple choice question" taggedAs SlowTest in {
+  "AlbertForMultipleChoice" should "answer a multiple choice question" taggedAs (SlowTest, ONNX, Classification, Text) in {
     val resultDf = pipelineModel.transform(testDataframe)
     resultDf.show(truncate = false)
 

@@ -23,6 +23,7 @@ from test.util import SparkContextForTest
 
 
 @pytest.mark.slow
+@pytest.mark.onnx
 class CamemBertEmbeddingsTestSpec(unittest.TestCase, HasMaxSentenceLengthTests):
     def setUp(self):
         self.data = SparkContextForTest.spark.read.option("header", "true") \
@@ -31,6 +32,8 @@ class CamemBertEmbeddingsTestSpec(unittest.TestCase, HasMaxSentenceLengthTests):
             .setInputCols(["token", "document"]) \
             .setOutputCol("camembert_embeddings")
 
+    @pytest.mark.embeddings
+    @pytest.mark.text
     def test_run(self):
         document_assembler = DocumentAssembler() \
             .setInputCol("text") \
@@ -49,6 +52,7 @@ class CamemBertEmbeddingsTestSpec(unittest.TestCase, HasMaxSentenceLengthTests):
         model = pipeline.fit(self.data)
         model.transform(self.data).show()
 
+    @pytest.mark.tensorflow
     def test_perferred_engine(self):
         model_onnx = CamemBertEmbeddings.pretrainedEngine("camembert_base","fr",engine= "onnx")
         model_tensorflow = CamemBertEmbeddings.pretrainedEngine("camembert_base","fr",engine= "tensorflow")

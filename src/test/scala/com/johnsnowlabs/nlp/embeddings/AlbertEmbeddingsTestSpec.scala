@@ -28,7 +28,11 @@ import org.scalatest.flatspec.AnyFlatSpec
 
 class AlbertEmbeddingsTestSpec extends AnyFlatSpec {
 
-  "AlbertEmbeddings" should "correctly load pretrained model" taggedAs SlowTest in {
+  "AlbertEmbeddings" should "correctly load pretrained model" taggedAs (
+    SlowTest,
+    ONNX,
+    Embeddings,
+    Text) in {
 
     val smallCorpus = ResourceHelper.spark.read
       .option("header", "true")
