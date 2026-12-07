@@ -74,7 +74,7 @@ class UAEEmbeddingsTestSpec extends AnyFlatSpec {
     assertEmbeddings(expected_cls_avg)
   }
 
-  it should "work with last pooling" taggedAs SlowTest in {
+  it should "work with last pooling" taggedAs (SlowTest, ONNX, Embeddings, Text) in {
     model.setPoolingStrategy("last")
     val expected = Array(
       Array(0.32610807f, 0.40477207f, 0.5753994f, -1.0180508f, -0.15669955f, -0.26589864f,
@@ -86,7 +86,7 @@ class UAEEmbeddingsTestSpec extends AnyFlatSpec {
     assertEmbeddings(expected)
   }
 
-  it should "work with avg pooling" taggedAs SlowTest in {
+  it should "work with avg pooling" taggedAs (SlowTest, ONNX, Embeddings, Text) in {
     model.setPoolingStrategy("avg")
     val expected = Array(
       Array(0.33993506f, 0.38262373f, 0.40792847f, -1.0064504f, -0.47283337f, -0.091009863f,
@@ -97,7 +97,7 @@ class UAEEmbeddingsTestSpec extends AnyFlatSpec {
         -0.2933338f, -0.73838311f, -0.28445506f))
     assertEmbeddings(expected)
   }
-  it should "work with max pooling" taggedAs SlowTest in {
+  it should "work with max pooling" taggedAs (SlowTest, ONNX, Embeddings, Text) in {
     model.setPoolingStrategy("max")
     val expected = Array(
       Array(0.50387824f, 0.58615935f, 0.5753994f, -0.76046306f, -0.15669955f, 0.070831679f,
@@ -108,7 +108,7 @@ class UAEEmbeddingsTestSpec extends AnyFlatSpec {
         -0.21072304f, -0.46940672f, -0.10492325f))
     assertEmbeddings(expected)
   }
-  it should "work with integer pooling" taggedAs SlowTest in {
+  it should "work with integer pooling" taggedAs (SlowTest, ONNX, Embeddings, Text) in {
     model.setPoolingStrategy("2")
     val expected = Array(
       Array(0.13630758f, 0.26152137f, 0.13758762f, -1.2564588f, -0.8082003f, 0.070831679f,

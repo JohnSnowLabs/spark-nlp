@@ -276,7 +276,7 @@ class RoBertaForQuestionAnsweringTestSpec extends AnyFlatSpec {
     * run through the pipeline at different batch sizes. Confirms output is unaffected by
     * `setBatchSize`.
     */
-  it should "produce identical pipeline output regardless of batch size" taggedAs SlowTest in {
+  it should "produce identical pipeline output regardless of batch size" taggedAs (SlowTest, ONNX, Extraction, Text) in {
     val text = "My name is Clara, I live in New York and Hellen lives in Paris."
     val questions = Seq(
       "What is his name?",

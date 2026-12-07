@@ -148,7 +148,7 @@ class DolphinForDocumentParsingTestSpec extends AnyFlatSpec {
     }
   }
 
-  it should "return one row of output per input row" taggedAs SlowTest in {
+  it should "return one row of output per input row" taggedAs (SlowTest, ONNX, Ingestion, Vision) in {
     val textModel = configured("text")
     val assembler = new ImageAssembler().setInputCol("image").setOutputCol("image_assembler")
     // Two small crops: the contract under test is row in/row out, and the page fixture would add a
@@ -165,7 +165,7 @@ class DolphinForDocumentParsingTestSpec extends AnyFlatSpec {
   // Elements finish at wildly different lengths. Without a per-sequence finish latch the loop runs
   // every batch to maxOutputLength, because `ids.last == eos` stops holding once a finished row is
   // padded.
-  it should "terminate on the shortest element, not the longest" taggedAs SlowTest in {
+  it should "terminate on the shortest element, not the longest" taggedAs (SlowTest, ONNX, Ingestion, Vision) in {
     val fast = configured("text").setMaxOutputLength(512)
     val started = System.currentTimeMillis()
     val annotations = run(fast, "para_1.jpg")

@@ -93,6 +93,9 @@ class BGEM3EmbeddingsTestSpec(unittest.TestCase):
             any(k.startswith("\u2581") for k in metadata if k != _SPARSE_WEIGHTS_KEY)
         )
 
+    @pytest.mark.onnx
+    @pytest.mark.embeddings
+    @pytest.mark.text
     def test_mixed_length_batch_does_not_misalign_sparse_weights(self):
         data = self.spark.createDataFrame([
             ["Hi."],
@@ -121,6 +124,9 @@ class BGEM3EmbeddingsTestSpec(unittest.TestCase):
         self.assertTrue(len(long_weights) > 0)
         self.assertLess(len(short_weights), len(long_weights))
 
+    @pytest.mark.onnx
+    @pytest.mark.embeddings
+    @pytest.mark.text
     def test_mixed_language_batch_in_one_call(self):
         data = self.spark.createDataFrame([
             ["How much protein should a female eat?"],
@@ -148,6 +154,9 @@ class BGEM3EmbeddingsTestSpec(unittest.TestCase):
         for row in sizes:
             self.assertEqual(row["size"], 1024)
 
+    @pytest.mark.onnx
+    @pytest.mark.embeddings
+    @pytest.mark.text
     def test_batch_size_edge_cases(self):
         document_assembler = DocumentAssembler() \
             .setInputCol("text") \
@@ -183,6 +192,9 @@ class BGEM3EmbeddingsTestSpec(unittest.TestCase):
         for row in few_sizes:
             self.assertEqual(row["size"], 1024)
 
+    @pytest.mark.onnx
+    @pytest.mark.embeddings
+    @pytest.mark.text
     def test_long_document(self):
         long_text = " ".join(
             f"Sentence number {i} talks about multilingual retrieval and embeddings."

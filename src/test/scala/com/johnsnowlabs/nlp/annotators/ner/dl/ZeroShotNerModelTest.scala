@@ -30,7 +30,7 @@ import org.scalatest.flatspec.AnyFlatSpec
 class ZeroShotNerModelTest extends AnyFlatSpec {
   import ResourceHelper.spark.implicits._
 
-  "ZeroShotNerModel" should "load a RoBertaForQuestionAnswering instance via pretrained" taggedAs (SlowTest, ONNX, Extraction, Text) in {
+  "ZeroShotNerModel" should "load a RoBertaForQuestionAnswering instance via pretrained" taggedAs (SlowTest, ONNX) in {
     ZeroShotNerModel
       .pretrained("roberta_base_qa_squad2", "en", "public/models")
       .isInstanceOf[ZeroShotNerModel]

@@ -291,6 +291,9 @@ class SentenceDetectorSaTModelTestSpec(unittest.TestCase):
 
     # 4. Length-constrained (Viterbi) segmentation: threshold is ignored and every segment must
     #    respect the character bounds. trimWhitespace is off so lengths are exact.
+    @pytest.mark.onnx
+    @pytest.mark.text_processing
+    @pytest.mark.text
     def test_min_max_sentence_length(self):
         min_len, max_len = 150, 305
         model = self._load_model() \

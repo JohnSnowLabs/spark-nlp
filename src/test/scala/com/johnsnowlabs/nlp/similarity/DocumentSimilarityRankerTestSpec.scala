@@ -106,7 +106,7 @@ class DocumentSimilarityRankerTestSpec extends AnyFlatSpec {
     assert(!transformed.where(col("nearest_neighbor_distance") === 0.0).rdd.isEmpty() == true)
   }
 
-  "DocumentSimilarityRanker" should "should use min hash to rank document similarity" taggedAs SlowTest in {
+  "DocumentSimilarityRanker" should "should use min hash to rank document similarity" taggedAs (SlowTest, ONNX, Ranking, Text) in {
 
     val documentAssembler = new DocumentAssembler()
       .setInputCol("text")
@@ -174,7 +174,7 @@ class DocumentSimilarityRankerTestSpec extends AnyFlatSpec {
     assert(!transformed.where(col("nearest_neighbor_distance") === 0.0).rdd.isEmpty() == true)
   }
 
-  "Databricks pipeline" should "should use min hash to rank document similarity" taggedAs SlowTest in {
+  "Databricks pipeline" should "should use min hash to rank document similarity" taggedAs (SlowTest, ONNX, Ranking, Text) in {
 
     val documentAssembler = new DocumentAssembler()
       .setInputCol("text")
@@ -239,7 +239,7 @@ class DocumentSimilarityRankerTestSpec extends AnyFlatSpec {
       .show(10, false)
   }
 
-  "Pipeline" should "should use rank document similarity as retriever for nearest 3 docs" taggedAs SlowTest in {
+  "Pipeline" should "should use rank document similarity as retriever for nearest 3 docs" taggedAs (SlowTest, ONNX, Ranking, Text) in {
     val nbOfNeighbors = 3
 
     val documentAssembler = new DocumentAssembler()
@@ -358,7 +358,7 @@ class DocumentSimilarityRankerTestSpec extends AnyFlatSpec {
       .show(10, false)
   }
 
-  "Pipeline" should "should not fail if I use the outputCol and inputCols feature" taggedAs SlowTest in {
+  "Pipeline" should "should not fail if I use the outputCol and inputCols feature" taggedAs (SlowTest, ONNX, Ranking, Text) in {
     val nbOfNeighbors = 3
 
     val documentAssembler = new DocumentAssembler()

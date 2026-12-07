@@ -123,7 +123,7 @@ class LanguageDetectorDLTestSpec extends AnyFlatSpec {
 
   private val labels = Seq("eng_Latn", "cmn_Hani", "spa_Latn", "vie_Latn", "tgl_Latn", "zxx_Code")
 
-  "LanguageDetectorDL with GlotLID v4" should "load with the pretrained settings" taggedAs (SlowTest, ONNX, Classification, Text) in {
+  "LanguageDetectorDL with GlotLID v4" should "load with the pretrained settings" taggedAs (SlowTest, ONNX) in {
     assert(glotlid.getEngine == "onnx")
     assert(glotlid.getThreshold == 0.7f)
     assert(glotlid.getThresholdLabel == "unk")
@@ -172,7 +172,7 @@ class LanguageDetectorDLTestSpec extends AnyFlatSpec {
     assert(metadata.contains("eng_Latn"))
   }
 
-  it should "average the sentence scores when coalesceSentences is set" taggedAs SlowTest in {
+  it should "average the sentence scores when coalesceSentences is set" taggedAs (SlowTest, ONNX, Classification, Text) in {
     val data =
       Seq("The patient was admitted with chest pain. El paciente ingresó por dolor torácico.")
         .toDF("text")
@@ -197,7 +197,7 @@ class LanguageDetectorDLTestSpec extends AnyFlatSpec {
     }
   }
 
-  it should "give the sentences of a long document the same scores as one by one" taggedAs SlowTest in {
+  it should "give the sentences of a long document the same scores as one by one" taggedAs (SlowTest, ONNX, Classification, Text) in {
     val data = Seq(reference.map(s => (s \ "text").extract[String]).mkString(" ")).toDF("text")
     val result = new Pipeline()
       .setStages(

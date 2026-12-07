@@ -92,7 +92,7 @@ class RoBertaSentenceEmbeddingsTestSpec extends AnyFlatSpec {
     model2.transform(testData).select("id", "sentence_embeddings").show(truncate = false)
   }
 
-  "RoBertaSentenceEmbeddings" should "correctly work with empty tokens" taggedAs SlowTest in {
+  "RoBertaSentenceEmbeddings" should "correctly work with empty tokens" taggedAs (SlowTest, ONNX, Embeddings, Text) in {
 
     val testData = ResourceHelper.spark
       .createDataFrame(

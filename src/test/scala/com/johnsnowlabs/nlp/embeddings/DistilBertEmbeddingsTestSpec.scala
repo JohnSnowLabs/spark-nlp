@@ -28,7 +28,7 @@ import org.scalatest.flatspec.AnyFlatSpec
 
 class DistilBertEmbeddingsTestSpec extends AnyFlatSpec {
 
-  "DistilBertEmbeddings" should "correctly work with empty tokens" taggedAs SlowTest in {
+  "DistilBertEmbeddings" should "correctly work with empty tokens" taggedAs (SlowTest, ONNX, Embeddings, Text) in {
 
     val smallCorpus = ResourceHelper.spark.read
       .option("header", "true")

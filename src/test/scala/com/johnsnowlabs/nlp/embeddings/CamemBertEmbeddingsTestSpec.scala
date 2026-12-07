@@ -28,7 +28,7 @@ import org.scalatest.flatspec.AnyFlatSpec
 
 class CamemBertEmbeddingsTestSpec extends AnyFlatSpec {
 
-  "CamemBertEmbeddings" should "correctly work with empty tokens" taggedAs SlowTest in {
+  "CamemBertEmbeddings" should "correctly work with empty tokens" taggedAs (SlowTest, ONNX, Embeddings, Text) in {
 
     val smallCorpus = ResourceHelper.spark.read
       .option("header", "true")

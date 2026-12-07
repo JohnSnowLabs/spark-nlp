@@ -288,7 +288,7 @@ class SentenceDetectorSaTSpec extends AnyFlatSpec with Matchers {
     sentences.length should be >= 2
   }
 
-  "SentenceDetectorSaTModel" should "respect min/max sentence length bounds" taggedAs SlowTest in {
+  "SentenceDetectorSaTModel" should "respect min/max sentence length bounds" taggedAs (SlowTest, ONNX, TextProcessing, Text) in {
     val minLen = 150
     val maxLen = 305
 
