@@ -60,7 +60,6 @@ class WhisperForCTCTestSpec(WhisperTestSetUp, unittest.TestCase):
 
 
 @pytest.mark.slow
-@pytest.mark.onnx
 class LightWhisperForCTCOneAudioTestSpec(WhisperTestSetUp, unittest.TestCase):
     def setUp(self):
         super().setUp()
@@ -84,7 +83,6 @@ class LightWhisperForCTCOneAudioTestSpec(WhisperTestSetUp, unittest.TestCase):
 
 
 @pytest.mark.slow
-@pytest.mark.onnx
 class LightWhisperForCTCTestSpec(WhisperTestSetUp, unittest.TestCase):
     def setUp(self):
         super().setUp()

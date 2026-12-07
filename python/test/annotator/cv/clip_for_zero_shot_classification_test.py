@@ -96,7 +96,6 @@ class CLIPForZeroShotClassificationTestSpec(
 
 
 @pytest.mark.slow
-@pytest.mark.onnx
 class LightCLIPForZeroShotClassificationOneImageTestSpec(
     CLIPForZeroShotClassificationTestSetUp, unittest.TestCase
 ):
@@ -117,7 +116,6 @@ class LightCLIPForZeroShotClassificationOneImageTestSpec(
 
 
 @pytest.mark.slow
-@pytest.mark.onnx
 class LightCLIPForZeroShotClassificationTestSpec(
     CLIPForZeroShotClassificationTestSetUp, unittest.TestCase
 ):

@@ -63,7 +63,6 @@ class AlbertForMultipleChoiceTest(AlbertForMultipleChoiceTestSetup, unittest.Tes
 
 
 @pytest.mark.slow
-@pytest.mark.onnx
 class LightAlbertForMultipleChoiceTest(AlbertForMultipleChoiceTestSetup, unittest.TestCase):
 
     def setUp(self):
