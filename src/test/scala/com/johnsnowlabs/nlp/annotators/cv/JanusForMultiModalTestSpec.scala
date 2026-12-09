@@ -19,7 +19,7 @@ package com.johnsnowlabs.nlp.annotators.cv
 import com.johnsnowlabs.nlp.base.LightPipeline
 import com.johnsnowlabs.nlp.util.io.ResourceHelper
 import com.johnsnowlabs.nlp.{Annotation, AnnotationImage, AssertAnnotations, ImageAssembler}
-import com.johnsnowlabs.tags.{FastTest, SlowTest}
+import com.johnsnowlabs.tags.{FastTest, Generation, Mixed, OpenVINO, SlowTest}
 import org.apache.spark.ml.Pipeline
 import org.apache.spark.sql.DataFrame
 import org.apache.spark.sql.functions.lit
@@ -57,7 +57,7 @@ class JanusForMultiModalTestSpec extends AnyFlatSpec {
   }
   lazy val model = getJanusForMultiModalPipelineModel
 
-  "JanusForMultiModal" should "answer a question for a given image" taggedAs SlowTest in {
+  "JanusForMultiModal" should "answer a question for a given image" taggedAs (SlowTest, OpenVINO, Generation, Mixed) in {
 
     val testDF = getTestDF
     val result = model.transform(testDF)
@@ -93,7 +93,7 @@ class JanusForMultiModalTestSpec extends AnyFlatSpec {
     reshape3D(data, depth, rows, cols) shouldBe expected
   }
 
-  it should "generate images when generate image mode is set to true" taggedAs SlowTest in {
+  it should "generate images when generate image mode is set to true" taggedAs (SlowTest, OpenVINO, Generation, Mixed) in {
     model.stages.last.asInstanceOf[JanusForMultiModal].setImageGenerateMode(true)
     model.stages.last.asInstanceOf[JanusForMultiModal].setRandomSeed(123467L)
     model.stages.last.asInstanceOf[JanusForMultiModal].setNumOfParallelImages(1)

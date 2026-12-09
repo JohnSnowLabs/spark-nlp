@@ -25,6 +25,9 @@ class QwenTransformerTextGenerationTestSpec(unittest.TestCase):
     def setUp(self):
         self.spark = SparkContextForTest.spark
 
+    @pytest.mark.openvino
+    @pytest.mark.generation
+    @pytest.mark.text
     def runTest(self):
         data = self.spark.createDataFrame([
             [1, """system\nYou are a helpful assistant.\nuser\nGive me a short introduction to large language model.\nassistant\n""".strip().replace("\n", " ")]]).toDF("id", "text")

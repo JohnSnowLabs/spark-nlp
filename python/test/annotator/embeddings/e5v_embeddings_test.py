@@ -27,6 +27,9 @@ class E5VEmbeddingsTestSpec(unittest.TestCase):
         self.spark = SparkContextForTest.spark
         self.images_path = "file://"+os.getcwd() + "/../src/test/resources/image/"
 
+    @pytest.mark.openvino
+    @pytest.mark.embeddings
+    @pytest.mark.mixed
     def test_image_and_text_embedding(self):
         # Simulate image+text embedding (requires actual image files for full test)
         image_folder = os.environ.get("E5V_IMAGE_TEST_FOLDER", self.images_path)
@@ -44,6 +47,9 @@ class E5VEmbeddingsTestSpec(unittest.TestCase):
         results = pipeline.fit(test_df).transform(test_df)
         results.select("e5v.embeddings").show(truncate=True)
 
+    @pytest.mark.openvino
+    @pytest.mark.embeddings
+    @pytest.mark.mixed
     def test_text_only_embedding(self):
         # Simulate text-only embedding using emptyImageRow and imageSchema
         from sparknlp.util import EmbeddingsDataFrameUtils

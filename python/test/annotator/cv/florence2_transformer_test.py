@@ -53,41 +53,77 @@ class Florence2TransformerTest(Florence2TransformerTestSetup, unittest.TestCase)
             if "florence2_postprocessed_raw" in row["answer"][0].metadata:
                 print("florence2_postprocessed_raw:", row["answer"][0].metadata["florence2_postprocessed_raw"])
 
+    @pytest.mark.openvino
+    @pytest.mark.generation
+    @pytest.mark.mixed
     def test_ocr(self):
         self.run_task(self.ocr_image, "<OCR>")
 
+    @pytest.mark.openvino
+    @pytest.mark.generation
+    @pytest.mark.mixed
     def test_ocr_with_region(self):
         self.run_task(self.ocr_image, "<OCR_WITH_REGION>")
 
+    @pytest.mark.openvino
+    @pytest.mark.generation
+    @pytest.mark.mixed
     def test_captioning(self):
         for prompt in ["<CAPTION>", "<DETAILED_CAPTION>", "<MORE_DETAILED_CAPTION>"]:
             self.run_task(self.car_image, prompt)
 
+    @pytest.mark.openvino
+    @pytest.mark.extraction
+    @pytest.mark.mixed
     def test_object_detection_and_dense_region_caption(self):
         for prompt in ["<OD>", "<DENSE_REGION_CAPTION>"]:
             self.run_task(self.car_image, prompt)
 
+    @pytest.mark.openvino
+    @pytest.mark.extraction
+    @pytest.mark.mixed
     def test_region_proposal(self):
         self.run_task(self.car_image, "<REGION_PROPOSAL>")
 
+    @pytest.mark.openvino
+    @pytest.mark.extraction
+    @pytest.mark.mixed
     def test_phrase_grounding(self):
         self.run_task(self.car_image, "<CAPTION_TO_PHRASE_GROUNDING> car")
 
+    @pytest.mark.openvino
+    @pytest.mark.extraction
+    @pytest.mark.mixed
     def test_referring_expression_segmentation(self):
         self.run_task(self.car_image, "<REFERRING_EXPRESSION_SEGMENTATION> car")
 
+    @pytest.mark.openvino
+    @pytest.mark.extraction
+    @pytest.mark.mixed
     def test_region_to_segmentation(self):
         self.run_task(self.car_image, "<REGION_TO_SEGMENTATION> region1")
 
+    @pytest.mark.openvino
+    @pytest.mark.extraction
+    @pytest.mark.mixed
     def test_open_vocabulary_detection(self):
         self.run_task(self.car_image, "<OPEN_VOCABULARY_DETECTION> car")
 
+    @pytest.mark.openvino
+    @pytest.mark.classification
+    @pytest.mark.mixed
     def test_region_to_category(self):
         self.run_task(self.car_image, "<REGION_TO_CATEGORY> region1")
 
+    @pytest.mark.openvino
+    @pytest.mark.generation
+    @pytest.mark.mixed
     def test_region_to_description(self):
         self.run_task(self.car_image, "<REGION_TO_DESCRIPTION> region1")
 
+    @pytest.mark.openvino
+    @pytest.mark.generation
+    @pytest.mark.mixed
     def test_region_to_ocr(self):
         self.run_task(self.ocr_image, "<REGION_TO_OCR> region1")
 

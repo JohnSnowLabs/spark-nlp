@@ -53,6 +53,9 @@ class Reader2ImageIntegrationVLMTest(unittest.TestCase):
         self.empty_df = spark.createDataFrame([], "string").toDF("text")
         self.files_dir = f"{os.getcwd()}/../src/test/resources/reader/email"
 
+    @pytest.mark.openvino
+    @pytest.mark.ingestion
+    @pytest.mark.mixed
     def runTest(self):
         reader2image = Reader2Image() \
             .setContentPath(self.files_dir) \
