@@ -31,6 +31,9 @@ class MiniLMEmbeddingsTestSpec(unittest.TestCase):
             .setInputCols(["documents"]) \
             .setOutputCol("minilm")
 
+    @pytest.mark.openvino
+    @pytest.mark.embeddings
+    @pytest.mark.text
     def runTest(self):
         data = self.spark.createDataFrame([
             [1, "This is a sample sentence for embedding generation."],

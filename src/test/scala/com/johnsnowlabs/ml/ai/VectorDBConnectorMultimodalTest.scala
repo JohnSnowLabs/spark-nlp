@@ -17,7 +17,7 @@
 package com.johnsnowlabs.ml.ai
 
 import com.johnsnowlabs.nlp.AnnotatorType.{DOCUMENT, IMAGE, SENTENCE_EMBEDDINGS}
-import com.johnsnowlabs.tags.{FastTest, SlowTest}
+import com.johnsnowlabs.tags.{Embeddings, FastTest, Mixed, OpenVINO, SlowTest}
 import org.apache.spark.ml.Pipeline
 import org.apache.spark.sql.SparkSession
 import org.apache.spark.sql.types._
@@ -133,7 +133,7 @@ class VectorDBConnectorMultimodalTest extends AnyFlatSpec {
     assert(connector.getIndexName === "my-multimodal-index")
   }
 
-  "VectorDBConnector in image mode" should "index image embeddings from E5VEmbeddings end-to-end" taggedAs SlowTest in {
+  "VectorDBConnector in image mode" should "index image embeddings from E5VEmbeddings end-to-end" taggedAs (SlowTest, OpenVINO, Embeddings, Mixed) in {
     import com.johnsnowlabs.nlp.base.ImageAssembler
     import com.johnsnowlabs.nlp.embeddings.E5VEmbeddings
 
