@@ -19,7 +19,15 @@ package com.johnsnowlabs.nlp.annotators.cv
 import com.johnsnowlabs.nlp.base.LightPipeline
 import com.johnsnowlabs.nlp.util.io.ResourceHelper
 import com.johnsnowlabs.nlp.{Annotation, AssertAnnotations, ImageAssembler}
-import com.johnsnowlabs.tags.{FastTest, SlowTest}
+import com.johnsnowlabs.tags.{
+  Classification,
+  Extraction,
+  FastTest,
+  Generation,
+  Mixed,
+  OpenVINO,
+  SlowTest
+}
 import org.apache.spark.ml.Pipeline
 import org.apache.spark.sql.DataFrame
 import org.apache.spark.sql.functions.lit
@@ -31,7 +39,7 @@ class Florence2TransformerTestSpec extends AnyFlatSpec {
 
   lazy val model = getFlorence2TransformerPipelineModel
 
-  "Florence2Transformer" should "answer a question for a given image" taggedAs SlowTest in {
+  "Florence2Transformer" should "answer a question for a given image" taggedAs (SlowTest, OpenVINO, Generation, Mixed) in {
 
     val testDF = getTestDF
     val result = model.transform(testDF)
@@ -172,7 +180,7 @@ class Florence2TransformerTestSpec extends AnyFlatSpec {
 
   }
 
-  it should "run OCR task (<OCR>)" taggedAs SlowTest in {
+  it should "run OCR task (<OCR>)" taggedAs (SlowTest, OpenVINO, Generation, Mixed) in {
     val lightPipeline = new LightPipeline(model)
     val imagePath = "src/test/resources/images/ocr_sample.jpg"
     val result = lightPipeline.fullAnnotateImage(imagePath, "<OCR>")
@@ -193,7 +201,7 @@ class Florence2TransformerTestSpec extends AnyFlatSpec {
     assert(answer.result.nonEmpty)
   }
 
-  it should "run OCR with region task (<OCR_WITH_REGION>)" taggedAs SlowTest in {
+  it should "run OCR with region task (<OCR_WITH_REGION>)" taggedAs (SlowTest, OpenVINO, Generation, Mixed) in {
     val lightPipeline = new LightPipeline(model)
     val imagePath = "src/test/resources/images/ocr_sample.jpg"
     val result = lightPipeline.fullAnnotateImage(imagePath, "<OCR_WITH_REGION>")
@@ -214,7 +222,7 @@ class Florence2TransformerTestSpec extends AnyFlatSpec {
     assert(answer.result.nonEmpty)
   }
 
-  it should "run image captioning tasks (<CAPTION>, <DETAILED_CAPTION>, <MORE_DETAILED_CAPTION>)" taggedAs SlowTest in {
+  it should "run image captioning tasks (<CAPTION>, <DETAILED_CAPTION>, <MORE_DETAILED_CAPTION>)" taggedAs (SlowTest, OpenVINO, Generation, Mixed) in {
     val lightPipeline = new LightPipeline(model)
     val imagePath = "src/test/resources/images/car.jpg"
     val prompts = Seq("<CAPTION>", "<DETAILED_CAPTION>", "<MORE_DETAILED_CAPTION>")
@@ -239,7 +247,7 @@ class Florence2TransformerTestSpec extends AnyFlatSpec {
     }
   }
 
-  it should "run object detection (<OD>) and dense region caption (<DENSE_REGION_CAPTION>)" taggedAs SlowTest in {
+  it should "run object detection (<OD>) and dense region caption (<DENSE_REGION_CAPTION>)" taggedAs (SlowTest, OpenVINO, Extraction, Mixed) in {
     val lightPipeline = new LightPipeline(model)
     val imagePath = "src/test/resources/images/car.jpg"
     val prompts = Seq("<OD>", "<DENSE_REGION_CAPTION>")
@@ -264,7 +272,7 @@ class Florence2TransformerTestSpec extends AnyFlatSpec {
     }
   }
 
-  it should "run region proposal (<REGION_PROPOSAL>)" taggedAs SlowTest in {
+  it should "run region proposal (<REGION_PROPOSAL>)" taggedAs (SlowTest, OpenVINO, Extraction, Mixed) in {
     val lightPipeline = new LightPipeline(model)
     val imagePath = "src/test/resources/images/car.jpg"
     val result = lightPipeline.fullAnnotateImage(imagePath, "<REGION_PROPOSAL>")
@@ -285,7 +293,7 @@ class Florence2TransformerTestSpec extends AnyFlatSpec {
     assert(answer.result.nonEmpty)
   }
 
-  it should "run phrase grounding (<CAPTION_TO_PHRASE_GROUNDING> car)" taggedAs SlowTest in {
+  it should "run phrase grounding (<CAPTION_TO_PHRASE_GROUNDING> car)" taggedAs (SlowTest, OpenVINO, Extraction, Mixed) in {
     val lightPipeline = new LightPipeline(model)
     val imagePath = "src/test/resources/images/car.jpg"
     val result = lightPipeline.fullAnnotateImage(imagePath, "<CAPTION_TO_PHRASE_GROUNDING> car")
@@ -306,7 +314,7 @@ class Florence2TransformerTestSpec extends AnyFlatSpec {
     assert(answer.result.nonEmpty)
   }
 
-  it should "run referring expression segmentation (<REFERRING_EXPRESSION_SEGMENTATION> car)" taggedAs SlowTest in {
+  it should "run referring expression segmentation (<REFERRING_EXPRESSION_SEGMENTATION> car)" taggedAs (SlowTest, OpenVINO, Extraction, Mixed) in {
     val lightPipeline = new LightPipeline(model)
     val imagePath = "src/test/resources/images/car.jpg"
     val result =
@@ -328,7 +336,7 @@ class Florence2TransformerTestSpec extends AnyFlatSpec {
     assert(answer.result.nonEmpty)
   }
 
-  it should "run region to segmentation (<REGION_TO_SEGMENTATION> region1)" taggedAs SlowTest in {
+  it should "run region to segmentation (<REGION_TO_SEGMENTATION> region1)" taggedAs (SlowTest, OpenVINO, Extraction, Mixed) in {
     val lightPipeline = new LightPipeline(model)
     val imagePath = "src/test/resources/images/car.jpg"
     val result = lightPipeline.fullAnnotateImage(imagePath, "<REGION_TO_SEGMENTATION> region1")
@@ -349,7 +357,7 @@ class Florence2TransformerTestSpec extends AnyFlatSpec {
     assert(answer.result.nonEmpty)
   }
 
-  it should "run open vocabulary detection (<OPEN_VOCABULARY_DETECTION> car)" taggedAs SlowTest in {
+  it should "run open vocabulary detection (<OPEN_VOCABULARY_DETECTION> car)" taggedAs (SlowTest, OpenVINO, Extraction, Mixed) in {
     val lightPipeline = new LightPipeline(model)
     val imagePath = "src/test/resources/images/car.jpg"
     val result = lightPipeline.fullAnnotateImage(imagePath, "<OPEN_VOCABULARY_DETECTION> car")
@@ -370,7 +378,7 @@ class Florence2TransformerTestSpec extends AnyFlatSpec {
     assert(answer.result.nonEmpty)
   }
 
-  it should "run region to category (<REGION_TO_CATEGORY> region1)" taggedAs SlowTest in {
+  it should "run region to category (<REGION_TO_CATEGORY> region1)" taggedAs (SlowTest, OpenVINO, Classification, Mixed) in {
     val lightPipeline = new LightPipeline(model)
     val imagePath = "src/test/resources/images/car.jpg"
     val result = lightPipeline.fullAnnotateImage(imagePath, "<REGION_TO_CATEGORY> region1")
@@ -391,7 +399,7 @@ class Florence2TransformerTestSpec extends AnyFlatSpec {
     assert(answer.result.nonEmpty)
   }
 
-  it should "run region to description (<REGION_TO_DESCRIPTION> region1)" taggedAs SlowTest in {
+  it should "run region to description (<REGION_TO_DESCRIPTION> region1)" taggedAs (SlowTest, OpenVINO, Generation, Mixed) in {
     val lightPipeline = new LightPipeline(model)
     val imagePath = "src/test/resources/images/car.jpg"
     val result = lightPipeline.fullAnnotateImage(imagePath, "<REGION_TO_DESCRIPTION> region1")
@@ -412,7 +420,7 @@ class Florence2TransformerTestSpec extends AnyFlatSpec {
     assert(answer.result.nonEmpty)
   }
 
-  it should "run region to OCR (<REGION_TO_OCR> region1)" taggedAs SlowTest in {
+  it should "run region to OCR (<REGION_TO_OCR> region1)" taggedAs (SlowTest, OpenVINO, Generation, Mixed) in {
     val lightPipeline = new LightPipeline(model)
     val imagePath = "src/test/resources/images/ocr_sample.jpg"
     val result = lightPipeline.fullAnnotateImage(imagePath, "<REGION_TO_OCR> region1")
@@ -441,9 +449,7 @@ class Florence2TransformerTestSpec extends AnyFlatSpec {
       .setOutputCol("image_assembler")
 
     val loadModel = Florence2Transformer
-      .loadSavedModel(
-        "/mnt/research/Projects/ModelZoo/Florence2/models/int4/microsoft/Florence-2-base-ft",
-        ResourceHelper.spark)
+      .pretrained()
       .setInputCols("image_assembler")
       .setOutputCol("answer")
       .setMaxOutputLength(50)
