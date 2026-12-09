@@ -19,7 +19,7 @@ import com.johnsnowlabs.nlp.annotators.SparkSessionTest
 import com.johnsnowlabs.nlp.annotators.cv.{Qwen2VLTransformer, SmolVLMTransformer}
 import com.johnsnowlabs.nlp.annotators.seq2seq.AutoGGUFVisionModel
 import com.johnsnowlabs.nlp.{AnnotationImage, AnnotatorType, AssertAnnotations}
-import com.johnsnowlabs.tags.{FastTest, SlowTest}
+import com.johnsnowlabs.tags.{FastTest, Ingestion, Mixed, OpenVINO, SlowTest}
 import org.apache.spark.ml.Pipeline
 import org.apache.spark.sql.functions.{col, explode}
 import org.scalatest.flatspec.AnyFlatSpec
@@ -368,7 +368,7 @@ class Reader2ImageTest extends AnyFlatSpec with SparkSessionTest {
     }
   }
 
-  it should "read a directory of mixed files and integrate with VLM models" taggedAs SlowTest in {
+  it should "read a directory of mixed files and integrate with VLM models" taggedAs (SlowTest, OpenVINO, Ingestion, Mixed) in {
     // This pipeline requires 29GB of RAM to run
     val reader2Image = new Reader2Image()
       .setContentPath(filesDirectory)
@@ -392,7 +392,7 @@ class Reader2ImageTest extends AnyFlatSpec with SparkSessionTest {
     assert(!resultDf.isEmpty)
   }
 
-  it should "add different user instructions to the prompt" taggedAs SlowTest in {
+  it should "add different user instructions to the prompt" taggedAs (SlowTest, OpenVINO, Ingestion, Mixed) in {
     val reader2Doc = new Reader2Image()
       .setContentPath(emailDirectory)
       .setOutputCol("image")
@@ -419,7 +419,7 @@ class Reader2ImageTest extends AnyFlatSpec with SparkSessionTest {
     assert(!resultDf.isEmpty)
   }
 
-  it should "work with SmolVLMTransformer" taggedAs SlowTest in {
+  it should "work with SmolVLMTransformer" taggedAs (SlowTest, OpenVINO, Ingestion, Mixed) in {
     val reader2Doc = new Reader2Image()
       .setContentPath(emailDirectory)
       .setOutputCol("image")
@@ -447,7 +447,7 @@ class Reader2ImageTest extends AnyFlatSpec with SparkSessionTest {
     assert(!resultDf.isEmpty)
   }
 
-  it should "infer for word files" taggedAs SlowTest in {
+  it should "infer for word files" taggedAs (SlowTest, OpenVINO, Ingestion, Mixed) in {
     val reader2Doc = new Reader2Image()
       .setContentPath(s"$wordDirectory/contains-pictures.docx")
       .setOutputCol("image")
@@ -475,7 +475,7 @@ class Reader2ImageTest extends AnyFlatSpec with SparkSessionTest {
     assert(!resultDf.isEmpty)
   }
 
-  it should "infer for raw image files" taggedAs SlowTest in {
+  it should "infer for raw image files" taggedAs (SlowTest, OpenVINO, Ingestion, Mixed) in {
     val reader2Image = new Reader2Image()
       .setContentPath(s"$imageDirectory/SwitzerlandAlps.jpg")
       .setOutputCol("image")
@@ -502,7 +502,7 @@ class Reader2ImageTest extends AnyFlatSpec with SparkSessionTest {
     assert(!resultDf.isEmpty)
   }
 
-  it should "set custom prompt" taggedAs SlowTest in {
+  it should "set custom prompt" taggedAs (SlowTest, OpenVINO, Ingestion, Mixed) in {
     val customPrompt =
       """
         |<|im_start|>system
@@ -539,7 +539,7 @@ class Reader2ImageTest extends AnyFlatSpec with SparkSessionTest {
     assert(!resultDf.isEmpty)
   }
 
-  it should "work with exception column" taggedAs SlowTest in {
+  it should "work with exception column" taggedAs (SlowTest, OpenVINO, Ingestion, Mixed) in {
     val reader2Doc = new Reader2Image()
       .setContentPath(unsupportedFiles)
       .setOutputCol("image")
@@ -618,7 +618,7 @@ class Reader2ImageTest extends AnyFlatSpec with SparkSessionTest {
     }
   }
 
-  it should "integrate PDF images output with VLM models" taggedAs SlowTest in {
+  it should "integrate PDF images output with VLM models" taggedAs (SlowTest, OpenVINO, Ingestion, Mixed) in {
     val sourceFile = "pdf-with-2images.pdf"
     val reader2Image = new Reader2Image()
       .setContentPath(s"$pdfDirectory/$sourceFile")
@@ -643,7 +643,7 @@ class Reader2ImageTest extends AnyFlatSpec with SparkSessionTest {
     assert(!resultDf.isEmpty)
   }
 
-  it should "integrate images output with VLM models" taggedAs SlowTest in {
+  it should "integrate images output with VLM models" taggedAs (SlowTest, OpenVINO, Ingestion, Mixed) in {
     val sourceFile = "SwitzerlandAlps.jpg"
     val reader2Image = new Reader2Image()
       .setContentPath(s"$imageDirectory/$sourceFile")
