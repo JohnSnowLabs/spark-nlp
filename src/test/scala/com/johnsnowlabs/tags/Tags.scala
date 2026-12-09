@@ -25,6 +25,7 @@ object SlowTest extends Tag("com.johnsnowlabs.tags.SlowTest")
 // Engine tags name every engine a case needs, helper models included.
 object ONNX extends Tag("com.johnsnowlabs.tags.ONNX")
 object TensorFlow extends Tag("com.johnsnowlabs.tags.TensorFlow")
+object OpenVINO extends Tag("com.johnsnowlabs.tags.OpenVINO")
 object Embeddings extends Tag("com.johnsnowlabs.tags.Embeddings")
 object Classification extends Tag("com.johnsnowlabs.tags.Classification")
 object Extraction extends Tag("com.johnsnowlabs.tags.Extraction")
@@ -37,6 +38,7 @@ object TextProcessing extends Tag("com.johnsnowlabs.tags.TextProcessing")
 object Text extends Tag("com.johnsnowlabs.tags.Text")
 object Vision extends Tag("com.johnsnowlabs.tags.Vision")
 object Audio extends Tag("com.johnsnowlabs.tags.Audio")
+object Mixed extends Tag("com.johnsnowlabs.tags.Mixed")
 object ResourceIntensiveTest extends Tag("com.johnsnowlabs.tags.ResourceIntensiveTest")
 
 object TestTaxonomy {
@@ -45,6 +47,7 @@ object TestTaxonomy {
     SlowTest,
     ONNX,
     TensorFlow,
+    OpenVINO,
     Embeddings,
     Classification,
     Extraction,
@@ -57,6 +60,7 @@ object TestTaxonomy {
     Text,
     Vision,
     Audio,
+    Mixed,
     ResourceIntensiveTest).map(tag => tag.name.split('.').last -> tag).toMap
 
   /** Accept Scala tag names and the Python marker vocabulary used by teammates. */
@@ -65,6 +69,7 @@ object TestTaxonomy {
     "slow" -> SlowTest,
     "onnx" -> ONNX,
     "tensorflow" -> TensorFlow,
+    "openvino" -> OpenVINO,
     "embeddings" -> Embeddings,
     "classification" -> Classification,
     "extraction" -> Extraction,
@@ -77,5 +82,6 @@ object TestTaxonomy {
     "text" -> Text,
     "vision" -> Vision,
     "audio" -> Audio,
+    "mixed" -> Mixed,
     "resource_intensive" -> ResourceIntensiveTest)
 }
