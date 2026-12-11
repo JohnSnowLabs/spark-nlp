@@ -1,6 +1,7 @@
 package com.johnsnowlabs.nlp.annotators.audio
 
 import com.johnsnowlabs.ml.ai.util.Diarization.{RTTMExporter, RTTMSegment}
+import com.johnsnowlabs.nlp.pretrained.PythonResourceDownloader
 import com.johnsnowlabs.nlp.util.io.ResourceHelper
 import com.johnsnowlabs.nlp.{Annotation, AnnotationAudio, AnnotatorType, AudioAssembler}
 import com.johnsnowlabs.tags.{FastTest, SlowTest}
@@ -678,8 +679,8 @@ class SpeakerDiarizerTest extends AnyFlatSpec with SpeakerDiarizerTestFixtures {
   */
 trait SpeakerDiarizerTestFixtures extends ScratchAudioTestFixtures { this: AnyFlatSpec =>
 
-  protected val pkgPath: String = s"$scratch/models/spark_nlp_pkg"
-  protected val whisperPkgPath: String = s"$scratch/models/whisper_pkg"
+  protected lazy val pkgPath: String = s"$scratch/models/spark_nlp_pkg"
+  protected lazy val whisperPkgPath: String = s"$scratch/models/whisper_pkg"
   protected val spark = ResourceHelper.spark
 
   protected def freshDiarizer(): SpeakerDiarizer =
@@ -792,6 +793,10 @@ trait SpeakerDiarizerTestFixtures extends ScratchAudioTestFixtures { this: AnyFl
 
 /** Parameter checks that need no model files, so they run in CI. */
 class SpeakerDiarizerParamsTest extends AnyFlatSpec {
+
+  "SpeakerDiarizer" should "be registered in the downloader, so Python pretrained() can load it" taggedAs FastTest in {
+    assert(PythonResourceDownloader.keyToReader.get("SpeakerDiarizer").contains(SpeakerDiarizer))
+  }
 
   "SpeakerDiarizer params" should "reject out-of-range values as soon as they are set" taggedAs FastTest in {
     val d = new SpeakerDiarizer()

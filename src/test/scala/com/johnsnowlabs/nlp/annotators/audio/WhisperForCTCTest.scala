@@ -261,7 +261,7 @@ trait WhisperForCTCBehaviors { this: AnyFlatSpec =>
 
 class WhisperForCTCRepetitionParamsSpec extends AnyFlatSpec with ScratchAudioTestFixtures {
 
-  private val whisperPkgPath = s"$scratch/models/whisper_pkg"
+  private lazy val whisperPkgPath = s"$scratch/models/whisper_pkg"
   private val spark = ResourceHelper.spark
 
   private def freshModel(): WhisperForCTC =
@@ -321,7 +321,7 @@ class WhisperForCTCRepetitionParamsSpec extends AnyFlatSpec with ScratchAudioTes
 
 class WhisperForCTCOutputTimestampsSpec extends AnyFlatSpec with ScratchAudioTestFixtures {
 
-  private val whisperPkgPath = s"$scratch/models/whisper_pkg"
+  private lazy val whisperPkgPath = s"$scratch/models/whisper_pkg"
   private val spark = ResourceHelper.spark
 
   private def freshModel(): WhisperForCTC =

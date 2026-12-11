@@ -17,7 +17,12 @@
 package com.johnsnowlabs.nlp.pretrained
 
 import com.johnsnowlabs.nlp.annotators._
-import com.johnsnowlabs.nlp.annotators.audio.{HubertForCTC, Wav2Vec2ForCTC, WhisperForCTC}
+import com.johnsnowlabs.nlp.annotators.audio.{
+  HubertForCTC,
+  SpeakerDiarizer,
+  Wav2Vec2ForCTC,
+  WhisperForCTC
+}
 import com.johnsnowlabs.nlp.annotators.classifier.dl._
 import com.johnsnowlabs.nlp.annotators.coref.SpanBertCorefModel
 import com.johnsnowlabs.nlp.annotators.cv._
@@ -682,6 +687,7 @@ object PythonResourceDownloader {
     "Wav2Vec2ForCTC" -> Wav2Vec2ForCTC,
     "HubertForCTC" -> HubertForCTC,
     "WhisperForCTC" -> WhisperForCTC,
+    "SpeakerDiarizer" -> SpeakerDiarizer,
     "CamemBertForTokenClassification" -> CamemBertForTokenClassification,
     "TableAssembler" -> TableAssembler,
     "TapasForQuestionAnswering" -> TapasForQuestionAnswering,

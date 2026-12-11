@@ -36,8 +36,8 @@ trait AudioTestFixtures {
   * specs that load pretrained models from local disk instead of the model hub.
   */
 trait ScratchAudioTestFixtures extends AudioTestFixtures {
-  protected val scratch: String = sys.env("SPARKNLP_SPEAKER_DIARIZER_TEST_SCRATCH")
-  protected val td: String = s"$scratch/models/testdata"
+  protected lazy val scratch: String = sys.env("SPARKNLP_SPEAKER_DIARIZER_TEST_SCRATCH")
+  protected lazy val td: String = s"$scratch/models/testdata"
 
   protected def audio(name: String): Array[Float] = loadFloats(s"$td/${name}_floats.txt")
   protected def text(anns: Seq[Annotation]): String = anns.map(_.result).mkString(" ")
