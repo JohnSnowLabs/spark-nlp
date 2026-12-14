@@ -161,7 +161,21 @@ object SpeakerClustering {
     val (seedIndices, shortIndices) = {
       val (seeds, short) =
         turns.indices.partition(i => turns(i).endMs - turns(i).beginMs >= minSeedDurationMs)
-      if (seeds.isEmpty) (short, Seq.empty) else (seeds, short)
+      if (seeds.isEmpty) (short, Seq.empty)
+      else
+        numSpeakers match {
+          // An exact count needs a seed for every voice, and someone who only gives short replies
+          // has none. So when the long turns hold fewer voices than asked for, the short turns
+          // unlike all of them join in.
+          case Some(target)
+              if forceExactCount && short.nonEmpty &&
+                cluster(seeds.map(turns), threshold = threshold)._2.centroids.length < target =>
+            val (others, same) = short.partition(i =>
+              seeds.forall(s =>
+                cosineDistance(turns(i).embedding, turns(s).embedding) > threshold))
+            ((seeds ++ others).sorted, same)
+          case _ => (seeds, short)
+        }
     }
     seedIndices.foreach { idx =>
       clusters += WorkingCluster(

@@ -261,6 +261,8 @@ class SpeakerDiarizerParamsTestSpec(unittest.TestCase):
         turns = [Annotation("speaker", 0, 6286, "SPEAKER_00", {"confidence": "0.9644"}, []),
                  Annotation("speaker", 7335, 11354, "SPEAKER_01", {}, [])]
         rttm = SpeakerDiarizer.toRTTM(turns, "rec_1")
+        failed = Annotation("speaker", 6286, 7335, "UNKNOWN", {"error": "embedding_failed"}, [])
+        self.assertEqual(SpeakerDiarizer.toRTTM(turns + [failed], "rec_1"), rttm)
         self.assertEqual(rttm,
                          "SPEAKER rec_1 1 0.000 6.286 <NA> <NA> SPEAKER_00 <NA> <NA>\n"
                          "SPEAKER rec_1 1 7.335 4.019 <NA> <NA> SPEAKER_01 <NA> <NA>")

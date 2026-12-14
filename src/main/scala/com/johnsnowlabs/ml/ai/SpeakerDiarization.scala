@@ -138,17 +138,27 @@ private[johnsnowlabs] class SpeakerDiarization(
       forceExactSpeakerCount = true,
       priorState = ClusterState.empty,
       includeOverlappedSpeakers = false)
+    val clean = batchAudio.map(a => a.copy(result = finiteSamples(a.result)))
     val gated =
-      if (options.crosstalkThresholdDb <= 0) batchAudio
-      else
-        batchAudio.zip(batchAudio.reverse).map { case (audio, other) =>
-          audio.copy(result = SpeakerDiarization
-            .muteCrosstalk(
-              audio.result,
-              other.result,
-              samplingRate,
-              options.crosstalkThresholdDb))
+      if (options.crosstalkThresholdDb <= 0) clean
+      else {
+        // Loud is not enough to gate on: hold music or line noise would erase a quiet voice.
+        // Only the spans matter here, so the voiceprint model is stubbed out.
+        val speech = clean.map(a =>
+          segmentAndEmbed(
+            a.result,
+            oneSpeaker.copy(minDurationOnSeconds = 0f),
+            _ => Array(0f)).turns
+            .map(t => (t.beginMs, t.endMs)))
+        clean.indices.map { c =>
+          clean(c).copy(result = SpeakerDiarization.muteCrosstalk(
+            clean(c).result,
+            clean(1 - c).result,
+            samplingRate,
+            options.crosstalkThresholdDb,
+            speech(1 - c)))
         }
+      }
     val perChannel = gated.zipWithIndex.map { case (audio, channelIdx) =>
       val turns =
         if (audio.result.isEmpty) Seq.empty[Annotation]
@@ -191,20 +201,24 @@ private[johnsnowlabs] class SpeakerDiarization(
       // Start sample and per-frame speaker slots of each window, for includeOverlappedSpeakers.
       windows: Seq[(Int, Array[Int])] = Seq.empty)
 
+  /** A single NaN or Infinity spreads through every model window it lands in: 200 NaN samples in
+    * a minute of speech used to turn the whole minute into one unusable turn.
+    */
+  private def finiteSamples(samples: Array[Float]): Array[Float] = {
+    val badSamples = samples.count(v => v.isNaN || v.isInfinite)
+    if (badSamples == 0) samples
+    else {
+      logger.warn(s"Replacing $badSamples NaN/Infinity audio sample(s) with silence")
+      samples.map(v => if (v.isNaN || v.isInfinite) 0f else v)
+    }
+  }
+
   private def diarizeSingleClip(
       annotationAudio: AnnotationAudio,
       options: DiarizationOptions,
       priorState: ClusterState): (Seq[Annotation], ClusterState) = {
 
-    // A single NaN or Infinity spreads through every model window it lands in: 200 NaN
-    // samples in a minute of speech used to turn the whole minute into one unusable turn.
-    val badSamples = annotationAudio.result.count(v => v.isNaN || v.isInfinite)
-    val samples =
-      if (badSamples == 0) annotationAudio.result
-      else {
-        logger.warn(s"Replacing $badSamples NaN/Infinity audio sample(s) with silence")
-        annotationAudio.result.map(v => if (v.isNaN || v.isInfinite) 0f else v)
-      }
+    val samples = finiteSamples(annotationAudio.result)
     val collected = segmentAndEmbed(samples, options)
 
     val (clustered, state) = SpeakerClustering.cluster(
@@ -350,7 +364,13 @@ private[johnsnowlabs] class SpeakerDiarization(
     }
     val windowSize = math.max(1, (options.windowDurationSeconds * samplingRate).toInt)
     SpeakerDiarization
-      .secondSpeakerRuns(windows, primary, labels.length, cell, windowSize)
+      .secondSpeakerRuns(
+        windows,
+        primary,
+        labels.length,
+        cell,
+        windowSize,
+        minCells = math.ceil(options.minDurationOnSeconds * samplingRate / cell).toInt)
       .map { case (from, to, label, share) =>
         new Annotation(
           annotatorType = AnnotatorType.SPEAKER,
@@ -374,7 +394,8 @@ private[johnsnowlabs] class SpeakerDiarization(
     */
   private def segmentAndEmbed(
       samples: Array[Float],
-      options: DiarizationOptions): CollectedTurns = {
+      options: DiarizationOptions,
+      embed: Array[Float] => Array[Float] = runEmbeddingModel): CollectedTurns = {
 
     val windowSize = math.max(1, (options.windowDurationSeconds * samplingRate).toInt)
     val stepSize = math.max(1, (options.stepDurationSeconds * samplingRate).toInt)
@@ -514,7 +535,7 @@ private[johnsnowlabs] class SpeakerDiarization(
       // blips are threshold flicker, not speech turns; reporting them as embedding failures
       // would be misleading.
       if (clip.length >= samplingRate * 105 / 1000) {
-        val embedding = runEmbeddingModel(cropToMaxSeconds(clip, options.maxEmbeddingClipSeconds))
+        val embedding = embed(cropToMaxSeconds(clip, options.maxEmbeddingClipSeconds))
         val beginMs = toMillis(startSample.toLong)
         val endMs = toMillis(endSample.toLong)
         if (embedding.nonEmpty) {
@@ -823,7 +844,8 @@ private[johnsnowlabs] object SpeakerDiarization {
       primary: Array[Int],
       numLabels: Int,
       cell: Int,
-      windowSize: Int): Seq[(Int, Int, Int, Double)] = {
+      windowSize: Int,
+      minCells: Int = 0): Seq[(Int, Int, Int, Double)] = {
     val numCells = primary.length
     val coverage = new Array[Int](numCells)
     val twoVoices = new Array[Int](numCells)
@@ -874,7 +896,7 @@ private[johnsnowlabs] object SpeakerDiarization {
       val begin = c
       while (c < numCells && second(c) == label) c += 1
       // Under 100ms is flicker between windows, not someone talking.
-      if (label >= 0 && c - begin >= 10) {
+      if (label >= 0 && c - begin >= math.max(10, minCells)) {
         val share =
           (begin until c).map(i => votes(label)(i).toDouble / twoVoices(i)).sum / (c - begin)
         runs += ((begin, c, label, share))
@@ -883,16 +905,20 @@ private[johnsnowlabs] object SpeakerDiarization {
     runs.toSeq
   }
 
-  /** Silences the parts of `channel` where `other` is more than `thresholdDb` louder. That is the
-    * other person leaking into this microphone, which the speech detector can't tell from speech:
-    * it is as sure of a voice 40dB down as of a loud one. Loudness is compared over 100ms, so
-    * that a quieter person talking at the same time keeps their words.
+  /** Silences the parts of `channel` where `other` is speaking and more than `thresholdDb`
+    * louder. That is the other person leaking into this microphone, which the speech detector
+    * can't tell from speech: it is as sure of a voice 40dB down as of a loud one. Loudness is
+    * compared over 100ms, so that a quieter person talking at the same time keeps their words.
+    *
+    * @param otherSpeechMs
+    *   begin and end of the speech detected on `other`
     */
   def muteCrosstalk(
       channel: Array[Float],
       other: Array[Float],
       samplingRate: Int,
-      thresholdDb: Float): Array[Float] = {
+      thresholdDb: Float,
+      otherSpeechMs: Seq[(Int, Int)]): Array[Float] = {
     val frame = math.max(1, samplingRate / 50)
     val numFrames = (channel.length + frame - 1) / frame
     def energy(x: Array[Float]): Array[Double] = Array.tabulate(numFrames) { f =>
@@ -906,11 +932,19 @@ private[johnsnowlabs] object SpeakerDiarization {
       sum
     }
     val (own, theirs) = (energy(channel), energy(other))
+    // A leak starts a little before the detector notices the voice and trails a little after.
+    val framesPerMs = samplingRate / 1000.0 / frame
+    val speaking = new Array[Boolean](numFrames)
+    otherSpeechMs.foreach { case (beginMs, endMs) =>
+      val from = math.max(0, ((beginMs - 200) * framesPerMs).toInt)
+      val to = math.min(numFrames, math.ceil((endMs + 200.0) * framesPerMs).toInt)
+      if (to > from) java.util.Arrays.fill(speaking, from, to, true)
+    }
     val ratio = math.pow(10, thresholdDb / 10.0)
     val muted = channel.clone()
     for (f <- 0 until numFrames) {
       val window = math.max(0, f - 2) until math.min(numFrames, f + 3)
-      if (window.map(own).sum * ratio < window.map(theirs).sum)
+      if (speaking(f) && window.map(own).sum * ratio < window.map(theirs).sum)
         java.util.Arrays.fill(muted, f * frame, math.min(muted.length, (f + 1) * frame), 0f)
     }
     muted

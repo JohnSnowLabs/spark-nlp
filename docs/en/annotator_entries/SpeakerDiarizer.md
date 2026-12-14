@@ -23,9 +23,10 @@ Two channel modes are supported, set with `setChannelMode`:
   channel (`SPEAKER_00` for the first column, `SPEAKER_01` for the second), with no clustering.
   A turn is flagged `overlap` when the other channel talks at the same time. Useful for
   call-center recordings with a dedicated channel per party. The other party usually leaks into
-  each channel a little, so a channel is silenced while the other is more than
-  `crosstalkThreshold` decibels (default `15`) louder. Lower it for louder leaks; raise it if a
-  much quieter party loses words while both talk. `0` turns it off.
+  each channel a little, so a channel is silenced while speech on the other is more than
+  `crosstalkThreshold` decibels (default `15`) louder. Hold music or line noise is not speech
+  and silences nothing. Lower it for louder leaks; raise it if a much quieter party loses words
+  while both talk. `0` turns it off.
 
 `useProfile` sets the expected number of speakers for a common kind of recording:
 `"call_center"` (1 to 2), `"meeting"` (2 to 12) or `"podcast"` (1 to 6). It changes only the
@@ -71,7 +72,7 @@ Each output annotation is one speaker turn: the label in `result` (`SPEAKER_00`,
 
 To score or share results in the standard RTTM format, `SpeakerDiarizer.toRTTM(turns, recordingId)`
 (Python) and `RTTMExporter.toRTTM(turns, recordingId)` (Scala) write one recording's turns as RTTM
-text.
+text, leaving out `UNKNOWN` entries.
 
 Transcripts are in English unless `setAsrLanguage` names the spoken language (e.g. `<|fr|>`):
 the bundled Whisper model's default prompt asks for English, so speech in another language

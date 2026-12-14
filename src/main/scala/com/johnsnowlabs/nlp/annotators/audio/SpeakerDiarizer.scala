@@ -291,16 +291,16 @@ class SpeakerDiarizer(override val uid: String)
   /** @group getParam */
   def getIncludeOverlappedSpeakers: Boolean = $(includeOverlappedSpeakers)
 
-  /** Stereo mode only: a channel is silenced while the other one is this many decibels louder
-    * (Default: `15`). Without it, the other person leaking into a microphone or phone line is
-    * taken for this channel's speaker. Lower it for louder leaks; raise it if someone much
+  /** Stereo mode only: a channel is silenced while speech on the other one is this many decibels
+    * louder (Default: `15`). Without it, the other person leaking into a microphone or phone line
+    * is taken for this channel's speaker. Lower it for louder leaks; raise it if someone much
     * quieter than the other side loses words while both talk. `0` turns it off.
     * @group param
     */
   val crosstalkThreshold = new FloatParam(
     this,
     "crosstalkThreshold",
-    "Stereo mode: silence a channel while the other is this many dB louder, 0 to turn off",
+    "Stereo mode: silence a channel while speech on the other is this many dB louder, 0 to turn off",
     ParamValidators.gtEq[Float](0))
 
   /** @group setParam */

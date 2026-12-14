@@ -177,6 +177,20 @@ class DiarizationUtilTestSpec extends AnyFlatSpec {
       result.map(_.speakerLabel) == Seq("SPEAKER_00", "SPEAKER_00", "SPEAKER_01", "SPEAKER_02"))
   }
 
+  it should "give a speaker who only says short things their own label when numSpeakers is exact" taggedAs FastTest in {
+    // One voice in two long halves that differ a little, another only in half-second replies.
+    val halfA = Array(0.95f, 0.3f, 0.0f, 0.0f)
+    val turns = Seq(
+      SpeakerTurn("a1", 0, 12000, speakerA),
+      SpeakerTurn("b1", 12000, 12500, speakerB),
+      SpeakerTurn("a2", 13000, 25000, halfA),
+      SpeakerTurn("b2", 25000, 25500, speakerB))
+    val (result, _) =
+      SpeakerClustering.cluster(turns, numSpeakers = Some(2), minSeedDurationMs = 1000)
+    assert(
+      result.map(_.speakerLabel) == Seq("SPEAKER_00", "SPEAKER_01", "SPEAKER_00", "SPEAKER_01"))
+  }
+
   it should "name the second speaker where the windows hear two people" taggedAs FastTest in {
     // Two windows of 1000 cells whose speaker slots are swapped between them.
     def window(first: Int, second: Int): (Int, Array[Int]) =
@@ -190,6 +204,17 @@ class DiarizationUtilTestSpec extends AnyFlatSpec {
       cell = 160,
       windowSize = 160000)
     assert(runs == Seq((400, 500, 1, 1.0)))
+    // The run lasts 100 cells, too short for a minDurationOn of 101.
+    assert(
+      SpeakerDiarization
+        .secondSpeakerRuns(
+          Seq(window(1, 2), window(2, 1)),
+          primary,
+          numLabels = 2,
+          cell = 160,
+          windowSize = 160000,
+          minCells = 101)
+        .isEmpty)
     assert((0 to 6).map(SpeakerDiarization.powersetSpeakers) == Seq(0, 1, 2, 4, 3, 5, 6))
   }
 
@@ -205,7 +230,7 @@ class DiarizationUtilTestSpec extends AnyFlatSpec {
     assert(continued.map(_.speakerLabel) == Seq("SPEAKER_00"))
   }
 
-  it should "silence a channel only where the other one is far louder" taggedAs FastTest in {
+  it should "silence a channel only where speech on the other one is far louder" taggedAs FastTest in {
     def tone(amplitude: Float) =
       Array.tabulate(16000)(i => if (i % 2 == 0) amplitude else -amplitude)
     val silence = new Array[Float](16000)
@@ -213,10 +238,18 @@ class DiarizationUtilTestSpec extends AnyFlatSpec {
     // the other by 6dB, talking at the same time.
     val channel = tone(0.01f) ++ tone(0.15f)
     val other = tone(0.3f) ++ tone(0.3f)
-    val muted = SpeakerDiarization.muteCrosstalk(channel, other, 16000, 15.0f)
+    def mute(other: Array[Float], otherSpeechMs: (Int, Int)*) =
+      SpeakerDiarization.muteCrosstalk(channel, other, 16000, 15.0f, otherSpeechMs)
+    val muted = mute(other, (0, 2000))
     assert(muted.take(12000).forall(_ == 0f))
     assert(muted.drop(16000).sameElements(channel.drop(16000)))
-    assert(SpeakerDiarization.muteCrosstalk(channel, silence, 16000, 15.0f).sameElements(channel))
+    assert(mute(silence, (0, 2000)).sameElements(channel))
+    // Loud but not speech (hold music, hum, line noise): nothing is silenced.
+    assert(mute(other).sameElements(channel))
+    // Speech only from 0.5s: gated from 200ms earlier, and no further back.
+    val late = mute(other, (500, 1000))
+    assert(late.take(4800).sameElements(channel.take(4800)))
+    assert(late.slice(4800, 12000).forall(_ == 0f))
   }
 
   it should "never merge two speakers known from priorState" taggedAs FastTest in {

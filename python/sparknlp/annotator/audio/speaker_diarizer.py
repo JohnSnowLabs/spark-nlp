@@ -88,8 +88,8 @@ class SpeakerDiarizer(AnnotatorModel,
         Whether to add a turn for the second speaker where two people talk at once, by default
         False. Turns then overlap in time.
     crosstalkThreshold
-        Stereo mode only: a channel is silenced while the other one is this many decibels louder,
-        by default 15. 0 turns it off.
+        Stereo mode only: a channel is silenced while speech on the other one is this many
+        decibels louder, by default 15. 0 turns it off.
     persistEmbeddings
         Explicit opt-in to populate each Annotation's embeddings field with its voice embedding
     transcribe
@@ -201,8 +201,8 @@ class SpeakerDiarizer(AnnotatorModel,
                                       typeConverter=TypeConverters.toBoolean)
 
     crosstalkThreshold = Param(Params._dummy(), "crosstalkThreshold",
-                               "Stereo mode: silence a channel while the other is this many dB "
-                               "louder, 0 to turn off",
+                               "Stereo mode: silence a channel while speech on the other is this "
+                               "many dB louder, 0 to turn off",
                                typeConverter=TypeConverters.toFloat)
 
     persistEmbeddings = Param(Params._dummy(), "persistEmbeddings",
@@ -309,8 +309,9 @@ class SpeakerDiarizer(AnnotatorModel,
         return self._set(includeOverlappedSpeakers=value)
 
     def setCrosstalkThreshold(self, value):
-        """Sets, for stereo mode, how many decibels louder the other channel has to be for this one
-        to be silenced, which keeps the other person's leaked voice out. 0 turns it off."""
+        """Sets, for stereo mode, how many decibels louder speech on the other channel has to be
+        for this one to be silenced, which keeps the other person's leaked voice out. 0 turns it
+        off."""
         return self._set(crosstalkThreshold=value)
 
     def setPersistEmbeddings(self, value):
@@ -512,7 +513,8 @@ class SpeakerDiarizer(AnnotatorModel,
         Returns
         -------
         str
-            One ``SPEAKER`` line per turn, times in seconds, joined with newlines.
+            One ``SPEAKER`` line per turn, times in seconds, joined with newlines. ``UNKNOWN``
+            entries mark audio a model failed on, not a speaker, and are left out.
 
         Examples
         --------
@@ -526,4 +528,4 @@ class SpeakerDiarizer(AnnotatorModel,
         return "\n".join(
             "SPEAKER %s 1 %.3f %.3f <NA> <NA> %s <NA> <NA>"
             % (uri, a.begin / 1000.0, max(0, a.end - a.begin) / 1000.0, a.result)
-            for a in annotations)
+            for a in annotations if a.result != "UNKNOWN")

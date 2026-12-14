@@ -26,7 +26,7 @@ class RepetitionPenaltyLogitProcessor(val penalty: Double) extends LogitProcesso
 
       for (i <- scores.indices) {
         var nextTokenLogit = scores(i)
-        val prevInputIds = inputIds.head.distinct
+        val prevInputIds = inputIds(i).distinct
         for ((prevInputId, _) <- prevInputIds.zipWithIndex) {
           var logitPenalty = 1.0
           if (scores(i)(prevInputId.toInt) < 0) {

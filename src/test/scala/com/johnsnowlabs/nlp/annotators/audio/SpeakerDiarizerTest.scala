@@ -156,6 +156,21 @@ class SpeakerDiarizerTest extends AnyFlatSpec with SpeakerDiarizerTestFixtures {
       }
       assert(result.forall(_.metadata("overlap") == "false"), "the parties never talk at once")
     }
+
+    // Broken samples on one channel must not stop the leak being gated out of the other.
+    def line(speaker: String, other: String): Array[Float] =
+      channel(speaker).zip(channel(other)).map { case (own, far) => own + 0.03f * far }
+    val broken = line("GT_B", "GT_A")
+    (0 until broken.length by 3000).foreach(broken(_) = Float.NaN)
+    val row = Array(
+      AnnotationAudio(AnnotatorType.AUDIO, line("GT_A", "GT_B"), Map.empty),
+      AnnotationAudio(AnnotatorType.AUDIO, broken, Map.empty))
+    val left = freshDiarizer()
+      .setChannelMode("stereo")
+      .batchAnnotate(Seq(row))
+      .head
+      .filter(_.result == "SPEAKER_00")
+    assert(der(ref.filter(_.speaker == "GT_A"), left).total <= totalDerBudget, labelled(left))
   }
 
   it should "flag a turn as overlap when the other channel talks at the same time" taggedAs SlowTest in {
@@ -165,6 +180,22 @@ class SpeakerDiarizerTest extends AnyFlatSpec with SpeakerDiarizerTestFixtures {
       AnnotationAudio(AnnotatorType.AUDIO, speech.reverse, Map.empty))
     val result = freshDiarizer().setChannelMode("stereo").batchAnnotate(Seq(row)).head
     assert(result.exists(_.metadata("overlap") == "true"), labelled(result))
+  }
+
+  it should "not silence a quiet speaker because the other channel is loud without speech" taggedAs SlowTest in {
+    // Hold music or line noise, more than 15dB over the voice. It used to erase the voice.
+    val quiet = audio("single_speaker").map(_ * 0.05f)
+    val random = new scala.util.Random(7)
+    val noise = Array.fill(quiet.length)((random.nextGaussian() * 0.1).toFloat)
+    val row = Array(
+      AnnotationAudio(AnnotatorType.AUDIO, quiet, Map.empty),
+      AnnotationAudio(AnnotatorType.AUDIO, noise, Map.empty))
+    def voice(threshold: Float): Seq[(String, Int, Int)] = {
+      val d = freshDiarizer().setChannelMode("stereo").setCrosstalkThreshold(threshold)
+      labelled(d.batchAnnotate(Seq(row)).head.filter(_.metadata("channel") == "0"))
+    }
+    assert(voice(0f).nonEmpty)
+    assert(voice(15f) == voice(0f))
   }
 
   it should "reject an invalid channelMode value" taggedAs SlowTest in {

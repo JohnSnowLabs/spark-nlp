@@ -120,6 +120,15 @@ class LogitProcessorTest extends AnyFlatSpec {
       s"token 2 never appeared - must be untouched, got ${result.head(2)}")
   }
 
+  it should "penalise each row of a batch for its own tokens" taggedAs FastTest in {
+    val processor = new RepetitionPenaltyLogitProcessor(penalty = 2.0)
+    val result = processor.call(
+      Seq(Array(0), Array(1)),
+      Array(Array(2.0f, 4.0f), Array(2.0f, 4.0f)),
+      currentLength = 1)
+    assert(result.map(_.toSeq).toSeq == Seq(Seq(1.0f, 4.0f), Seq(2.0f, 2.0f)))
+  }
+
   it should "leave scores untouched when the penalty is exactly 1.0 (no-op)" taggedAs FastTest in {
     val inputIds = Seq(Array(0, 1))
     val scores = Array(Array(2.0f, -1.0f, 3.0f))
