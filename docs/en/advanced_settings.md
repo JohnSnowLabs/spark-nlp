@@ -21,7 +21,10 @@ You can change the following Spark NLP configurations via Spark Configuration:
 | Property Name                                           | Default              | Meaning                                                                                                                                                                                                                                                                            |
 |---------------------------------------------------------|----------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | `spark.jsl.settings.pretrained.cache_folder`            | `~/cache_pretrained` | The location to download and extract pretrained `Models` and `Pipelines`. By default, it will be in User's Home directory under `cache_pretrained` directory                                                                                                                       |
-| `spark.jsl.settings.storage.cluster_tmp_dir`            | `hadoop.tmp.dir`     | The location to use on a cluster for temporarily files such as unpacking indexes for WordEmbeddings. By default, this locations is the location of `hadoop.tmp.dir` set via Hadoop configuration for Apache Spark. NOTE: `S3` is not supported and it must be local, HDFS, or DBFS |
+| `spark.jsl.settings.storage.cluster_tmp_dir`            | `hadoop.tmp.dir`     | The location to use on a cluster for temporary files such as unpacking indexes for WordEmbeddings. By default, this location is the location of `hadoop.tmp.dir` set via Hadoop configuration for Apache Spark. It can be a local, HDFS, DBFS, S3, or GCS (`gs://`) path. See [S3 Integration](#s3-integration) and [GCS temporary storage](#gcs-temporary-storage) for cleanup requirements |
+| `spark.jsl.settings.pretrained.download_threads`        | `10`                 | Number of concurrent HTTP range requests used to download a pretrained `Model` or `Pipeline`, and the models index. An upper bound, not a target: every connection gets at least 4MB, so a 40MB object uses about 10 regardless. `1` restores the single-connection path           |
+| `spark.jsl.settings.pretrained.download_progress`       | `auto`               | How download progress is reported. `bar` repaints one line with carriage returns, which only a terminal renders; `lines` prints one update per percent, which notebooks, CI logs and redirected output show; `off` disables it. `auto` uses `bar` on a terminal and `lines` everywhere else. In PySpark, Python makes that choice from its own output and draws the progress itself, since the JVM it starts never sees a terminal |
+| `spark.jsl.settings.pretrained.s3_socket_timeout`       | `900000` (15 min)    | How long, in milliseconds, a download may wait for the next bytes on an already-open connection before failing. An inactivity timeout, **not** a cap on total download time: a slow but steady download never reaches it, as each byte resets the clock. `0` waits forever         |
 | `spark.jsl.settings.annotator.log_folder`               | `~/annotator_logs`   | The location to save logs from annotators during training such as `NerDLApproach`, `ClassifierDLApproach`, `SentimentDLApproach`, `MultiClassifierDLApproach`, etc. By default, it will be in User's Home directory under `annotator_logs` directory                               |
 | `spark.jsl.settings.aws.credentials.access_key_id`      | `None`               | Your AWS access key to use your S3 bucket to store log files of training models or access tensorflow graphs used in `NerDLApproach`                                                                                                                                                |
 | `spark.jsl.settings.aws.credentials.secret_access_key`  | `None`               | Your AWS secret access key to use your S3 bucket to store log files of training models or access tensorflow graphs used in `NerDLApproach`                                                                                                                                         |
@@ -206,6 +209,82 @@ This script requires three arguments:
 
 ```bash
 ./aws_tmp_credentials.sh iam_user duration serial_number
+```
+
+**Temporary storage:**
+
+Annotators that use a storage index, such as `WordEmbeddingsModel`, may copy it to `spark.jsl.settings.storage.cluster_tmp_dir` so executors can read it. On clusters where executors do not share a disk, such as AWS EMR Serverless, point it at S3:
+
+```bash
+spark.jsl.settings.storage.cluster_tmp_dir s3://my-bucket/sparknlp-tmp
+```
+
+Spark NLP writes into a `<random id>_cdx` subfolder and deletes it when the Spark application ends. Other jobs' subfolders and the base path are left alone, so jobs can share one base path. Call `spark.stop()` at the end of the job: without it, the cleanup runs during driver shutdown and may not finish.
+
+The IAM role needs `s3:ListBucket` on the bucket, and `s3:PutObject`, `s3:GetObject` and `s3:DeleteObject` on the prefix:
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": "s3:ListBucket",
+      "Resource": "arn:aws:s3:::my-bucket"
+    },
+    {
+      "Effect": "Allow",
+      "Action": ["s3:PutObject", "s3:GetObject", "s3:DeleteObject"],
+      "Resource": "arn:aws:s3:::my-bucket/sparknlp-tmp/*"
+    }
+  ]
+}
+```
+
+For buckets encrypted with SSE-KMS, also allow `kms:GenerateDataKey` and `kms:Decrypt` on the key. Without `s3:DeleteObject` the job still finishes, and the driver log names the folder that was left behind. A driver that crashes cannot clean up, so an S3 lifecycle rule on the prefix is a useful backstop.
+
+### GCS temporary storage
+
+For a Spark cluster whose executors do not share the driver's disk, configure a bucket and prefix **before** starting Spark:
+
+```text
+spark.jsl.settings.storage.cluster_tmp_dir=gs://my-bucket/sparknlp-tmp
+```
+
+The Hadoop Cloud Storage connector must support `gs://` on the driver **and** executors; the `google-cloud-storage` Java SDK included by Spark NLP is not a replacement for that connector. Dataproc includes the Hadoop connector on its cluster nodes. On other Spark distributions, install a connector version compatible with their Hadoop runtime and configure its `fs.gs.impl` according to the connector's instructions. Use the cluster's workload identity or service account; do not put a JSON key in source code. The identity needs object create, get and list access for staging and distributing the index, plus delete for cleanup (`storage.objects.create`, `storage.objects.get`, `storage.objects.list`, `storage.objects.delete`) scoped to the bucket/prefix where practical. Spark NLP copies the index to a per-application `<random id>_cdx` folder; executors fetch and open local copies rather than querying GCS for every token. Cleanup runs when the Spark application ends, not when a pipeline finishes. Call `spark.stop()` when the job is done. If cleanup lacks permission or the driver exits abruptly, the folder may remain; set an appropriate bucket lifecycle policy as a backstop.
+
+This example fits a small local dictionary and performs an executor action; run it with the matching Spark NLP JAR and Python package already configured on a Dataproc Spark 3 cluster (or another cluster with the Hadoop GCS connector):
+
+```python
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from pyspark.ml import Pipeline
+from pyspark.sql import SparkSession
+from sparknlp.base import DocumentAssembler
+from sparknlp.annotator import Tokenizer, WordEmbeddings
+from sparknlp.common import ReadAs
+
+spark = (SparkSession.builder
+         .appName("gcs-word-embeddings")
+         .config("spark.jsl.settings.storage.cluster_tmp_dir", "gs://my-bucket/sparknlp-tmp")
+         .getOrCreate())
+
+with TemporaryDirectory() as temp:
+    dictionary = Path(temp) / "words.txt"
+    dictionary.write_text("hello 0.1 0.2 0.3 0.4\nworld 0.4 0.3 0.2 0.1\n")
+    stages = [
+        DocumentAssembler().setInputCol("text").setOutputCol("document"),
+        Tokenizer().setInputCols("document").setOutputCol("token"),
+        WordEmbeddings().setStoragePath(str(dictionary), ReadAs.TEXT)
+            .setStorageRef("gcs_demo").setDimension(4)
+            .setInputCols("document", "token").setOutputCol("embeddings"),
+    ]
+    data = spark.createDataFrame([("hello world",), ("hello",)], ["text"]).repartition(2)
+    result = Pipeline(stages=stages).fit(data).transform(data)
+    result.selectExpr("explode(embeddings) as embedding").select("embedding.result").show()
+
+spark.stop()
 ```
 
 </div>

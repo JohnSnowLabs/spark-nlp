@@ -22,7 +22,7 @@ import org.apache.hadoop.fs.{FileSystem, FileUtil, Path}
 import org.apache.spark.sql.SparkSession
 import org.apache.spark.{SparkContext, SparkFiles}
 
-import java.io.File
+import java.io.{File, IOException}
 
 object StorageHelper {
 
@@ -112,6 +112,17 @@ object StorageHelper {
           copyIndexToCluster(source, new Path("file://" + tmpIndexStorageLocalPath), sparkContext)
         } else {
           copyIndexToLocal(source, clusterFilePath, sparkContext)
+        }
+      case "gs" =>
+        try {
+          copyIndexToCluster(source, clusterFilePath, sparkContext)
+        } catch {
+          case e: IOException =>
+            throw new IOException(
+              s"Could not stage embeddings index at $clusterFilePath. Check GCS connector " +
+                "configuration and storage.objects.create, storage.objects.get and " +
+                "storage.objects.list permissions on the temporary bucket/prefix.",
+              e)
         }
       case _ => {
         copyIndexToCluster(source, clusterFilePath, sparkContext)

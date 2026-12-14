@@ -18,6 +18,7 @@ package com.johnsnowlabs.reader
 
 import com.johnsnowlabs.nlp.util.io.ResourceHelper
 import com.johnsnowlabs.partition.util.PartitionHelper.datasetWithBinaryFile
+import com.johnsnowlabs.reader.util.PoiClasspath
 import com.johnsnowlabs.reader.util.XlsxParser.{RichCell, RichRow, RichSheet}
 import org.apache.poi.hssf.usermodel.{HSSFSheet, HSSFWorkbook}
 import org.apache.poi.ss.usermodel.Workbook
@@ -177,6 +178,8 @@ class ExcelReader(
       workbook.close()
       elementsBuffer
     } catch {
+      case PoiClasspath(msg) =>
+        Seq(HTMLElement(ElementType.ERROR, msg, mutable.Map()))
       case e: Exception =>
         Seq(
           HTMLElement(

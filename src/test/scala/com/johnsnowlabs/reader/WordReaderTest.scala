@@ -16,7 +16,7 @@
 package com.johnsnowlabs.reader
 
 import com.johnsnowlabs.nlp.util.io.ResourceHelper
-import com.johnsnowlabs.reader.util.AssertReaders
+import com.johnsnowlabs.reader.util.{AssertReaders, PoiClasspath}
 import com.johnsnowlabs.tags.FastTest
 import org.apache.spark.sql.functions.{array_contains, col, explode, map_keys}
 import org.scalatest.flatspec.AnyFlatSpec
@@ -34,6 +34,26 @@ class WordReaderTest extends AnyFlatSpec {
 
     assert(!wordDf.select(col("doc").getItem(0)).isEmpty)
     assert(!wordDf.columns.contains("content"))
+  }
+
+  "WordReader" should "read a docx with the commons-io API that POI needs" taggedAs FastTest in {
+    // Only checks the sbt test classpath, where commons-io resolves to POI's 2.18.0. The
+    // shaded assembly on Spark 3.5.1 (SPARKNLP-1460) is checked by
+    // scripts/check_poi_on_spark351.sh.
+    classOf[org.apache.commons.io.input.BoundedInputStream].getMethod("builder")
+
+    val wordDf = new SparkNLPReader().doc(s"$docDirectory/fake_table.docx")
+    assert(wordDf.select(explode(col("doc"))).count() > 0)
+  }
+
+  it should "explain a commons-io or commons-compress conflict" taggedAs FastTest in {
+    val conflict = new NoSuchMethodError(
+      "org.apache.commons.io.input.BoundedInputStream.builder()" +
+        "Lorg/apache/commons/io/input/BoundedInputStream$Builder;")
+    val msg = PoiClasspath.unapply(conflict)
+    assert(msg.exists(m => m.contains("commons-io 2.16+") && m.contains("fat jar")))
+    assert(PoiClasspath.unapply(new NoSuchMethodError("com.example.Foo.bar()V")).isEmpty)
+    assert(PoiClasspath.unapply(new RuntimeException("org.apache.commons.io.X")).isEmpty)
   }
 
   "WordReader" should "read a docx file with page breaks" taggedAs FastTest in {

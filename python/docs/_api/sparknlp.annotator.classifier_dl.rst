@@ -36,6 +36,7 @@ Submodules
    sparknlp.annotator.classifier_dl.longformer_for_question_answering
    sparknlp.annotator.classifier_dl.longformer_for_sequence_classification
    sparknlp.annotator.classifier_dl.longformer_for_token_classification
+   sparknlp.annotator.classifier_dl.modernbert_for_token_classification
    sparknlp.annotator.classifier_dl.mpnet_for_question_answering
    sparknlp.annotator.classifier_dl.mpnet_for_sequence_classification
    sparknlp.annotator.classifier_dl.mpnet_for_token_classification

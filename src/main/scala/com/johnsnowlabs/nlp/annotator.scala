@@ -642,6 +642,11 @@ package object annotator {
       extends ReadablePretrainedVisionEncoderDecoderModel
       with ReadVisionEncoderDecoderDLModel
 
+  type DolphinForDocumentParsing =
+    com.johnsnowlabs.nlp.annotators.cv.DolphinForDocumentParsing
+
+  object DolphinForDocumentParsing extends ReadablePretrainedDolphinModel with ReadDolphinDLModel
+
   type CamemBertForTokenClassification =
     com.johnsnowlabs.nlp.annotators.classifier.dl.CamemBertForTokenClassification
 
@@ -791,6 +796,10 @@ package object annotator {
 
   object BGEEmbeddings extends ReadablePretrainedBGEModel with ReadBGEDLModel
 
+  type BGEM3Embeddings = com.johnsnowlabs.nlp.embeddings.BGEM3Embeddings
+
+  object BGEM3Embeddings extends ReadablePretrainedBGEM3Model with ReadBGEM3DLModel
+
   type DeBertaForZeroShotClassification =
     com.johnsnowlabs.nlp.annotators.classifier.dl.DeBertaForZeroShotClassification
 
@@ -879,6 +888,13 @@ package object annotator {
 
   type ModernBertEmbeddings = com.johnsnowlabs.nlp.embeddings.ModernBertEmbeddings
   object ModernBertEmbeddings extends ReadablePretrainedModernBertModel with ReadModernBertDLModel
+
+  type ModernBertForTokenClassification =
+    com.johnsnowlabs.nlp.annotators.classifier.dl.ModernBertForTokenClassification
+
+  object ModernBertForTokenClassification
+      extends ReadablePretrainedModernBertForTokenModel
+      with ReadModernBertForTokenDLModel
 
   type VectorDBConnector = com.johnsnowlabs.ml.ai.VectorDBConnector
   object VectorDBConnector extends DefaultParamsReadable[VectorDBConnector]

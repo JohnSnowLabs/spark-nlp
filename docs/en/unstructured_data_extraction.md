@@ -247,6 +247,16 @@ Spark NLP provides comprehensive support for common document formats through its
 
 For explicit ODT parsing, set `contentType` to `application/vnd.oasis.opendocument.text`.
 
+Word, PowerPoint and Excel files are parsed with Apache POI, which needs `commons-io` 2.16+ and `commons-compress` 1.27+. Spark 3.3.x, 3.4.x, 3.5.0 and 3.5.1 ship an older `commons-io` (2.11.0 or 2.13.0) and `commons-compress` (1.21 to 1.23.0) and load them first. Spark 3.5.2 and later 3.5.x releases ship `commons-io` 2.16.1, so ordinary files read, but they still ship `commons-compress` 1.23.0, which some POI code paths (such as encrypted OOXML files) cannot use. With the Maven package (`--packages` or `spark.jars.packages`, which `sparknlp.start()` uses), a read that hits this conflict returns an element with `elementType` `Error` that describes it. There are two ways around it:
+
+- Use the Spark NLP fat jar instead of the Maven package, for example `--jars spark-nlp-assembly-<version>.jar` or `spark.jars`. It carries its own relocated copies of both libraries. This is the simplest option.
+- Keep the Maven package and put newer copies ahead of Spark's on every node. Download `commons-io-2.18.0.jar` and `commons-compress-1.27.1.jar` from Maven Central to the same local path on the driver and on every worker, then set:
+
+```
+spark.driver.extraClassPath   /opt/jars/commons-io-2.18.0.jar:/opt/jars/commons-compress-1.27.1.jar
+spark.executor.extraClassPath /opt/jars/commons-io-2.18.0.jar:/opt/jars/commons-compress-1.27.1.jar
+```
+
 </div><div class="h3-box" markdown="1">
 
 ### Data Preparation and Cleaning
