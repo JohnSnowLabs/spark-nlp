@@ -47,7 +47,9 @@ class OnnxDataFilePostfixSpec
   override val onnxFile: String = "unused.onnx"
 
   private val dummyModelPath: String = "src/test/resources/onnx/models/dummy_model.onnx"
-  private val suffix = "_speaker_diarizer"
+  // Not "_speaker_diarizer": files added to the SparkContext are shared by name across the whole
+  // test run, so a fake one must not collide with a real diarizer's data file.
+  private val suffix = "_data_postfix_spec"
   private val modelName = "asr_encoder_model"
 
   private var destDir: String = _
@@ -76,32 +78,38 @@ class OnnxDataFilePostfixSpec
     FileHelper.delete(destDir)
   }
 
-  "readOnnxModels" should "find and attach the .onnx_data companion file when given the matching postfix" taggedAs FastTest in {
-    val result = readOnnxModels(
+  /** `readOnnxModels` deletes its temp folder on return. Spark re-reads an added file from where
+    * it was added before running a task, so here that would fail every later job in the shared
+    * test session. Read through `readOnnxModel` into a folder that lives as long as the JVM.
+    */
+  private def read(postfix: String): OnnxWrapper = {
+    val tmpFolder = Files.createTempDirectory("onnx_data_postfix_read").toFile
+    org.apache.commons.io.FileUtils.forceDeleteOnExit(tmpFolder)
+    readOnnxModel(
       destDir,
       ResourceHelper.spark,
-      Seq(modelName),
       suffix,
-      dataFilePostfix = ".onnx_data")
+      modelName = Some(modelName),
+      tmpFolder = Some(tmpFolder.getAbsolutePath),
+      dataFilePostfix = Some(postfix))
+  }
 
-    val wrapper = result(modelName)
+  "readOnnxModel" should "find and attach the .onnx_data companion file when given the matching postfix" taggedAs FastTest in {
     assert(
-      wrapper.dataFileDirectory.isDefined,
-      "expected the external .onnx_data file to be located and attached to the wrapper. " +
-        "(dataFileDirectory points into a tmp folder readOnnxModels deletes on return - the " +
-        "real handoff happens via sparkContext.addFile inside OnnxWrapper.read, so isDefined is " +
-        "the meaningful assertion here, not the path's continued existence on disk.)")
+      read(".onnx_data").dataFileDirectory.isDefined,
+      "expected the external .onnx_data file to be located and attached to the wrapper")
   }
 
   it should "silently miss the same file under the default \"_data\" postfix" taggedAs FastTest in {
-    val result =
-      readOnnxModels(destDir, ResourceHelper.spark, Seq(modelName), suffix) // default "_data"
-
-    val wrapper = result(modelName)
     assert(
-      wrapper.dataFileDirectory.isEmpty,
+      read("_data").dataFileDirectory.isEmpty,
       "this documents the exact bug that was fixed: the default postfix doesn't match how " +
         "WhisperForCTC/SpeakerDiarizer actually name their external data files, so the real " +
         "file is silently never found or copied")
+  }
+
+  it should "leave the shared Spark session able to run tasks" taggedAs FastTest in {
+    read(".onnx_data")
+    assert(ResourceHelper.spark.sparkContext.parallelize(1 to 4, 4).count() == 4)
   }
 }
