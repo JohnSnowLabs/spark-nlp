@@ -61,8 +61,9 @@ object StorageHelper {
       connection: RocksDBConnection,
       spark: SparkSession,
       withinStorage: Boolean): Unit = {
-    val indexUri = "file://" + (new java.net.URI(
-      connection.findLocalIndex.replaceAllLiterally("\\", "/")).getPath)
+    val indexUri = "file://" + com.johnsnowlabs.nlp.util.io.ResourceHelper
+      .hadoopUriFromPath(connection.findLocalIndex)
+      .getPath
     val index = new Path(indexUri)
 
     val uri = com.johnsnowlabs.nlp.util.io.ResourceHelper.hadoopUriFromPath(path)

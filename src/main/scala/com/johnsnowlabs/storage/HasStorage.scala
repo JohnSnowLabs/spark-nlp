@@ -131,8 +131,9 @@ trait HasStorage extends HasStorageRef with HasStorageOptions with HasCaseSensit
 
     tmpLocalDestinations.zip(locators).foreach { case (tmpLocalDestination, locator) =>
       /** tmpFiles indexed must be explicitly set to be local files */
-      val uri =
-        "file://" + new java.net.URI(tmpLocalDestination.replaceAllLiterally("\\", "/")).getPath
+      val uri = "file://" + com.johnsnowlabs.nlp.util.io.ResourceHelper
+        .hadoopUriFromPath(tmpLocalDestination)
+        .getPath
       StorageHelper.sendToCluster(
         new Path(uri),
         locator.clusterFilePath,
