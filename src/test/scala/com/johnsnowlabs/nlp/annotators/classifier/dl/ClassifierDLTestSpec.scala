@@ -20,14 +20,14 @@ import com.johnsnowlabs.nlp.annotator._
 import com.johnsnowlabs.nlp.base._
 import com.johnsnowlabs.nlp.embeddings.UniversalSentenceEncoder
 import com.johnsnowlabs.nlp.util.io.ResourceHelper
-import com.johnsnowlabs.tags.{FastTest, SlowTest}
+import com.johnsnowlabs.tags.{Classification, FastTest, SlowTest, TensorFlow, Text}
 import org.apache.spark.ml.Pipeline
 import org.scalatest.flatspec.AnyFlatSpec
 
 class ClassifierDLTestSpec extends AnyFlatSpec {
   import ResourceHelper.spark.implicits._
 
-  "ClassifierDL" should "correctly train IMDB train dataset" taggedAs SlowTest in {
+  "ClassifierDL" should "correctly train IMDB train dataset" taggedAs (SlowTest, TensorFlow, Classification, Text) in {
 
     val smallCorpus = ResourceHelper.spark.read
       .option("header", "true")
@@ -63,7 +63,7 @@ class ClassifierDLTestSpec extends AnyFlatSpec {
 
   }
 
-  "ClassifierDL" should "not fail on empty inputs" taggedAs SlowTest in {
+  "ClassifierDL" should "not fail on empty inputs" taggedAs (SlowTest, TensorFlow, Classification, Text) in {
 
     val testData = ResourceHelper.spark
       .createDataFrame(
@@ -103,12 +103,12 @@ class ClassifierDLTestSpec extends AnyFlatSpec {
 
   }
 
-  "ClassifierDL" should "correctly download and load pre-trained model" taggedAs SlowTest in {
+  "ClassifierDL" should "correctly download and load pre-trained model" taggedAs (SlowTest, TensorFlow) in {
     val classifierDL = ClassifierDLModel.pretrained("classifierdl_use_trec50")
     classifierDL.getClasses.foreach(x => print(x + ", "))
   }
 
-  "ClassifierDL" should "not fail on empty validation sets" taggedAs SlowTest in {
+  "ClassifierDL" should "not fail on empty validation sets" taggedAs (SlowTest, TensorFlow, Classification, Text) in {
     val documentAssembler = new DocumentAssembler()
       .setInputCol("text")
       .setOutputCol("document")
