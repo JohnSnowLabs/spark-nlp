@@ -353,6 +353,21 @@ class WhisperForCTCOutputTimestampsSpec extends AnyFlatSpec with ScratchAudioTes
       "timestamped segments must still carry real transcribed text, not just timing")
   }
 
+  it should "transcribe the same words as without timestamps, in segments that move forward" taggedAs SlowTest in {
+    def words(anns: Seq[Annotation]): Seq[String] =
+      text(anns).toLowerCase.split("[^a-z']+").filter(_.nonEmpty).toSeq
+    Seq("single_speaker", "three_speakers").foreach { name =>
+      val clip = audio(name).take(28 * 16000)
+      val segments = run(freshModel().setOutputTimestamps(true), clip)
+      val plain = words(run(freshModel(), clip))
+      val timed = words(segments)
+      assert(segments.forall(a => a.end > a.begin), segments.map(a => (a.begin, a.end)))
+      assert(segments.sliding(2).forall(p => p.length < 2 || p(0).end <= p(1).begin))
+      assert(math.abs(timed.length - plain.length) <= plain.length * 0.1, s"$timed vs $plain")
+      assert(timed.intersect(plain).length >= plain.length * 0.8, s"$timed vs $plain")
+    }
+  }
+
   it should "leave begin at the token-count placeholder of 0 when disabled (the default)" taggedAs SlowTest in {
     val result = run(freshModel(), audio("single_speaker"))
     assert(result.nonEmpty)

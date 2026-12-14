@@ -19,7 +19,6 @@ package com.johnsnowlabs.ml.ai.util.Diarization
 import com.johnsnowlabs.util.JsonParser
 import org.json4s.Formats
 import org.json4s.jackson.Serialization
-import org.slf4j.LoggerFactory
 
 import scala.collection.mutable
 import scala.collection.mutable.ArrayBuffer
@@ -53,8 +52,6 @@ object ClusterState {
   * member-weighted mean embeddings).
   */
 object SpeakerClustering {
-
-  private val logger = LoggerFactory.getLogger(this.getClass.getName)
 
   /** A speaker needs at least this much speech (a fifth of all speech in very short clips), or
     * [[MinSpeakerSpeechShare]] of the recording's speech if that is more; smaller clusters are
@@ -104,11 +101,12 @@ object SpeakerClustering {
     * @param turns
     *   turns to cluster, each already embedded
     * @param numSpeakers
-    *   if set, target exactly this many clusters
+    *   if set, the speaker count to end up with (see `forceExactCount`)
     * @param minSpeakers
     *   never merge below this many clusters
     * @param maxSpeakers
-    *   never leave more than this many clusters unmerged
+    *   merge down to this many clusters, however far apart they are. Speakers from `priorState`
+    *   are never merged with each other, so a continued session can hold more
     * @param threshold
     *   cosine-distance cutoff for merging
     * @param priorState
@@ -142,7 +140,10 @@ object SpeakerClustering {
         var label: String,
         var centroid: Array[Float],
         var memberCount: Int,
-        var turnIndices: ArrayBuffer[Int])
+        var turnIndices: ArrayBuffer[Int],
+        var speechMs: Long = 0L)
+
+    def durationMs(idx: Int): Long = (turns(idx).endMs - turns(idx).beginMs).toLong
 
     val clusters = new ArrayBuffer[WorkingCluster]()
     var nextLabelIndex = priorState.nextLabelIndex
@@ -160,7 +161,8 @@ object SpeakerClustering {
         label = null,
         centroid = turns(idx).embedding,
         memberCount = 1,
-        turnIndices = ArrayBuffer(idx))
+        turnIndices = ArrayBuffer(idx),
+        speechMs = durationMs(idx))
     }
 
     val distanceCache = Array.ofDim[Double](clusters.length, clusters.length)
@@ -187,105 +189,86 @@ object SpeakerClustering {
     }
     for (i <- clusters.indices; j <- (i + 1) until clusters.length) enqueuePair(i, j)
 
-    def closestPair(): Option[(Int, Int, Double)] = {
+    def aliveCount: Int = alive.count(identity)
+
+    // A cluster holding very little speech is almost always a few noisy voiceprints that never
+    // got close enough to anyone, not a person: on 25-30 min meetings these took the count from
+    // 4 to the maxSpeakers cap of 20. The 3s floor is capped at a fifth of the speech, so a short
+    // clip where two people each say a couple of words still has two speakers.
+    val totalSpeechMs = turns.indices.map(durationMs).sum
+    val minClusterMs = math.max(
+      math.min(MinSpeakerSpeechMs.toDouble, totalSpeechMs / 5.0),
+      MinSpeakerSpeechShare * totalSpeechMs)
+    def isSpeaker(c: WorkingCluster): Boolean = c.label != null || c.speechMs >= minClusterMs
+
+    val (minCount, maxCount) = numSpeakers match {
+      // Merges only, never splits: with fewer turns than the target, fewer speakers come out.
+      case Some(target) if forceExactCount => (math.max(1, target), math.max(1, target))
+      case Some(target) => (1, math.max(1, target))
+      case None => (math.max(1, minSpeakers), math.max(1, maxSpeakers))
+    }
+
+    /** The closest pair that may be merged. Two speakers known from priorState never are: the
+      * caller already has turns under both labels.
+      */
+    def closestPair(): Option[PairCandidate] = {
       while (pairHeap.nonEmpty) {
         val top = pairHeap.head
-        if (!alive(top.i) || !alive(top.j) || distanceCache(top.i)(top.j) != top.d)
-          pairHeap.dequeue()
-        else return Some((top.i, top.j, top.d))
+        val (a, b) = (clusters(top.i), clusters(top.j))
+        if (!alive(top.i) || !alive(top.j) || distanceCache(top.i)(top.j) != top.d ||
+          (a.label != null && b.label != null)) pairHeap.dequeue()
+        else return Some(top)
       }
       None
     }
 
-    def aliveCount: Int = alive.count(identity)
-
-    def mergeStep(): Unit = {
-      closestPair().foreach { case (i, j, _) =>
-        val a = clusters(i)
-        val b = clusters(j)
-        a.centroid = weightedAverage(a.centroid, a.memberCount, b.centroid, b.memberCount)
-        a.memberCount += b.memberCount
-        a.turnIndices ++= b.turnIndices
-        if (a.label == null) a.label = b.label
-        else if (b.label != null)
-          logger.warn(
-            s"Clustering merged two previously-labeled speakers (${a.label} and ${b.label}) " +
-              s"into one; ${b.label} will no longer appear in the resulting cluster state. " +
-              "Consider raising clusteringThreshold if this is unexpected.")
-        alive(j) = false
-        var k = 0
-        while (k < clusters.length) {
-          if (alive(k) && k != i) {
-            val d = cosineDistance(a.centroid, clusters(k).centroid)
-            distanceCache(i)(k) = d
-            distanceCache(k)(i) = d
-            enqueuePair(i, k)
-          }
-          k += 1
-        }
+    def merge(i: Int, j: Int): Unit = {
+      val a = clusters(i)
+      val b = clusters(j)
+      a.centroid = weightedAverage(a.centroid, a.memberCount, b.centroid, b.memberCount)
+      a.memberCount += b.memberCount
+      a.turnIndices ++= b.turnIndices
+      a.speechMs += b.speechMs
+      if (a.label == null) a.label = b.label
+      alive(j) = false
+      clusters.indices.filter(k => alive(k) && k != i).foreach { k =>
+        val d = cosineDistance(a.centroid, clusters(k).centroid)
+        distanceCache(i)(k) = d
+        distanceCache(k)(i) = d
+        enqueuePair(i, k)
       }
     }
 
-    numSpeakers match {
-      case Some(target) if forceExactCount =>
-        // Merges only, never splits: with fewer turns than `target`, fewer speakers come out.
-        while (aliveCount > math.max(1, target)) mergeStep()
-      case Some(target) =>
-        val cap = math.max(1, target)
-        var continue = true
-        while (continue && aliveCount > 1) {
-          val shouldForceMerge = aliveCount > cap
-          closestPair() match {
-            case Some((_, _, d)) if shouldForceMerge || d <= threshold =>
-              mergeStep()
-            case _ => continue = false
-          }
-        }
-      case None =>
-        var continue = true
-        while (continue && aliveCount > 1) {
-          val shouldForceMerge = aliveCount > maxSpeakers
-          closestPair() match {
-            case Some((_, _, d))
-                if shouldForceMerge || (d <= threshold && aliveCount > minSpeakers) =>
-              mergeStep()
-            case _ => continue = false
-          }
-        }
+    @scala.annotation.tailrec
+    def mergeWhile(allowed: PairCandidate => Boolean): Unit = closestPair() match {
+      case Some(pair) if allowed(pair) =>
+        merge(pair.i, pair.j)
+        mergeWhile(allowed)
+      case _ =>
     }
 
-    val merged = clusters.indices.filter(alive).map(clusters)
+    mergeWhile(pair => pair.d <= threshold && aliveCount > minCount)
 
-    // A cluster holding very little speech is almost always a few noisy voiceprints that never
-    // got close enough to anyone, not a person: on 25-30 min meetings these took the count from
-    // 4 to the maxSpeakers cap of 20. Fold such clusters into the nearest real speaker. Speakers
-    // from priorState are kept, and so are the biggest minSpeakers clusters. Not applied when
-    // numSpeakers is an exact target.
-    val survivingClusters =
-      if (numSpeakers.isDefined && forceExactCount) merged
-      else {
-        val totalSpeechMs = turns.map(t => (t.endMs - t.beginMs).toLong).sum
-        // The 3s floor is capped at a fifth of the speech, so a short clip where two people
-        // each say a couple of words still has two speakers.
-        val minClusterMs = math.max(
-          math.min(MinSpeakerSpeechMs.toDouble, totalSpeechMs / 5.0),
-          MinSpeakerSpeechShare * totalSpeechMs)
-        def speechMs(c: WorkingCluster): Long =
-          c.turnIndices.map(i => (turns(i).endMs - turns(i).beginMs).toLong).sum
-        val bySize = merged.sortBy(c => -speechMs(c))
-        val (kept, dissolved) = bySize.zipWithIndex.partition { case (c, rank) =>
-          c.label != null || rank < math.max(1, minSpeakers) || speechMs(c) >= minClusterMs
-        }
-        val keptClusters = kept.map(_._1)
-        dissolved.foreach { case (c, _) =>
-          c.turnIndices.foreach { idx =>
-            keptClusters
-              .minBy(k => cosineDistance(turns(idx).embedding, k.centroid))
-              .turnIndices += idx
-          }
-        }
-        merged.filter(c => keptClusters.exists(_ eq c))
+    // Fold the noise clusters into the nearest real speaker before forcing the count down, or
+    // the forced merges would join two real people to make room for them. Speakers from
+    // priorState are kept, and so are the biggest minCount clusters: with an exact count, someone
+    // who says one short sentence is still one of the speakers.
+    val bySpeech = clusters.indices.filter(alive).sortBy(k => -clusters(k).speechMs)
+    val (kept, dissolved) = bySpeech.zipWithIndex.partition { case (k, rank) =>
+      rank < minCount || isSpeaker(clusters(k))
+    }
+    val keptClusters = kept.map { case (k, _) => clusters(k) }
+    dissolved.foreach { case (k, _) =>
+      alive(k) = false
+      clusters(k).turnIndices.foreach { idx =>
+        val nearest = keptClusters.minBy(c => cosineDistance(turns(idx).embedding, c.centroid))
+        nearest.turnIndices += idx
       }
+    }
+
+    mergeWhile(_ => aliveCount > maxCount)
+
+    val survivingClusters = clusters.indices.filter(alive).map(clusters)
 
     shortIndices.foreach { idx =>
       survivingClusters

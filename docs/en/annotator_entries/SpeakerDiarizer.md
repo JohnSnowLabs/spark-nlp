@@ -33,11 +33,14 @@ To keep the same speaker labels across pieces of one session, turn on `setPersis
 which adds a snapshot to each result's metadata, then put that snapshot in a string column of
 the next piece's row and name the column with `setPriorStateCol`. Each row continues from its own
 value; an empty value starts from scratch. A piece with no speech returns no snapshot, so keep
-the previous one. `LightPipeline` has no columns and always starts from scratch.
+the previous one. `LightPipeline` has no columns and always starts from scratch. The snapshot
+contains the average voice embedding of every speaker, even with `persistEmbeddings` off. That is
+biometric data: store and share it accordingly.
 
 One speaker's turns separated by a pause of up to `minDurationOff` seconds (default `0.5`) are
 joined into one, so a sentence with a short breath in it stays together and is transcribed as a
-whole. A joined turn is never longer than `maxAsrClipSeconds`.
+whole. A joined turn is never longer than `maxAsrClipSeconds`. Someone who talks longer than that
+without a pause still gets one turn, transcribed in pieces.
 
 Each output annotation is one speaker turn: the label in `result` (`SPEAKER_00`, `SPEAKER_01`,
 ... in order of first appearance), and `begin`/`end` in milliseconds. Its `metadata` holds:
@@ -49,8 +52,10 @@ Each output annotation is one speaker turn: the label in `result` (`SPEAKER_00`,
 | `overlapClasses` | mono, overlapping turns | which local speaker slots the segmentation model saw overlapping |
 | `channel` | always | input channel, `"0"` or `"1"` |
 | `transcript` | `transcribe` is on | what was said in the turn |
-| `transcriptionError` | a turn failed to transcribe | the error; the turn's transcript is left out |
-| `clusterStateSnapshot` | `persistClusterState` is on | state for the `priorStateCol` of the next piece |
+| `transcriptionError` | a turn, or part of it, failed to transcribe | the error; the failed part is missing from the transcript |
+| `clusterStateSnapshot` | `persistClusterState` is on | state for the `priorStateCol` of the next piece; contains voice embeddings |
+| `error` | a model failed on this audio | `segmentation_failed` or `embedding_failed`; the `result` is `UNKNOWN` instead of a speaker |
+| `segmentationWarning` | some analysis windows failed | how many; speech may be missing from the output |
 
 To score or share results in the standard RTTM format, `SpeakerDiarizer.toRTTM(turns, recordingId)`
 (Python) and `RTTMExporter.toRTTM(turns, recordingId)` (Scala) write one recording's turns as RTTM

@@ -27,6 +27,7 @@ import org.slf4j.LoggerFactory
 
 import scala.collection.JavaConverters._
 import scala.collection.mutable.ArrayBuffer
+import scala.util.{Failure, Success, Try}
 
 /** Options controlling one `SpeakerDiarization.diarize` call. */
 case class DiarizationOptions(
@@ -79,10 +80,6 @@ private[johnsnowlabs] class SpeakerDiarization(
 
   private def toMillis(sampleIndex: Long): Int =
     validateMillis(math.round(sampleIndex.toDouble / samplingRate * 1000))
-
-  private def offsetMillis(baseMs: Int, sampleOffsetWithinChunk: Long): Int =
-    validateMillis(
-      baseMs.toLong + math.round(sampleOffsetWithinChunk.toDouble / samplingRate * 1000))
 
   private def cropToMaxSeconds(clip: Array[Float], maxSeconds: Float): Array[Float] = {
     val maxSamples = (maxSeconds * samplingRate).toInt
@@ -162,12 +159,15 @@ private[johnsnowlabs] class SpeakerDiarization(
     (Seq(row), ClusterState.empty)
   }
 
+  /** @param failedRanges
+    *   begin, end (ms) and error of audio a model failed on, so no turn could be made from it
+    */
   private case class CollectedTurns(
       turns: Seq[SpeakerTurn],
       overlapById: Map[String, Boolean],
       overlapClassById: Map[String, String],
       shortSegmentById: Map[String, Boolean],
-      failedEmbeddingRanges: Seq[(Int, Int)],
+      failedRanges: Seq[(Int, Int, String)],
       segmentationFailureCount: Int)
 
   private def diarizeSingleClip(
@@ -184,7 +184,7 @@ private[johnsnowlabs] class SpeakerDiarization(
         logger.warn(s"Replacing $badSamples NaN/Infinity audio sample(s) with silence")
         annotationAudio.result.map(v => if (v.isNaN || v.isInfinite) 0f else v)
       }
-    val collected = collectStitchedTurns(samples, options)
+    val collected = segmentAndEmbed(samples, options)
 
     val (clustered, state) = SpeakerClustering.cluster(
       collected.turns,
@@ -267,9 +267,9 @@ private[johnsnowlabs] class SpeakerDiarization(
         embeddings = if (options.persistEmbeddings) ct.turn.embedding else Array.emptyFloatArray)
     }
 
-    // A failed-embedding region is dropped from clustering, so without this it would vanish
-    // indistinguishably from real silence - surface it as an UNKNOWN sentinel instead.
-    val errorAnnotations = collected.failedEmbeddingRanges.map { case (beginMs, endMs) =>
+    // Audio a model failed on has no turn, so without this it would look exactly like silence:
+    // surface it as an UNKNOWN sentinel instead.
+    val errorAnnotations = collected.failedRanges.map { case (beginMs, endMs, error) =>
       new Annotation(
         annotatorType = AnnotatorType.SPEAKER,
         begin = beginMs,
@@ -279,13 +279,13 @@ private[johnsnowlabs] class SpeakerDiarization(
           "confidence" -> "0.0000",
           "overlap" -> "false",
           "channel" -> "0",
-          "error" -> "embedding_failed"))
+          "error" -> error))
     }
 
     val allAnnotations = (speakerAnnotations ++ errorAnnotations).sortBy(a => (a.begin, a.end))
 
-    // A segmentation-model failure degrades the speech-activity curve rather than raising per
-    // turn, so it can only be surfaced as a row-level warning rather than pinned to a range.
+    // Audio that some windows failed on and others covered is still diarized, only from fewer
+    // votes: say so on every turn.
     val annotations =
       if (collected.segmentationFailureCount > 0) {
         val warning =
@@ -298,262 +298,25 @@ private[johnsnowlabs] class SpeakerDiarization(
     (annotations, state)
   }
 
-  /** Merges two turns into one spanning their combined time range: re-embeds the merged audio
-    * span (falling back to `a`'s original embedding if re-embedding fails or yields an empty
-    * clip), and unions their `overlapById`/`overlapClassById`/`shortSegmentById` flags under the
-    * merged id. Mutates the three maps in place with the merged turn's entries.
+  /** Runs the segmentation model over sliding windows, aggregates the per-frame output into
+    * onset/offset-delimited turns, and embeds them via [[runEmbeddingModel]].
+    *
+    * Long audio is windowed one `maxChunkDurationSeconds` chunk at a time, but every chunk adds
+    * to the same speech curve and turns are only read off it at the end. A chunk boundary can
+    * therefore neither cut a turn nor detect it twice.
     */
-  private def mergeTurns(
-      a: SpeakerTurn,
-      b: SpeakerTurn,
-      samples: Array[Float],
-      options: DiarizationOptions,
-      overlapById: scala.collection.mutable.Map[String, Boolean],
-      overlapClassById: scala.collection.mutable.Map[String, String],
-      shortSegmentById: scala.collection.mutable.Map[String, Boolean]): SpeakerTurn = {
-    val mergedBeginMs = math.min(a.beginMs, b.beginMs)
-    val mergedEndMs = math.max(a.endMs, b.endMs)
-    val mergedBeginSample = math.round(mergedBeginMs / 1000.0 * samplingRate).toInt
-    val mergedEndSample = math.round(mergedEndMs / 1000.0 * samplingRate).toInt
-    val clip =
-      samples.slice(math.max(0, mergedBeginSample), math.min(samples.length, mergedEndSample))
-    val reembedded =
-      if (clip.nonEmpty)
-        runEmbeddingModel(cropToMaxSeconds(clip, options.maxEmbeddingClipSeconds))
-      else Array.emptyFloatArray
-    val embedding = if (reembedded.nonEmpty) reembedded else a.embedding
-    val mergedId = s"${a.id}+${b.id}"
-    overlapById(mergedId) =
-      overlapById.getOrElse(a.id, false) || overlapById.getOrElse(b.id, false)
-    overlapClassById.get(a.id).orElse(overlapClassById.get(b.id)).foreach { cls =>
-      overlapClassById(mergedId) = cls
-    }
-    shortSegmentById(mergedId) =
-      (mergedEndMs - mergedBeginMs) / 1000.0 < options.minSegmentDurationSeconds
-    SpeakerTurn(mergedId, mergedBeginMs, mergedEndMs, embedding)
-  }
-
-  /** Splits `samples` into `maxChunkDurationSeconds`-sized chunks, then stitches back together
-    * any turn that straddles a chunk boundary so the chunking is invisible in the returned turns.
-    */
-  private def collectStitchedTurns(
+  private def segmentAndEmbed(
       samples: Array[Float],
       options: DiarizationOptions): CollectedTurns = {
 
-    if (samples.isEmpty)
-      return CollectedTurns(Seq.empty, Map.empty, Map.empty, Map.empty, Seq.empty, 0)
-
-    val chunkSizeSamples = math.max(1, (options.maxChunkDurationSeconds * samplingRate).toInt)
-    val contextSamples = math.max(
-      0,
-      math.min(chunkSizeSamples / 2, (options.chunkOverlapSeconds * samplingRate).toInt))
-    val adjacencyGapMs = math.round(options.chunkOverlapSeconds * 1000)
-
-    val coreRanges = new ArrayBuffer[(Int, Int)]()
-    var coreCursor = 0
-    while (coreCursor < samples.length) {
-      val coreEnd = math.min(coreCursor + chunkSizeSamples, samples.length)
-      coreRanges += ((coreCursor, coreEnd))
-      coreCursor = coreEnd
-    }
-
-    val overlapById = scala.collection.mutable.Map.empty[String, Boolean]
-    val overlapClassById = scala.collection.mutable.Map.empty[String, String]
-    val shortSegmentById = scala.collection.mutable.Map.empty[String, Boolean]
-    val resolvedTurns = new ArrayBuffer[SpeakerTurn]()
-    val failedEmbeddingRanges = new ArrayBuffer[(Int, Int)]()
-    var segmentationFailureCount = 0
-    var pendingTrailing: Seq[SpeakerTurn] = Seq.empty
-
-    coreRanges.zipWithIndex.foreach { case ((coreStartSample, coreEndSample), idx) =>
-      val isFirst = idx == 0
-      val isLast = idx == coreRanges.length - 1
-      val sliceStart = math.max(0, coreStartSample - contextSamples)
-      val sliceEnd = math.min(samples.length, coreEndSample + contextSamples)
-      val slice = samples.slice(sliceStart, sliceEnd)
-
-      val (
-        turns,
-        overlapFlags,
-        overlapClasses,
-        shortFlags,
-        chunkFailedRanges,
-        chunkSegmentationFailures) =
-        segmentAndEmbed(slice, toMillis(sliceStart.toLong), options)
-      overlapById ++= overlapFlags
-      overlapClassById ++= overlapClasses
-      shortSegmentById ++= shortFlags
-      failedEmbeddingRanges ++= chunkFailedRanges
-      segmentationFailureCount += chunkSegmentationFailures
-
-      val coreStartMs = toMillis(coreStartSample.toLong)
-      val coreEndMs = toMillis(coreEndSample.toLong)
-
-      val leading = new ArrayBuffer[SpeakerTurn]()
-      val interior = new ArrayBuffer[SpeakerTurn]()
-      val trailing = new ArrayBuffer[SpeakerTurn]()
-      turns.foreach { t =>
-        if (!isFirst && t.beginMs < coreStartMs) leading += t
-        else if (!isLast && t.endMs > coreEndMs) trailing += t
-        else interior += t
-      }
-
-      val resolvedHere = new ArrayBuffer[SpeakerTurn]()
-      val usedLeading = scala.collection.mutable.Set.empty[Int]
-      val usedPending = scala.collection.mutable.Set.empty[Int]
-      pendingTrailing.zipWithIndex.foreach { case (p, pIdx) =>
-        var bestMatch: Option[(Int, Double)] = None
-        var bestMatchOverlapsInTime = false
-        leading.zipWithIndex.foreach { case (l, lIdx) =>
-          if (!usedLeading.contains(lIdx)) {
-            val overlapsInTime = l.beginMs < p.endMs && p.beginMs < l.endMs
-            val isAdjacentOrOverlapping =
-              l.beginMs <= p.endMs + adjacencyGapMs && p.beginMs <= l.endMs + adjacencyGapMs
-            if (isAdjacentOrOverlapping) {
-              val d = SpeakerClustering.cosineDistance(p.embedding, l.embedding)
-              // Time-overlapping candidates are re-detections of the same audio, not two real
-              // turns: always stitch them. Time-adjacent candidates might be two genuinely
-              // distinct turns, so the distance gate still applies there.
-              val viable = overlapsInTime || d <= options.clusteringThreshold
-              val isBetter = bestMatch.isEmpty ||
-                (overlapsInTime && !bestMatchOverlapsInTime) ||
-                (overlapsInTime == bestMatchOverlapsInTime && d < bestMatch.get._2)
-              if (viable && isBetter) {
-                bestMatch = Some((lIdx, d))
-                bestMatchOverlapsInTime = overlapsInTime
-              }
-            }
-          }
-        }
-        bestMatch match {
-          case Some((lIdx, _)) =>
-            val l = leading(lIdx)
-            usedLeading += lIdx
-            usedPending += pIdx
-            resolvedHere += mergeTurns(
-              p,
-              l,
-              samples,
-              options,
-              overlapById,
-              overlapClassById,
-              shortSegmentById)
-          case None => ()
-        }
-      }
-      pendingTrailing.zipWithIndex.foreach { case (p, pIdx) =>
-        if (!usedPending.contains(pIdx)) resolvedHere += p
-      }
-      leading.zipWithIndex.foreach { case (l, lIdx) =>
-        if (!usedLeading.contains(lIdx)) resolvedHere += l
-      }
-      resolvedHere.foreach { t =>
-        if (!isLast && t.endMs > coreEndMs) trailing += t else resolvedTurns += t
-      }
-      resolvedTurns ++= interior
-      pendingTrailing = trailing.toSeq
-    }
-    resolvedTurns ++= pendingTrailing
-
-    // The pairwise match above only catches duplicates spanning one chunk boundary; a turn
-    // re-detected across 3+ chunks' overlap windows never gets compared pairwise. This final
-    // full-list sweep is the backstop that catches those too.
-    val (dedupedTurns, dedupedOverlapById, dedupedOverlapClassById, dedupedShortSegmentById) =
-      mergeOverlappingTurns(
-        resolvedTurns.toSeq,
-        overlapById.toMap,
-        overlapClassById.toMap,
-        shortSegmentById.toMap,
-        samples,
-        options)
-
-    CollectedTurns(
-      dedupedTurns,
-      dedupedOverlapById,
-      dedupedOverlapClassById,
-      dedupedShortSegmentById,
-      failedEmbeddingRanges.toSeq,
-      segmentationFailureCount)
-  }
-
-  /** Final backstop over the whole detected-turn list: merges any turns that overlap in time,
-    * regardless of which chunk(s) originally produced them. Two turns that genuinely overlap in
-    * time can never both be correct, independent speech turns fed into clustering (they are the
-    * same physical audio re-detected more than once), so this always merges on time overlap
-    * alone, without an embedding-distance gate (unlike the pairwise matching above, which still
-    * needs that gate for merely-*adjacent*, non-overlapping candidates).
-    */
-  private def mergeOverlappingTurns(
-      turns: Seq[SpeakerTurn],
-      overlapById: Map[String, Boolean],
-      overlapClassById: Map[String, String],
-      shortSegmentById: Map[String, Boolean],
-      samples: Array[Float],
-      options: DiarizationOptions)
-      : (Seq[SpeakerTurn], Map[String, Boolean], Map[String, String], Map[String, Boolean]) = {
-    if (turns.isEmpty) return (turns, overlapById, overlapClassById, shortSegmentById)
-
-    val sorted = turns.sortBy(t => (t.beginMs, t.endMs))
-    val merged = new ArrayBuffer[SpeakerTurn]()
-    val newOverlapById = scala.collection.mutable.Map.empty[String, Boolean] ++ overlapById
-    val newOverlapClassById =
-      scala.collection.mutable.Map.empty[String, String] ++ overlapClassById
-    val newShortSegmentById =
-      scala.collection.mutable.Map.empty[String, Boolean] ++ shortSegmentById
-
-    var current = sorted.head
-    sorted.tail.foreach { next =>
-      if (next.beginMs < current.endMs) {
-        current = mergeTurns(
-          current,
-          next,
-          samples,
-          options,
-          newOverlapById,
-          newOverlapClassById,
-          newShortSegmentById)
-      } else {
-        merged += current
-        current = next
-      }
-    }
-    merged += current
-    (merged.toSeq, newOverlapById.toMap, newOverlapClassById.toMap, newShortSegmentById.toMap)
-  }
-
-  /** Runs the segmentation model over sliding windows of one chunk, aggregates the per-frame
-    * output into onset/offset-delimited turns, and embeds them via [[runEmbeddingModel]].
-    *
-    * @return
-    *   the embedded turns; a turn-id -> overlap-detected map; a turn-id -> detected local-slot
-    *   overlap-class-name map (only present for turns whose overlap crosses
-    *   `overlapDetectionThreshold`); a turn-id -> below-minSegmentDurationSeconds map; the
-    *   begin/end (ms) of every detected speech region whose embedding inference failed, so it can
-    *   be surfaced instead of silently vanishing; and how many analysis windows failed to run
-    *   through the segmentation model at all
-    */
-  private def segmentAndEmbed(
-      chunkSamples: Array[Float],
-      chunkOffsetMs: Int,
-      options: DiarizationOptions): (
-      Seq[SpeakerTurn],
-      Map[String, Boolean],
-      Map[String, String],
-      Map[String, Boolean],
-      Seq[(Int, Int)],
-      Int) = {
-
-    if (chunkSamples.isEmpty)
-      return (Seq.empty, Map.empty, Map.empty, Map.empty, Seq.empty, 0)
-
     val windowSize = math.max(1, (options.windowDurationSeconds * samplingRate).toInt)
     val stepSize = math.max(1, (options.stepDurationSeconds * samplingRate).toInt)
-    val n = chunkSamples.length
+    val n = samples.length
     if (n < math.max(1, samplingRate / 10))
-      return (Seq.empty, Map.empty, Map.empty, Map.empty, Seq.empty, 0)
+      return CollectedTurns(Seq.empty, Map.empty, Map.empty, Map.empty, Seq.empty, 0)
 
     // Model output is aggregated on a 10ms grid rather than per sample: per-sample Double
-    // arrays cost ~200MB for a single 300s chunk.
+    // arrays cost ~200MB for 5 minutes of audio.
     val cell = math.max(1, samplingRate / 100)
     val numCells = (n + cell - 1) / cell
     val activitySum = new Array[Double](numCells)
@@ -568,13 +331,20 @@ private[johnsnowlabs] class SpeakerDiarization(
     val windowCoverage = new Array[Int](numCells)
     var segmentationFailureCount = 0
 
-    var windowStart = 0
-    var lastWindow = false
-    while (!lastWindow) {
-      lastWindow = windowStart + windowSize >= n
+    val chunkSize = math.max(1L, (options.maxChunkDurationSeconds.toDouble * samplingRate).toLong)
+    val context =
+      math.min(chunkSize / 2, (options.chunkOverlapSeconds.toDouble * samplingRate).toLong)
+    val windowStarts = (0L until n.toLong by chunkSize).iterator.flatMap { chunkStart =>
+      val from = math.max(0L, chunkStart - context).toInt
+      val to = math.min(n.toLong, chunkStart + chunkSize + context).toInt
+      // Up to and including the first window that reaches the end of the chunk.
+      from to (from + math.max(0, to - from - windowSize + stepSize - 1) / stepSize * stepSize) by
+        stepSize
+    }
+    windowStarts.foreach { windowStart =>
       // copyOfRange zero-pads past the end: the model is trained on fixed-length windows.
       val window =
-        java.util.Arrays.copyOfRange(chunkSamples, windowStart, windowStart + windowSize)
+        java.util.Arrays.copyOfRange(samples, windowStart, windowStart + windowSize)
       val frames = runSegmentationModel(window)
       if (frames.isEmpty) segmentationFailureCount += 1
       val frameSamples = windowSize.toDouble / math.max(1, frames.length)
@@ -610,7 +380,19 @@ private[johnsnowlabs] class SpeakerDiarization(
         windowCoverage(c) += 1
         c += 1
       }
-      windowStart += stepSize
+    }
+
+    def cellRuns(in: Int => Boolean): Seq[(Int, Int)] = {
+      val runs = new ArrayBuffer[(Int, Int)]()
+      var c = 0
+      while (c < numCells) {
+        if (in(c)) {
+          val start = c
+          while (c < numCells && in(c)) c += 1
+          runs += ((start, c))
+        } else c += 1
+      }
+      runs.toSeq
     }
 
     val isSpeech = new Array[Boolean](numCells)
@@ -626,16 +408,6 @@ private[johnsnowlabs] class SpeakerDiarization(
 
     val minDurationOnSamples = (options.minDurationOnSeconds * samplingRate).toInt
 
-    val rawTurns = new ArrayBuffer[(Int, Int)]()
-    i = 0
-    while (i < numCells) {
-      if (isSpeech(i)) {
-        val start = i
-        while (i < numCells && isSpeech(i)) i += 1
-        rawTurns += ((start, i))
-      } else i += 1
-    }
-
     // A speech region with no pause in it can still hold several speakers: cut it wherever the
     // segmentation windows agree the dominant speaker switched.
     val changeCells = SpeakerDiarization.speakerChangeCells(changeVotes, windowCoverage)
@@ -645,7 +417,7 @@ private[johnsnowlabs] class SpeakerDiarization(
       math.max(samplingRate / 4, (options.minSegmentDurationSeconds * samplingRate).toInt) / cell
     // minDurationOn applies to the final turns, after the cuts, so a cut can't leave a turn
     // shorter than it in the output.
-    val finalTurns = rawTurns
+    val finalTurns = cellRuns(isSpeech(_))
       .flatMap { case (s, e) =>
         val bounds = ArrayBuffer(s)
         changeCells.foreach { c =>
@@ -659,16 +431,21 @@ private[johnsnowlabs] class SpeakerDiarization(
     val overlapFlags = scala.collection.mutable.Map.empty[String, Boolean]
     val overlapClasses = scala.collection.mutable.Map.empty[String, String]
     val shortSegmentFlags = scala.collection.mutable.Map.empty[String, Boolean]
-    val failedEmbeddingRanges = new ArrayBuffer[(Int, Int)]()
+    val failedRanges = new ArrayBuffer[(Int, Int, String)]()
+    cellRuns(coverage(_) == 0).foreach { case (from, to) =>
+      val (beginMs, endMs) =
+        (toMillis(from.toLong * cell), toMillis(math.min(n.toLong, to.toLong * cell)))
+      failedRanges += ((beginMs, endMs, "segmentation_failed"))
+    }
     finalTurns.zipWithIndex.foreach { case ((startSample, endSample), idx) =>
-      val clip = chunkSamples.slice(startSample, endSample)
+      val clip = samples.slice(startSample, endSample)
       // The ResNet embedding model returns NaN for fewer than 9 fbank frames (~105ms). Shorter
       // blips are threshold flicker, not speech turns; reporting them as embedding failures
       // would be misleading.
       if (clip.length >= samplingRate * 105 / 1000) {
         val embedding = runEmbeddingModel(cropToMaxSeconds(clip, options.maxEmbeddingClipSeconds))
-        val beginMs = offsetMillis(chunkOffsetMs, startSample)
-        val endMs = offsetMillis(chunkOffsetMs, endSample)
+        val beginMs = toMillis(startSample.toLong)
+        val endMs = toMillis(endSample.toLong)
         if (embedding.nonEmpty) {
           val firstCell = startSample / cell
           val endCell = (endSample + cell - 1) / cell
@@ -676,7 +453,7 @@ private[johnsnowlabs] class SpeakerDiarization(
             (firstCell until endCell).map(c => sums(c) / math.max(1, coverage(c))).sum /
               (endCell - firstCell)
           val meanOverlap = meanOverCells(overlapSum)
-          val id = s"turn-$chunkOffsetMs-$idx"
+          val id = s"turn-$idx"
           turns += SpeakerTurn(id, beginMs, endMs, embedding)
           val isOverlap = meanOverlap >= options.overlapDetectionThreshold
           overlapFlags(id) = isOverlap
@@ -688,16 +465,16 @@ private[johnsnowlabs] class SpeakerDiarization(
           val durationSeconds = (endSample - startSample).toDouble / samplingRate
           shortSegmentFlags(id) = durationSeconds < options.minSegmentDurationSeconds
         } else {
-          failedEmbeddingRanges += ((beginMs, endMs))
+          failedRanges += ((beginMs, endMs, "embedding_failed"))
         }
       }
     }
-    (
+    CollectedTurns(
       turns.toSeq,
       overlapFlags.toMap,
       overlapClasses.toMap,
       shortSegmentFlags.toMap,
-      failedEmbeddingRanges.toSeq,
+      failedRanges.toSeq,
       segmentationFailureCount)
   }
 
@@ -715,7 +492,7 @@ private[johnsnowlabs] class SpeakerDiarization(
     }
 
   /** @return
-    *   the transcript text, and `Some(message)` if transcription was attempted but failed
+    *   the transcript text, and `Some(message)` if transcribing all or part of the turn failed
     */
   private def transcribeTurn(
       fullClipSamples: Array[Float],
@@ -729,40 +506,58 @@ private[johnsnowlabs] class SpeakerDiarization(
           math.min(fullClipSamples.length, (turn.endMs / 1000.0 * samplingRate).toInt)
         if (endSample <= startSample) ("", None)
         else {
-          val crop = cropToMaxSeconds(
-            fullClipSamples.slice(startSample, endSample),
-            options.maxAsrClipSeconds)
-          val cropAnnotation = AnnotationAudio(AnnotatorType.AUDIO, crop, Map.empty)
-          try {
-            val result = model.generateFromAudio(
-              batchAudio = Seq(cropAnnotation),
-              batchSize = 1,
-              // Greedy decoding. For other decoding settings, run WhisperForCTC on the turns.
-              maxOutputLength = 448,
-              minOutputLength = 0,
-              doSample = false,
-              beamSize = 1,
-              numReturnSequences = 1,
-              temperature = 1.0,
-              topK = 1,
-              topP = 1.0,
-              repetitionPenalty = 1.0,
-              noRepeatNgramSize = 0,
-              randomSeed = None,
-              task = validateAsrToken(options.asrTask, "Task", model.tokenInVocabulary),
-              language =
-                validateAsrToken(options.asrLanguage, "Language", model.tokenInVocabulary),
-              outputTimestamps = false)
-            (result.headOption.flatMap(_.headOption).map(_.result.trim).getOrElse(""), None)
-          } catch {
-            case e: Exception =>
-              val message = Option(e.getMessage).getOrElse(e.getClass.getSimpleName)
-              logger.warn(s"Failed to transcribe a speaker turn, leaving it blank: $message")
-              ("", Some(message))
-          }
+          val pieces = SpeakerDiarization
+            .asrPieces(
+              fullClipSamples,
+              startSample,
+              endSample,
+              SpeakerDiarization.asrPieceSamples(
+                options.maxAsrClipSeconds,
+                samplingRate,
+                model.preprocessor.n_samples))
+            .map { case (from, to) =>
+              val crop = fullClipSamples.slice(from, to)
+              Try(transcribeClip(model, crop, options)) match {
+                case Success(text) => (text, None)
+                case Failure(e: Exception) =>
+                  val message = Option(e.getMessage).getOrElse(e.getClass.getSimpleName)
+                  logger.warn(s"Failed to transcribe part of a speaker turn: $message")
+                  ("", Some(message))
+                case Failure(e) => throw e
+              }
+            }
+          (pieces.map(_._1).filter(_.nonEmpty).mkString(" "), pieces.flatMap(_._2).headOption)
         }
     }
   }
+
+  private def transcribeClip(
+      model: Whisper,
+      clip: Array[Float],
+      options: DiarizationOptions): String =
+    model
+      .generateFromAudio(
+        batchAudio = Seq(AnnotationAudio(AnnotatorType.AUDIO, clip, Map.empty)),
+        batchSize = 1,
+        // Greedy decoding. For other decoding settings, run WhisperForCTC on the turns.
+        maxOutputLength = 448,
+        minOutputLength = 0,
+        doSample = false,
+        beamSize = 1,
+        numReturnSequences = 1,
+        temperature = 1.0,
+        topK = 1,
+        topP = 1.0,
+        repetitionPenalty = 1.0,
+        noRepeatNgramSize = 0,
+        randomSeed = None,
+        task = validateAsrToken(options.asrTask, "Task", model.tokenInVocabulary),
+        language = validateAsrToken(options.asrLanguage, "Language", model.tokenInVocabulary),
+        outputTimestamps = false)
+      .headOption
+      .flatMap(_.headOption)
+      .map(_.result.trim)
+      .getOrElse("")
 
   /** Runs the segmentation model on one window; returns one [[SegmentationFrame]] per output
     * frame, or an empty array if inference failed.
@@ -862,6 +657,35 @@ private[ai] object SegmentationFrame {
 }
 
 private[johnsnowlabs] object SpeakerDiarization {
+
+  /** Most samples to give Whisper at once: `maxAsrClipSeconds` (`0` = no limit of its own), but
+    * never more than the model's input window, since it ignores anything past that.
+    */
+  def asrPieceSamples(maxAsrClipSeconds: Float, samplingRate: Int, modelWindow: Int): Int = {
+    val limit = (maxAsrClipSeconds * samplingRate).toInt
+    if (limit > 0) math.min(math.max(limit, samplingRate / 10), modelWindow) else modelWindow
+  }
+
+  /** Splits `[start, end)` into pieces of at most `maxSamples`, cutting in the quietest spot of
+    * the last third of each piece so words stay whole.
+    */
+  def asrPieces(samples: Array[Float], start: Int, end: Int, maxSamples: Int): Seq[(Int, Int)] = {
+    val frame = math.max(1, math.min(1600, maxSamples / 6)) // 100ms at 16kHz
+    val pieces = ArrayBuffer[(Int, Int)]()
+    var from = start
+    while (end - from > maxSamples) {
+      val limit = from + maxSamples
+      val cut = (limit - maxSamples / 3 to limit - frame by math.max(1, frame / 4)).minBy { f =>
+        var energy = 0.0
+        var i = f
+        while (i < f + frame) { energy += samples(i).toDouble * samples(i); i += 1 }
+        energy
+      } + frame / 2
+      pieces += ((from, cut))
+      from = cut
+    }
+    (pieces :+ ((from, end))).toSeq
+  }
 
   /** Returns the cells where a speaker change happened: where at least half the windows covering
     * a cell saw their dominant local speaker switch within `radius` cells of it (votes from

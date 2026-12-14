@@ -36,8 +36,13 @@ object RTTMExporter {
   private val channel = "1"
   private val na = "<NA>"
 
-  /** Renders `annotations` as RTTM text for recording `uri`. */
+  /** Renders `annotations` as RTTM text for recording `uri`, which must not contain whitespace.
+    */
   def toRTTM(annotations: Seq[Annotation], uri: String): String = {
+    require(
+      uri.nonEmpty && !uri.exists(_.isWhitespace),
+      "uri must be non-empty with no whitespace: RTTM fields are space-separated, " +
+        s"got '$uri'")
     annotations
       .map { a =>
         val speaker = a.result

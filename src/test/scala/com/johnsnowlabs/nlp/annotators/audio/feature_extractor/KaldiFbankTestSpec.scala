@@ -36,8 +36,14 @@ class KaldiFbankTestSpec extends AnyFlatSpec with AudioTestFixtures {
     val reference = loadMatrix("src/test/resources/audio/csv/fbank_reference_torchaudio.csv")
 
     val fbank = new KaldiFbank(sampleFrequency = 16000, numMelBins = 80)
-    val actual = fbank.extractFeatures(signal)
+    assertClose(fbank.extractFeatures(signal), reference)
+  }
 
+  private def assertClose(
+      actual: Array[Array[Float]],
+      reference: Array[Array[Float]],
+      meanTolerance: Double = 0.05,
+      maxTolerance: Double = 0.5): Unit = {
     assert(
       actual.length == reference.length,
       s"frame count mismatch: got ${actual.length}, expected ${reference.length}")
@@ -54,8 +60,8 @@ class KaldiFbankTestSpec extends AnyFlatSpec with AudioTestFixtures {
     }
     val meanAbsDiff = sumAbsDiff / count
 
-    assert(meanAbsDiff < 0.05, s"mean abs diff too high: $meanAbsDiff")
-    assert(maxAbsDiff < 0.5, s"max abs diff too high: $maxAbsDiff")
+    assert(meanAbsDiff < meanTolerance, s"mean abs diff too high: $meanAbsDiff")
+    assert(maxAbsDiff < maxTolerance, s"max abs diff too high: $maxAbsDiff")
   }
 
   it should "drop a trailing partial frame rather than pad it (snip_edges=true)" taggedAs FastTest in {
@@ -70,7 +76,19 @@ class KaldiFbankTestSpec extends AnyFlatSpec with AudioTestFixtures {
     assert(fbank.extractFeatures(Array.fill(100)(0.01f)).isEmpty)
   }
 
-  "KaldiFbank.extractNormalizedFeatures" should "zero-mean each dimension across time" taggedAs FastTest in {
+  "KaldiFbank.extractNormalizedFeatures" should "match what WeSpeaker feeds its ResNet models" taggedAs FastTest in {
+    // torchaudio.compliance.kaldi.fbank(signal * 32768, num_mel_bins=80, window_type="hamming",
+    // dither=0.0), minus its mean over time
+    assertClose(
+      KaldiFbank.extractNormalizedFeatures(
+        loadFloats("src/test/resources/audio/csv/fbank_test_signal.csv")),
+      loadMatrix("src/test/resources/audio/csv/fbank_reference_wespeaker.csv"),
+      // Tighter than the test above: Kaldi's default window already comes within 0.05.
+      meanTolerance = 0.001,
+      maxTolerance = 0.02)
+  }
+
+  it should "zero-mean each dimension across time" taggedAs FastTest in {
     val signal = loadFloats("src/test/resources/audio/csv/fbank_test_signal.csv")
     val normalized = KaldiFbank.extractNormalizedFeatures(signal)
     val dim = normalized.head.length

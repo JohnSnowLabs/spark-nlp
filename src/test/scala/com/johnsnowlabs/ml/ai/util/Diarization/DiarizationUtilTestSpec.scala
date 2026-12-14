@@ -140,6 +140,64 @@ class DiarizationUtilTestSpec extends AnyFlatSpec {
     assert(state.centroids.exists(_.label == "SPEAKER_07"))
   }
 
+  it should "keep real speakers apart when noise could take their place in the count" taggedAs FastTest in {
+    // Two similar voices, 20s each, and 2s of noise that sounds like neither.
+    val similarToA = Array(0.8f, 0.6f, 0.0f, 0.0f)
+    val turns = (0 until 20).map { i =>
+      SpeakerTurn(
+        s"t$i",
+        i * 2000,
+        i * 2000 + 2000,
+        jitter(if (i % 2 == 0) speakerA else similarToA, i))
+    } :+ SpeakerTurn("noise", 40000, 42000, Array(0.0f, 0.0f, 1.0f, 0.0f))
+    Seq(
+      SpeakerClustering.cluster(turns, numSpeakers = Some(2), threshold = 0.1),
+      SpeakerClustering.cluster(turns, maxSpeakers = 2, threshold = 0.1)).foreach {
+      case (result, state) =>
+        val label = result.map(r => r.turn.id -> r.speakerLabel).toMap
+        assert(state.centroids.length == 2)
+        assert((0 until 20).map(i => label(s"t$i")).zipWithIndex.forall { case (l, i) =>
+          l == label(s"t${i % 2}")
+        })
+        assert(label("t0") != label("t1"))
+    }
+  }
+
+  it should "count someone who says one short sentence when numSpeakers is exact" taggedAs FastTest in {
+    // One voice in two halves that differ a little, another voice, and a third heard for 1.5s.
+    val halfA = Array(0.95f, 0.3f, 0.0f, 0.0f)
+    val turns = Seq(
+      SpeakerTurn("a1", 0, 12000, speakerA),
+      SpeakerTurn("a2", 12000, 24000, halfA),
+      SpeakerTurn("b", 24000, 60000, Array(0.0f, 0.0f, 1.0f, 0.0f)),
+      SpeakerTurn("short", 60000, 61500, Array(0.0f, 0.0f, 0.0f, 1.0f)))
+    val (result, _) = SpeakerClustering.cluster(turns, numSpeakers = Some(3), threshold = 0.3)
+    assert(
+      result.map(_.speakerLabel) == Seq("SPEAKER_00", "SPEAKER_00", "SPEAKER_01", "SPEAKER_02"))
+  }
+
+  it should "never merge two speakers known from priorState" taggedAs FastTest in {
+    val similarToA = Array(0.95f, 0.3f, 0.0f, 0.0f)
+    val prior = ClusterState(
+      Seq(
+        SpeakerCentroid("SPEAKER_00", speakerA, 9),
+        SpeakerCentroid("SPEAKER_01", similarToA, 9)),
+      nextLabelIndex = 2)
+    val turns = Seq(
+      SpeakerTurn("a", 0, 5000, speakerA),
+      SpeakerTurn("b", 5000, 10000, similarToA),
+      SpeakerTurn("new", 10000, 15000, speakerB))
+    // Well under the threshold, and over the cap: the new voice has to join, not the known two.
+    val (result, state) = SpeakerClustering.cluster(
+      turns,
+      numSpeakers = Some(2),
+      threshold = 0.5,
+      priorState = prior,
+      forceExactCount = false)
+    assert(result.map(_.speakerLabel).take(2) == Seq("SPEAKER_00", "SPEAKER_01"))
+    assert(state.centroids.map(_.label).sorted == Seq("SPEAKER_00", "SPEAKER_01"))
+  }
+
   it should "still cluster when every turn is shorter than minSeedDurationMs" taggedAs FastTest in {
     val (result, _) =
       SpeakerClustering.cluster(turnsFromTwoSpeakers(), threshold = 0.3, minSeedDurationMs = 5000)
@@ -154,6 +212,18 @@ class DiarizationUtilTestSpec extends AnyFlatSpec {
       .speakerChangeCells(votes, Array.fill(400)(10))
     assert(changes.length == 1)
     assert(math.abs(changes.head - 100) <= 2, s"change placed at ${changes.head}, expected ~100")
+  }
+
+  "asrPieces" should "cover a long turn without gaps, cutting it where it is quiet" taggedAs FastTest in {
+    val rate = 16000
+    val samples = Array.tabulate(80 * rate)(i => if (i % 2 == 0) 0.5f else -0.5f)
+    Seq(25, 52).foreach(s => java.util.Arrays.fill(samples, s * rate, s * rate + rate / 2, 0f))
+    val pieces = com.johnsnowlabs.ml.ai.SpeakerDiarization
+      .asrPieces(samples, rate, 80 * rate, 30 * rate)
+    assert(pieces.head._1 == rate && pieces.last._2 == 80 * rate)
+    assert(pieces.sliding(2).forall(p => p(0)._2 == p(1)._1))
+    assert(pieces.forall { case (from, to) => to > from && to - from <= 30 * rate })
+    assert(pieces.init.map(_._2 / rate) == Seq(25, 52))
   }
 
   it should "not fabricate more clusters than there are turns available to split" taggedAs FastTest in {

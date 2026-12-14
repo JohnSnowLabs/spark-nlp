@@ -23,7 +23,8 @@ import com.johnsnowlabs.ml.ai.util.Generation.Logit.LogitProcess.{
   MinLengthLogitProcessor,
   NoRepeatNgramsLogitProcessor,
   RepetitionPenaltyLogitProcessor,
-  SuppressLogitProcessor
+  SuppressLogitProcessor,
+  WhisperTimestampLogitProcessor
 }
 import com.johnsnowlabs.ml.ai.util.Generation.Logit.LogitProcessorList
 import com.johnsnowlabs.ml.onnx.OnnxSession
@@ -273,6 +274,12 @@ private[johnsnowlabs] class Whisper(
           totalForcedDecoderIds = totalForcedDecoderIds.filterNot { case (_, tokenId) =>
             tokenId == notimestampsId
           }
+          // Without forced ids (e.g. large-v3) the model picks the language and task itself first.
+          val beginIdx =
+            if (forcedDecoderIds.forall(_.isEmpty)) 3
+            else 1 + (0 +: totalForcedDecoderIds.keys.toSeq).max
+          processorList.addProcess(
+            new WhisperTimestampLogitProcessor(notimestampsId, eosTokenId, beginIdx))
         }
       }
 
@@ -479,7 +486,14 @@ private[johnsnowlabs] class Whisper(
 
       val batchDecodedSegments: Map[Int, Seq[(Double, Double, String)]] =
         if (outputTimestamps)
-          validIndices.zip(tokenIds.map(tokenDecoder.decodeTokensWithTimestamps)).toMap
+          validIndices
+            .zip(tokenIds.map { ids =>
+              val segments = tokenDecoder.decodeTokensWithTimestamps(ids)
+              // Text the model gave no timestamps for is still text: keep it, at time 0.
+              if (segments.nonEmpty) segments
+              else Seq((0.0, 0.0, tokenDecoder.decodeTokens(ids)))
+            })
+            .toMap
         else
           validIndices.zip(decode(tokenIds).map(text => Seq((0.0, 0.0, text)))).toMap
 

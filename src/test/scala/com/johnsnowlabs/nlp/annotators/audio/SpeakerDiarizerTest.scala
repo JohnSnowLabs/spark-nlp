@@ -216,6 +216,31 @@ class SpeakerDiarizerTest extends AnyFlatSpec with SpeakerDiarizerTestFixtures {
         s"withContext=${withContextResult.length} withoutContext=${withoutContextResult.length}")
   }
 
+  it should "keep two speakers apart when a chunk ends right where one takes over from the other" taggedAs SlowTest in {
+    val name = "synthetic_2speaker_gap0"
+    val change = reference(name).map(_.tbegSeconds).sorted.apply(1)
+    val uncut = run(freshDiarizer(), audio(name)).map(_.result)
+    Seq(-0.1, 0.0, 0.1).foreach { shift =>
+      val d = freshDiarizer().setMaxChunkDurationSeconds((change + shift).toFloat)
+      val result = run(d, audio(name))
+      assert(result.map(_.result) == uncut, labelled(result))
+      assertDerWithinBudget(name, der(reference(name), result))
+    }
+  }
+
+  "a segmentation model that always fails" should "be reported instead of looking like silence" taggedAs SlowTest in {
+    val embedding = freshDiarizer().getModelIfNotSet.embeddingWrapper
+    val broken = new SpeakerDiarizer()
+      .setInputCols("audio_assembler")
+      .setOutputCol("speakers")
+      .setModelIfNotSet(spark, segmentation = embedding, embedding = embedding)
+    val samples = audio("single_speaker")
+    val result = run(broken, samples)
+    assert(labelled(result) == Seq(("UNKNOWN", 0, math.round(samples.length / 16.0f))))
+    assert(result.head.metadata("error") == "segmentation_failed")
+    assert(result.head.metadata.contains("segmentationWarning"))
+  }
+
   "priorStateCol" should "keep a voice on its earlier label, even when a new voice speaks first" taggedAs SlowTest in {
     // three_speakers: voice A from 0s, voice B from 7s. The earlier call only heard B, so B must
     // keep that call's label and A must get a new one. Without the state, A would be SPEAKER_00.
@@ -370,6 +395,23 @@ class SpeakerDiarizerTest extends AnyFlatSpec with SpeakerDiarizerTestFixtures {
     assert(
       speakers(result).forall(_.nonEmpty),
       "result must still carry the speaker label, not the transcript")
+  }
+
+  it should "transcribe a turn longer than maxAsrClipSeconds to its end" taggedAs SlowTest in {
+    // The fixture without its pauses, so turns get long.
+    val speech = run(freshDiarizer(), audio("long_turn_45s")).toArray
+      .flatMap(a => audio("long_turn_45s").slice(a.begin * 16, a.end * 16))
+      .take(28 * 16000)
+    def transcribed(maxSeconds: Float) =
+      run(freshDiarizerWithAsr().setTranscribe(true).setMaxAsrClipSeconds(maxSeconds), speech)
+    def words(anns: Seq[Annotation]) =
+      transcripts(anns).toLowerCase.split("[^a-z']+").filter(_.length > 3).toSeq
+    val pieces = transcribed(5f)
+    assert(pieces.exists(a => a.end - a.begin > 9000), labelled(pieces))
+    val expected = words(transcribed(30f))
+    val found = words(pieces)
+    println(s"[long turn] ${found.length} words in pieces, ${expected.length} whole")
+    assert(found.intersect(expected).length >= expected.length * 0.8, s"$found vs $expected")
   }
 
   it should "leave metadata(\"transcript\") absent even with a bundled ASR model, when left false" taggedAs SlowTest in {

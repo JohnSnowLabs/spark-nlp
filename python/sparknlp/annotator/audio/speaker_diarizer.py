@@ -75,28 +75,30 @@ class SpeakerDiarizer(AnnotatorModel,
         Turns shorter than this (seconds) still get a fallback embedding rather than being
         dropped
     numSpeakers
-        Exact speaker count if known - skips threshold search
+        Exact speaker count if known
     minSpeakers
         Lower bound on cluster count when numSpeakers is unset
     maxSpeakers
         Upper bound on cluster count when numSpeakers is unset
     clusteringThreshold
-        Cosine-distance cutoff for agglomerative clustering, ignored if numSpeakers is set
+        Cosine-distance cutoff for agglomerative clustering. It never changes the speaker count
+        when numSpeakers is set
     persistEmbeddings
         Explicit opt-in to populate each Annotation's embeddings field with its voice embedding
     transcribe
-        Whether to run ASR and populate metadata["transcript"] for each turn. Only has an
-        effect when a Whisper ASR sub-model was bundled at load time.
+        Whether to run ASR and populate metadata["transcript"] for each turn. Needs a Whisper
+        ASR sub-model bundled at load time; without one, running the annotator fails.
     asrLanguage
         Optional target language for transcription, formatted like Whisper's language tokens
         (e.g. "<|en|>")
     asrTask
         "<|transcribe|>" or "<|translate|>"
     maxAsrClipSeconds
-        A turn longer than this (seconds) is cropped before transcription
+        A turn longer than this (seconds) is transcribed in pieces, at most 30 seconds each
     persistClusterState
         Explicit opt-in to populate each Annotation's metadata with a cluster-state snapshot,
-        for continuing the same session later via priorStateCol
+        for continuing the same session later via priorStateCol. The snapshot contains every
+        speaker's average voice embedding (biometric data), even with persistEmbeddings off
     priorStateCol
         String column holding the clusterStateSnapshot each row continues from
     samplingRate
@@ -204,13 +206,13 @@ class SpeakerDiarizer(AnnotatorModel,
                      typeConverter=TypeConverters.toString)
 
     maxAsrClipSeconds = Param(Params._dummy(), "maxAsrClipSeconds",
-                               "A turn longer than this (seconds) is cropped before "
-                               "transcription",
+                               "A turn longer than this (seconds) is transcribed in pieces",
                                typeConverter=TypeConverters.toFloat)
 
     persistClusterState = Param(Params._dummy(), "persistClusterState",
                                  "Explicit opt-in to populate each Annotation's metadata with a "
-                                 "cluster-state snapshot",
+                                 "cluster-state snapshot, which contains every speaker's voice "
+                                 "embedding",
                                  typeConverter=TypeConverters.toBoolean)
 
     priorStateCol = Param(Params._dummy(), "priorStateCol",
@@ -268,7 +270,7 @@ class SpeakerDiarizer(AnnotatorModel,
         return self._set(minSegmentDuration=value)
 
     def setNumSpeakers(self, value):
-        """Sets the exact speaker count, if known: skips threshold search."""
+        """Sets the exact speaker count, if known."""
         return self._set(numSpeakers=value)
 
     def setMinSpeakers(self, value):
@@ -289,8 +291,8 @@ class SpeakerDiarizer(AnnotatorModel,
         return self._set(persistEmbeddings=value)
 
     def setTranscribe(self, value):
-        """Sets whether to run ASR and populate metadata["transcript"] for each turn. Only has
-        an effect when a Whisper ASR sub-model was bundled at load time."""
+        """Sets whether to run ASR and populate metadata["transcript"] for each turn. Needs a
+        Whisper ASR sub-model bundled at load time; without one, running the annotator fails."""
         return self._set(transcribe=value)
 
     def setAsrLanguage(self, value):
@@ -309,12 +311,16 @@ class SpeakerDiarizer(AnnotatorModel,
         return self._set(asrTask=value)
 
     def setMaxAsrClipSeconds(self, value):
-        """Sets the turn-length cap, in seconds, applied before transcription."""
+        """Sets the longest piece, in seconds, transcribed at once. Longer turns are split at
+        their quietest spots and the texts joined. Whisper reads 30 seconds at a time, so higher
+        values and 0 act like 30 here."""
         return self._set(maxAsrClipSeconds=value)
 
     def setPersistClusterState(self, value):
         """Sets whether to populate each output Annotation's metadata with a cluster-state
-        snapshot, for continuing the same session later via setPriorStateCol."""
+        snapshot, for continuing the same session later via setPriorStateCol. The snapshot
+        contains every speaker's average voice embedding, even with persistEmbeddings off. That
+        is biometric data: store and share it accordingly."""
         return self._set(persistClusterState=value)
 
     def setOverlapThreshold(self, value):

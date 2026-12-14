@@ -46,6 +46,12 @@ class RTTMExporterTestSpec extends AnyFlatSpec {
     assert(lines.head == "SPEAKER demo_call 1 0.000 6.286 <NA> <NA> SPEAKER_00 <NA> <NA>")
   }
 
+  it should "reject a recording ID that would break the space-separated format" taggedAs FastTest in {
+    Seq("", "demo call", "demo\tcall").foreach { uri =>
+      assertThrows[IllegalArgumentException](RTTMExporter.toRTTM(turns, uri))
+    }
+  }
+
   "fromRTTM" should "round-trip what toRTTM produces" taggedAs FastTest in {
     val rttm = RTTMExporter.toRTTM(turns, "demo_call")
     val parsed = RTTMExporter.fromRTTM(rttm)

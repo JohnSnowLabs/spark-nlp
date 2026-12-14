@@ -90,9 +90,9 @@ class WhisperTokenDecoder(vocab: Map[String, Int], specialTokens: SpecialTokens)
     // maxOutputLength). Flush that trailing text instead of silently dropping it; there is no
     // real closing time available, so the segment is reported as zero-duration at its start.
     segmentStart.foreach { start =>
-      if (currentTextTokens.nonEmpty) {
-        segments += ((start, start, decodeTokens(currentTextTokens.toArray)))
-      }
+      // Only special tokens (e.g. end of text) after the last timestamp: there is no segment.
+      val text = decodeTokens(currentTextTokens.toArray)
+      if (text.nonEmpty) segments += ((start, start, text))
     }
 
     segments.toSeq

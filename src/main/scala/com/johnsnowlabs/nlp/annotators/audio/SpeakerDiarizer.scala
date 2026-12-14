@@ -209,7 +209,8 @@ class SpeakerDiarizer(override val uid: String)
   /** @group getParam */
   def getMinSegmentDuration: Float = $(minSegmentDuration)
 
-  /** Exact speaker count, if known: skips threshold search entirely.
+  /** Exact speaker count, if known. Speakers are joined down to this count however different they
+    * sound, after stray noise voiceprints are set aside.
     * @group param
     */
   val numSpeakers = new IntParam(
@@ -254,8 +255,8 @@ class SpeakerDiarizer(override val uid: String)
   /** @group getParam */
   def getMaxSpeakers: Int = $(maxSpeakers)
 
-  /** Cosine-distance cutoff for agglomerative clustering, ignored if `numSpeakers` is set
-    * (Default: `0.5`).
+  /** Cosine-distance cutoff for agglomerative clustering (Default: `0.5`). It never changes the
+    * speaker count when `numSpeakers` is set.
     * @group param
     */
   val clusteringThreshold =
@@ -287,9 +288,9 @@ class SpeakerDiarizer(override val uid: String)
   def getPersistEmbeddings: Boolean = $(persistEmbeddings)
 
   /** Whether to run ASR and populate `metadata("transcript")` for each turn (Default: `false`).
-    * Only has an effect when a Whisper ASR sub-model was bundled at load time (see
+    * Needs a Whisper ASR sub-model bundled at load time (see
     * [[ReadSpeakerDiarizerDLModel.loadSavedModel(modelPath:String,spark:*]] `loadSavedModel`'s
-    * `asrModelPath`); otherwise this is a no-op.
+    * `asrModelPath`); without one, running the annotator fails with an error.
     * @group param
     */
   val transcribe =
@@ -348,13 +349,16 @@ class SpeakerDiarizer(override val uid: String)
 
   /** Explicit opt-in to populate each output `Annotation`'s `metadata("clusterStateSnapshot")`
     * with a serialized snapshot of the running cluster state, for continuing the same session
-    * later through [[priorStateCol]] (Default: `false`).
+    * later through [[priorStateCol]] (Default: `false`). The snapshot contains the average voice
+    * embedding of every speaker, even with `persistEmbeddings` off. That is biometric data: store
+    * and share it accordingly.
     * @group param
     */
   val persistClusterState = new BooleanParam(
     this,
     "persistClusterState",
-    "Explicit opt-in to populate each Annotation's metadata with a cluster-state snapshot")
+    "Explicit opt-in to populate each Annotation's metadata with a cluster-state snapshot, " +
+      "which contains every speaker's voice embedding")
 
   /** @group setParam */
   def setPersistClusterState(value: Boolean): this.type = set(persistClusterState, value)
@@ -417,8 +421,8 @@ class SpeakerDiarizer(override val uid: String)
   /** @group getParam */
   def getChannelMode: String = $(channelMode)
 
-  /** Long audio is processed in chunks of this size, in seconds, with cluster centroids carried
-    * across chunks (Default: `300.0`).
+  /** Long audio is analysed in chunks of this size, in seconds. Turns and speakers are worked out
+    * over the whole recording, so a chunk boundary never cuts a turn (Default: `300.0`).
     * @group param
     */
   val maxChunkDurationSeconds = new FloatParam(
@@ -465,14 +469,15 @@ class SpeakerDiarizer(override val uid: String)
   /** @group getParam */
   def getMaxEmbeddingClipSeconds: Float = $(maxEmbeddingClipSeconds)
 
-  /** A turn longer than this, in seconds, is cropped (from its start) before being transcribed
-    * (Default: `30.0`).
+  /** A turn longer than this, in seconds, is transcribed in pieces, split at its quietest spots,
+    * and the texts are joined (Default: `30.0`). Whisper reads 30 seconds at a time, so higher
+    * values and `0` act like 30 here.
     * @group param
     */
   val maxAsrClipSeconds = new FloatParam(
     this,
     "maxAsrClipSeconds",
-    "A turn longer than this (seconds) is cropped before transcription",
+    "A turn longer than this (seconds) is transcribed in pieces",
     ParamValidators.gtEq[Float](0))
 
   /** @group setParam */

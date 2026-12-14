@@ -128,4 +128,27 @@ class LogitProcessorTest extends AnyFlatSpec {
     val result = processor.call(inputIds, scores, currentLength = 2)
     assert(result.head.toSeq == Seq(2.0f, -1.0f, 3.0f))
   }
+
+  "WhisperTimestampLogitProcessor" should "follow Whisper's rules for timestamps" taggedAs FastTest in {
+    // 0-9 text, 10 end of text, 11 <|notimestamps|>, 12 and up timestamps; one forced token
+    val processor = new WhisperTimestampLogitProcessor(11, 10, beginIdx = 1)
+    def allowed(generated: Int*): Seq[Int] = {
+      // Text and end of text are likelier than the timestamps, so only the rules can take it away.
+      val scores = Array.tabulate(100)(i => if (i <= 10) 9f else 0f)
+      val ids = 99 +: generated.toArray
+      val out = processor.call(Seq(ids), Array(scores), ids.length).head
+      out.indices.filterNot(out(_).isNegInfinity)
+    }
+    val text = 0 to 9
+    assert(allowed() == (12 to 62), "starts with a timestamp of at most one second")
+    assert(allowed(12) == text :+ 10, "text follows an opening timestamp")
+    assert(allowed(12, 5) == (text :+ 10) ++ (13 to 99), "a segment can't be empty")
+    assert(allowed(12, 5, 20) == 10 +: (20 to 99), "a closed segment is followed by the next one")
+    assert(allowed(12, 5, 20, 20) == text :+ 10)
+    assert(allowed(12, 5, 20, 20, 5) == (text :+ 10) ++ (21 to 99), "time never goes back")
+    assert(allowed(12, 5, 20, 10) == Seq(10), "a finished row stays finished")
+
+    val even = processor.call(Seq(Array(99, 12, 5)), Array(Array.fill(100)(0f)), 3).head
+    assert(even.take(12).forall(_.isNegInfinity), "likelier together than any single text token")
+  }
 }

@@ -38,6 +38,8 @@ import breeze.signal.fourierTr
   * @param highFreq
   *   highest mel-filter edge, in Hz; `<= 0` means `nyquist + highFreq` (`0` = exactly Nyquist),
   *   matching Kaldi's convention
+  * @param windowType
+  *   analysis window shape: `"povey"` (Kaldi's default) or `"hamming"`
   */
 class KaldiFbank(
     sampleFrequency: Int = 16000,
@@ -46,7 +48,8 @@ class KaldiFbank(
     frameShiftMs: Float = 10.0f,
     preemphasisCoefficient: Double = 0.97,
     lowFreq: Double = 20.0,
-    highFreq: Double = 0.0) {
+    highFreq: Double = 0.0,
+    windowType: String = "povey") {
 
   private val frameLength: Int = math.round(sampleFrequency * frameLengthMs / 1000.0f)
   private val frameShift: Int = math.round(sampleFrequency * frameShiftMs / 1000.0f)
@@ -54,9 +57,12 @@ class KaldiFbank(
   private val nyquist: Double = sampleFrequency / 2.0
   private val effectiveHighFreq: Double = if (highFreq <= 0.0) nyquist + highFreq else highFreq
 
-  private val poveyWindow: Array[Double] = Array.tabulate(frameLength) { i =>
-    val a = 2.0 * math.Pi / (frameLength - 1)
-    math.pow(0.5 - 0.5 * math.cos(a * i), 0.85)
+  private val window: Array[Double] = Array.tabulate(frameLength) { i =>
+    val cos = math.cos(2.0 * math.Pi / (frameLength - 1) * i)
+    windowType match {
+      case "povey" => math.pow(0.5 - 0.5 * cos, 0.85)
+      case "hamming" => 0.54 - 0.46 * cos
+    }
   }
 
   private case class MelFilter(startBin: Int, weights: Array[Double])
@@ -137,7 +143,7 @@ class KaldiFbank(
 
       i = 0
       while (i < frameLength) {
-        frame(i) *= poveyWindow(i)
+        frame(i) *= window(i)
         i += 1
       }
 
@@ -188,15 +194,24 @@ object KaldiFbank {
   private def cachedInstance(sampleFrequency: Int, numMelBins: Int): KaldiFbank =
     instanceCache.computeIfAbsent(
       (sampleFrequency, numMelBins),
-      _ => new KaldiFbank(sampleFrequency = sampleFrequency, numMelBins = numMelBins))
+      _ =>
+        new KaldiFbank(
+          sampleFrequency = sampleFrequency,
+          numMelBins = numMelBins,
+          windowType = "hamming"))
 
-  /** Extracts fbank features, then applies per-utterance cepstral mean normalization. */
+  /** Extracts features the way WeSpeaker's ResNet voiceprint models were trained: Hamming-window
+    * fbank of audio at 16-bit scale, then per-utterance cepstral mean normalization.
+    *
+    * @param samples
+    *   mono audio scaled to -1.0 to 1.0
+    */
   def extractNormalizedFeatures(
       samples: Array[Float],
       sampleFrequency: Int = 16000,
       numMelBins: Int = 80): Array[Array[Float]] = {
     val fbank = cachedInstance(sampleFrequency, numMelBins)
-    val features = fbank.extractFeatures(samples)
+    val features = fbank.extractFeatures(samples.map(_ * 32768.0f))
     if (features.isEmpty) return features
 
     val numFrames = features.length
