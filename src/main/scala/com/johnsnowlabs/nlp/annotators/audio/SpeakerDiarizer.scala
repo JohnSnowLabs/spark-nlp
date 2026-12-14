@@ -255,8 +255,9 @@ class SpeakerDiarizer(override val uid: String)
   /** @group getParam */
   def getMaxSpeakers: Int = $(maxSpeakers)
 
-  /** Cosine-distance cutoff for agglomerative clustering (Default: `0.5`). It never changes the
-    * speaker count when `numSpeakers` is set.
+  /** Cosine-distance cutoff for agglomerative clustering (Default: `0.4`). It never changes the
+    * speaker count when `numSpeakers` is set. A speaker carried over from a prior state is
+    * matched up to `0.1` further away.
     * @group param
     */
   val clusteringThreshold =
@@ -271,6 +272,42 @@ class SpeakerDiarizer(override val uid: String)
 
   /** @group getParam */
   def getClusteringThreshold: Float = $(clusteringThreshold)
+
+  /** Whether to add a second turn where two people talk at once (Default: `false`). Output turns
+    * then overlap in time. The added turn has the other speaker's label,
+    * `metadata("secondarySpeaker") = "true"`, and no transcript or embedding. No effect in stereo
+    * mode, where each channel already has its own turns.
+    * @group param
+    */
+  val includeOverlappedSpeakers = new BooleanParam(
+    this,
+    "includeOverlappedSpeakers",
+    "Whether to add a turn for the second speaker where two people talk at once")
+
+  /** @group setParam */
+  def setIncludeOverlappedSpeakers(value: Boolean): this.type =
+    set(includeOverlappedSpeakers, value)
+
+  /** @group getParam */
+  def getIncludeOverlappedSpeakers: Boolean = $(includeOverlappedSpeakers)
+
+  /** Stereo mode only: a channel is silenced while the other one is this many decibels louder
+    * (Default: `15`). Without it, the other person leaking into a microphone or phone line is
+    * taken for this channel's speaker. Lower it for louder leaks; raise it if someone much
+    * quieter than the other side loses words while both talk. `0` turns it off.
+    * @group param
+    */
+  val crosstalkThreshold = new FloatParam(
+    this,
+    "crosstalkThreshold",
+    "Stereo mode: silence a channel while the other is this many dB louder, 0 to turn off",
+    ParamValidators.gtEq[Float](0))
+
+  /** @group setParam */
+  def setCrosstalkThreshold(value: Float): this.type = set(crosstalkThreshold, value)
+
+  /** @group getParam */
+  def getCrosstalkThreshold: Float = $(crosstalkThreshold)
 
   /** Explicit opt-in to populate each output `Annotation`'s `embeddings` field with that turn's
     * raw voice embedding (Default: `false`).
@@ -496,8 +533,10 @@ class SpeakerDiarizer(override val uid: String)
     minSegmentDuration -> 0.5f,
     minSpeakers -> 1,
     maxSpeakers -> 20,
-    clusteringThreshold -> 0.5f,
+    clusteringThreshold -> 0.4f,
     persistEmbeddings -> false,
+    includeOverlappedSpeakers -> false,
+    crosstalkThreshold -> 15.0f,
     transcribe -> false,
     persistClusterState -> false,
     overlapThreshold -> 0.3f,
@@ -709,7 +748,9 @@ class SpeakerDiarizer(override val uid: String)
       chunkOverlapSeconds = getChunkOverlapSeconds,
       persistEmbeddings = getPersistEmbeddings,
       maxEmbeddingClipSeconds = getMaxEmbeddingClipSeconds,
-      maxAsrClipSeconds = getMaxAsrClipSeconds)
+      maxAsrClipSeconds = getMaxAsrClipSeconds,
+      includeOverlappedSpeakers = getIncludeOverlappedSpeakers,
+      crosstalkThresholdDb = getCrosstalkThreshold)
 
     // Each row is diarized on its own, from its own prior state if it has one: a batch of
     // unrelated recordings must not leak speakers between files. Rows run one after another

@@ -81,8 +81,15 @@ class SpeakerDiarizer(AnnotatorModel,
     maxSpeakers
         Upper bound on cluster count when numSpeakers is unset
     clusteringThreshold
-        Cosine-distance cutoff for agglomerative clustering. It never changes the speaker count
-        when numSpeakers is set
+        Cosine-distance cutoff for agglomerative clustering, by default 0.4. It never changes
+        the speaker count when numSpeakers is set. A speaker carried over from a prior state is
+        matched up to 0.1 further away.
+    includeOverlappedSpeakers
+        Whether to add a turn for the second speaker where two people talk at once, by default
+        False. Turns then overlap in time.
+    crosstalkThreshold
+        Stereo mode only: a channel is silenced while the other one is this many decibels louder,
+        by default 15. 0 turns it off.
     persistEmbeddings
         Explicit opt-in to populate each Annotation's embeddings field with its voice embedding
     transcribe
@@ -188,6 +195,16 @@ class SpeakerDiarizer(AnnotatorModel,
                                  "Cosine-distance cutoff for clustering",
                                  typeConverter=TypeConverters.toFloat)
 
+    includeOverlappedSpeakers = Param(Params._dummy(), "includeOverlappedSpeakers",
+                                      "Whether to add a turn for the second speaker where two "
+                                      "people talk at once",
+                                      typeConverter=TypeConverters.toBoolean)
+
+    crosstalkThreshold = Param(Params._dummy(), "crosstalkThreshold",
+                               "Stereo mode: silence a channel while the other is this many dB "
+                               "louder, 0 to turn off",
+                               typeConverter=TypeConverters.toFloat)
+
     persistEmbeddings = Param(Params._dummy(), "persistEmbeddings",
                                "Explicit opt-in to populate each Annotation's embeddings field "
                                "with its voice embedding",
@@ -284,6 +301,17 @@ class SpeakerDiarizer(AnnotatorModel,
     def setClusteringThreshold(self, value):
         """Sets the cosine-distance cutoff for agglomerative clustering."""
         return self._set(clusteringThreshold=value)
+
+    def setIncludeOverlappedSpeakers(self, value):
+        """Sets whether to add a second turn where two people talk at once. Output turns then
+        overlap in time. The added turn has no transcript or embedding, and
+        metadata["secondarySpeaker"] is "true"."""
+        return self._set(includeOverlappedSpeakers=value)
+
+    def setCrosstalkThreshold(self, value):
+        """Sets, for stereo mode, how many decibels louder the other channel has to be for this one
+        to be silenced, which keeps the other person's leaked voice out. 0 turns it off."""
+        return self._set(crosstalkThreshold=value)
 
     def setPersistEmbeddings(self, value):
         """Sets whether to populate each output Annotation's embeddings field with its voice
@@ -396,8 +424,10 @@ class SpeakerDiarizer(AnnotatorModel,
                 minSegmentDuration=0.5,
                 minSpeakers=1,
                 maxSpeakers=20,
-                clusteringThreshold=0.5,
+                clusteringThreshold=0.4,
                 persistEmbeddings=False,
+                includeOverlappedSpeakers=False,
+                crosstalkThreshold=15.0,
                 transcribe=False,
                 persistClusterState=False,
                 overlapThreshold=0.3,

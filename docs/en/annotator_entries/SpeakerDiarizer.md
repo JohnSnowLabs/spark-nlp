@@ -22,7 +22,10 @@ Two channel modes are supported, set with `setChannelMode`:
   channel goes through speech detection on its own and its turns are labelled after the
   channel (`SPEAKER_00` for the first column, `SPEAKER_01` for the second), with no clustering.
   A turn is flagged `overlap` when the other channel talks at the same time. Useful for
-  call-center recordings with a dedicated channel per party.
+  call-center recordings with a dedicated channel per party. The other party usually leaks into
+  each channel a little, so a channel is silenced while the other is more than
+  `crosstalkThreshold` decibels (default `15`) louder. Lower it for louder leaks; raise it if a
+  much quieter party loses words while both talk. `0` turns it off.
 
 `useProfile` sets the expected number of speakers for a common kind of recording:
 `"call_center"` (1 to 2), `"meeting"` (2 to 12) or `"podcast"` (1 to 6). It changes only the
@@ -42,6 +45,14 @@ joined into one, so a sentence with a short breath in it stays together and is t
 whole. A joined turn is never longer than `maxAsrClipSeconds`. Someone who talks longer than that
 without a pause still gets one turn, transcribed in pieces.
 
+One turn covers any stretch of audio, so where two people talk at once only one of them is
+named. `setIncludeOverlappedSpeakers(true)` adds a second turn for the other one. Turns then
+overlap in time, and the added turn has no transcript or embedding.
+
+Automatic speaker counting can be off, mostly on long recordings and with many speakers. Someone
+with under 2% of a long recording's speech can be folded into another speaker. Set `numSpeakers`
+when you know the count, or `minSpeakers` to keep minor speakers.
+
 Each output annotation is one speaker turn: the label in `result` (`SPEAKER_00`, `SPEAKER_01`,
 ... in order of first appearance), and `begin`/`end` in milliseconds. Its `metadata` holds:
 
@@ -50,6 +61,7 @@ Each output annotation is one speaker turn: the label in `result` (`SPEAKER_00`,
 | `confidence` | always | how clearly the turn belongs to its speaker, `0.0000` to `1.0000` |
 | `overlap` | always | `"true"` when someone else talks at the same time |
 | `overlapClasses` | mono, overlapping turns | which local speaker slots the segmentation model saw overlapping |
+| `secondarySpeaker` | `includeOverlappedSpeakers` is on | `"true"` on the added turn of the second speaker |
 | `channel` | always | input channel, `"0"` or `"1"` |
 | `transcript` | `transcribe` is on | what was said in the turn |
 | `transcriptionError` | a turn, or part of it, failed to transcribe | the error; the failed part is missing from the transcript |

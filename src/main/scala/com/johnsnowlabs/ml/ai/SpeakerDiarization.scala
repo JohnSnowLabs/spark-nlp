@@ -41,7 +41,7 @@ case class DiarizationOptions(
     numSpeakers: Option[Int] = None,
     minSpeakers: Int = 1,
     maxSpeakers: Int = 20,
-    clusteringThreshold: Double = 0.5,
+    clusteringThreshold: Double = 0.4,
     maxChunkDurationSeconds: Float = 300.0f,
     channelMode: String = "mono",
     transcribe: Boolean = false,
@@ -53,7 +53,9 @@ case class DiarizationOptions(
     persistEmbeddings: Boolean = false,
     forceExactSpeakerCount: Boolean = true,
     maxEmbeddingClipSeconds: Float = 30.0f,
-    maxAsrClipSeconds: Float = 30.0f)
+    maxAsrClipSeconds: Float = 30.0f,
+    includeOverlappedSpeakers: Boolean = false,
+    crosstalkThresholdDb: Float = 15.0f)
 
 /** Orchestrates the segmentation, embedding, and (optional) Whisper ASR sub-models behind
   * `SpeakerDiarizer`, plus the clustering, overlap surfacing, and output assembly around them.
@@ -134,8 +136,20 @@ private[johnsnowlabs] class SpeakerDiarization(
     val oneSpeaker = options.copy(
       numSpeakers = Some(1),
       forceExactSpeakerCount = true,
-      priorState = ClusterState.empty)
-    val perChannel = batchAudio.zipWithIndex.map { case (audio, channelIdx) =>
+      priorState = ClusterState.empty,
+      includeOverlappedSpeakers = false)
+    val gated =
+      if (options.crosstalkThresholdDb <= 0) batchAudio
+      else
+        batchAudio.zip(batchAudio.reverse).map { case (audio, other) =>
+          audio.copy(result = SpeakerDiarization
+            .muteCrosstalk(
+              audio.result,
+              other.result,
+              samplingRate,
+              options.crosstalkThresholdDb))
+        }
+    val perChannel = gated.zipWithIndex.map { case (audio, channelIdx) =>
       val turns =
         if (audio.result.isEmpty) Seq.empty[Annotation]
         else diarizeSingleClip(audio, oneSpeaker, ClusterState.empty)._1
@@ -147,8 +161,13 @@ private[johnsnowlabs] class SpeakerDiarization(
             ("confidence" -> (if (label == "UNKNOWN") "0.0000" else "1.0000")))
       }
     }
+    // Turn edges land up to 0.3s apart even when nobody talks over anyone, so a shorter shared
+    // stretch is not overlap.
     def crossTalk(a: Annotation, others: Seq[Annotation]): Boolean =
-      others.exists(o => o.result != "UNKNOWN" && o.begin < a.end && a.begin < o.end)
+      others
+        .filter(_.result != "UNKNOWN")
+        .map(o => math.max(0, math.min(a.end, o.end) - math.max(a.begin, o.begin)))
+        .sum >= 400
     val row = perChannel.zipWithIndex
       .flatMap { case (turns, idx) =>
         val others = perChannel(1 - idx)
@@ -168,7 +187,9 @@ private[johnsnowlabs] class SpeakerDiarization(
       overlapClassById: Map[String, String],
       shortSegmentById: Map[String, Boolean],
       failedRanges: Seq[(Int, Int, String)],
-      segmentationFailureCount: Int)
+      segmentationFailureCount: Int,
+      // Start sample and per-frame speaker slots of each window, for includeOverlappedSpeakers.
+      windows: Seq[(Int, Array[Int])] = Seq.empty)
 
   private def diarizeSingleClip(
       annotationAudio: AnnotationAudio,
@@ -282,7 +303,18 @@ private[johnsnowlabs] class SpeakerDiarization(
           "error" -> error))
     }
 
-    val allAnnotations = (speakerAnnotations ++ errorAnnotations).sortBy(a => (a.begin, a.end))
+    val secondaryAnnotations =
+      if (options.includeOverlappedSpeakers)
+        secondSpeakerAnnotations(
+          annotationAudio,
+          samples.length,
+          options,
+          collected.windows,
+          speakerAnnotations)
+      else Seq.empty[Annotation]
+
+    val allAnnotations = (speakerAnnotations ++ secondaryAnnotations ++ errorAnnotations)
+      .sortBy(a => (a.begin, a.end))
 
     // Audio that some windows failed on and others covered is still diarized, only from fewer
     // votes: say so on every turn.
@@ -296,6 +328,41 @@ private[johnsnowlabs] class SpeakerDiarization(
       } else allAnnotations
 
     (annotations, state)
+  }
+
+  /** One extra turn wherever the segmentation windows hear two people, for the one who isn't
+    * already named by `turns`. These have no transcript or embedding: the audio is a mix of both
+    * voices, and Whisper on it would repeat the other turn's words.
+    */
+  private def secondSpeakerAnnotations(
+      annotationAudio: AnnotationAudio,
+      numSamples: Int,
+      options: DiarizationOptions,
+      windows: Seq[(Int, Array[Int])],
+      turns: Seq[Annotation]): Seq[Annotation] = {
+    val cell = math.max(1, samplingRate / 100)
+    val labels = turns.map(_.result).distinct
+    val primary = Array.fill((numSamples + cell - 1) / cell)(-1)
+    turns.foreach { a =>
+      val from = (a.begin.toLong * samplingRate / 1000 / cell).toInt
+      val to = math.min(primary.length, (a.end.toLong * samplingRate / 1000 / cell).toInt)
+      if (to > from) java.util.Arrays.fill(primary, from, to, labels.indexOf(a.result))
+    }
+    val windowSize = math.max(1, (options.windowDurationSeconds * samplingRate).toInt)
+    SpeakerDiarization
+      .secondSpeakerRuns(windows, primary, labels.length, cell, windowSize)
+      .map { case (from, to, label, share) =>
+        new Annotation(
+          annotatorType = AnnotatorType.SPEAKER,
+          begin = toMillis(from.toLong * cell),
+          end = toMillis(math.min(numSamples.toLong, to.toLong * cell)),
+          result = labels(label),
+          metadata = annotationAudio.metadata ++ Map(
+            "confidence" -> String.format(java.util.Locale.US, "%.4f", Double.box(share)),
+            "overlap" -> "true",
+            "channel" -> "0",
+            "secondarySpeaker" -> "true"))
+      }
   }
 
   /** Runs the segmentation model over sliding windows, aggregates the per-frame output into
@@ -314,6 +381,8 @@ private[johnsnowlabs] class SpeakerDiarization(
     val n = samples.length
     if (n < math.max(1, samplingRate / 10))
       return CollectedTurns(Seq.empty, Map.empty, Map.empty, Map.empty, Seq.empty, 0)
+
+    val windows = new ArrayBuffer[(Int, Array[Int])]()
 
     // Model output is aggregated on a 10ms grid rather than per sample: per-sample Double
     // arrays cost ~200MB for 5 minutes of audio.
@@ -347,6 +416,8 @@ private[johnsnowlabs] class SpeakerDiarization(
         java.util.Arrays.copyOfRange(samples, windowStart, windowStart + windowSize)
       val frames = runSegmentationModel(window)
       if (frames.isEmpty) segmentationFailureCount += 1
+      else if (options.includeOverlappedSpeakers)
+        windows += ((windowStart, frames.map(_.speakers)))
       val frameSamples = windowSize.toDouble / math.max(1, frames.length)
       var prevSpeaker = -1
       var f = 0
@@ -475,7 +546,8 @@ private[johnsnowlabs] class SpeakerDiarization(
       overlapClasses.toMap,
       shortSegmentFlags.toMap,
       failedRanges.toSeq,
-      segmentationFailureCount)
+      segmentationFailureCount,
+      windows.toSeq)
   }
 
   private def validateAsrToken(
@@ -587,8 +659,15 @@ private[johnsnowlabs] class SpeakerDiarization(
               1.0f - probs(0),
               probs(4) + probs(5) + probs(6),
               Array(probs(4), probs(5), probs(6)),
-              dominantSpeaker)
-          else SegmentationFrame(1.0f - probs(0), 0.0f, Array(0.0f, 0.0f, 0.0f), dominantSpeaker)
+              dominantSpeaker,
+              SpeakerDiarization.powersetSpeakers(best))
+          else
+            SegmentationFrame(
+              1.0f - probs(0),
+              0.0f,
+              Array(0.0f, 0.0f, 0.0f),
+              dominantSpeaker,
+              SpeakerDiarization.powersetSpeakers(best))
         }
       } finally if (results != null) results.close()
     } catch {
@@ -649,7 +728,8 @@ private[ai] case class SegmentationFrame(
     speech: Float,
     overlap: Float,
     overlapClasses: Array[Float],
-    dominantSpeaker: Int)
+    dominantSpeaker: Int,
+    speakers: Int = 0)
 
 private[ai] object SegmentationFrame {
   val Silence: Int = -1
@@ -721,6 +801,121 @@ private[johnsnowlabs] object SpeakerDiarization {
   /** Names of the segmentation model's 3 pairwise-overlap powerset classes, indices 4-6 of its
     * 7-class output, in that order.
     */
+  /** The window-local speaker slots (one bit each) of a powerset class: silence, slots 0, 1, 2,
+    * then the pairs 0+1, 0+2, 1+2.
+    */
+  def powersetSpeakers(powersetClass: Int): Int =
+    Array(0, 1, 2, 4, 3, 5, 6).lift(powersetClass).getOrElse(0)
+
+  /** Where the windows hear two people, who the second one is. Speaker slots only mean something
+    * inside their own window, so each window first matches its slots to the labels in `primary`
+    * by the audio where only that slot talks.
+    *
+    * @param windows
+    *   start sample of each window and the speaker slots (one bit each) of each of its frames
+    * @param primary
+    *   per cell, the label already given to that audio, or -1
+    * @return
+    *   begin cell, end cell, label, and the share of the two-voice windows that named it
+    */
+  def secondSpeakerRuns(
+      windows: Seq[(Int, Array[Int])],
+      primary: Array[Int],
+      numLabels: Int,
+      cell: Int,
+      windowSize: Int): Seq[(Int, Int, Int, Double)] = {
+    val numCells = primary.length
+    val coverage = new Array[Int](numCells)
+    val twoVoices = new Array[Int](numCells)
+    val votes = Array.fill(numLabels)(new Array[Int](numCells))
+    windows.foreach { case (start, frames) =>
+      val first = start / cell
+      val last = math.min(numCells, first + windowSize / cell)
+      val slots = Array.tabulate(math.max(0, last - first)) { i =>
+        frames(math.min(frames.length - 1, ((i + 0.5) * cell * frames.length / windowSize).toInt))
+      }
+      val together = Array.ofDim[Int](3, numLabels)
+      for (i <- slots.indices; slot <- 0 until 3 if slots(i) == (1 << slot)) {
+        val label = primary(first + i)
+        if (label >= 0) together(slot)(label) += 1
+      }
+      val labelOf = Array.fill(3)(-1)
+      var matched = true
+      while (matched) {
+        val candidates = for {
+          slot <- 0 until 3 if labelOf(slot) < 0
+          label <- 0 until numLabels if !labelOf.contains(label) && together(slot)(label) > 0
+        } yield (slot, label)
+        matched = candidates.nonEmpty
+        if (matched) {
+          val (slot, label) = candidates.maxBy { case (s, l) => together(s)(l) }
+          labelOf(slot) = label
+        }
+      }
+      for (i <- slots.indices) {
+        coverage(first + i) += 1
+        if (Integer.bitCount(slots(i)) > 1) {
+          twoVoices(first + i) += 1
+          for (slot <- 0 until 3 if (slots(i) & (1 << slot)) != 0 && labelOf(slot) >= 0)
+            votes(labelOf(slot))(first + i) += 1
+        }
+      }
+    }
+
+    val second = Array.tabulate(numCells) { c =>
+      val heard = primary(c) >= 0 && twoVoices(c) > 0 && 2 * twoVoices(c) >= coverage(c)
+      val others = (0 until numLabels).filter(l => l != primary(c) && heard && votes(l)(c) > 0)
+      if (others.isEmpty) -1 else others.maxBy(votes(_)(c))
+    }
+    val runs = new ArrayBuffer[(Int, Int, Int, Double)]()
+    var c = 0
+    while (c < numCells) {
+      val label = second(c)
+      val begin = c
+      while (c < numCells && second(c) == label) c += 1
+      // Under 100ms is flicker between windows, not someone talking.
+      if (label >= 0 && c - begin >= 10) {
+        val share =
+          (begin until c).map(i => votes(label)(i).toDouble / twoVoices(i)).sum / (c - begin)
+        runs += ((begin, c, label, share))
+      }
+    }
+    runs.toSeq
+  }
+
+  /** Silences the parts of `channel` where `other` is more than `thresholdDb` louder. That is the
+    * other person leaking into this microphone, which the speech detector can't tell from speech:
+    * it is as sure of a voice 40dB down as of a loud one. Loudness is compared over 100ms, so
+    * that a quieter person talking at the same time keeps their words.
+    */
+  def muteCrosstalk(
+      channel: Array[Float],
+      other: Array[Float],
+      samplingRate: Int,
+      thresholdDb: Float): Array[Float] = {
+    val frame = math.max(1, samplingRate / 50)
+    val numFrames = (channel.length + frame - 1) / frame
+    def energy(x: Array[Float]): Array[Double] = Array.tabulate(numFrames) { f =>
+      var sum = 0.0
+      var i = f * frame
+      val end = math.min(x.length, i + frame)
+      while (i < end) {
+        sum += x(i).toDouble * x(i)
+        i += 1
+      }
+      sum
+    }
+    val (own, theirs) = (energy(channel), energy(other))
+    val ratio = math.pow(10, thresholdDb / 10.0)
+    val muted = channel.clone()
+    for (f <- 0 until numFrames) {
+      val window = math.max(0, f - 2) until math.min(numFrames, f + 3)
+      if (window.map(own).sum * ratio < window.map(theirs).sum)
+        java.util.Arrays.fill(muted, f * frame, math.min(muted.length, (f + 1) * frame), 0f)
+    }
+    muted
+  }
+
   val overlapClassNames: Array[String] =
     Array("SPEAKERS_1_AND_2", "SPEAKERS_1_AND_3", "SPEAKERS_2_AND_3")
 }

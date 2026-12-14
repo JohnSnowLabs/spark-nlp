@@ -118,7 +118,7 @@ class SpeakerDiarizerTest extends AnyFlatSpec with SpeakerDiarizerTestFixtures {
       s"loose=${speakers(looseResult).distinct.length} strict=${speakers(strictResult).distinct.length}")
   }
 
-  "channelMode=stereo" should "give each channel's speech its own turns, labelled after the channel" taggedAs SlowTest in {
+  "channelMode=stereo" should "give each channel's speech its own turns, even with the other party leaking in" taggedAs SlowTest in {
     // A call with each party on their own channel: voice A of synthetic_2speaker on the left,
     // voice B on the right, silence on a channel while the other party talks. Each channel used
     // to come back as one turn spanning the whole call.
@@ -133,24 +133,29 @@ class SpeakerDiarizerTest extends AnyFlatSpec with SpeakerDiarizerTestFixtures {
       }
       out
     }
-    val row = Array(
-      AnnotationAudio(AnnotatorType.AUDIO, channel("GT_A"), Map.empty),
-      AnnotationAudio(AnnotatorType.AUDIO, channel("GT_B"), Map.empty))
-    val result = freshDiarizer().setChannelMode("stereo").batchAnnotate(Seq(row)).head
+    // With and without the other party 30dB down on each channel, as on a real line.
+    Seq(0f, 0.03f).foreach { leak =>
+      def leaky(speaker: String, other: String): Array[Float] =
+        channel(speaker).zip(channel(other)).map { case (own, far) => own + leak * far }
+      val row = Array(
+        AnnotationAudio(AnnotatorType.AUDIO, leaky("GT_A", "GT_B"), Map.empty),
+        AnnotationAudio(AnnotatorType.AUDIO, leaky("GT_B", "GT_A"), Map.empty))
+      val result = freshDiarizer().setChannelMode("stereo").batchAnnotate(Seq(row)).head
 
-    assert(result.map(a => (a.begin, a.end)) == result.map(a => (a.begin, a.end)).sorted)
-    Seq("GT_A" -> "SPEAKER_00", "GT_B" -> "SPEAKER_01").zipWithIndex.foreach {
-      case ((speaker, label), idx) =>
-        val turns = result.filter(_.result == label)
-        assert(
-          turns.length >= 3,
-          s"$label: ${labelled(turns)}"
-        ) // a pause inside an utterance may split it
-        assert(turns.forall(_.metadata("channel") == idx.toString))
-        assert(turns.forall(_.metadata("confidence") == "1.0000"))
-        assert(der(ref.filter(_.speaker == speaker), turns).total <= totalDerBudget)
+      assert(result.map(a => (a.begin, a.end)) == result.map(a => (a.begin, a.end)).sorted)
+      Seq("GT_A" -> "SPEAKER_00", "GT_B" -> "SPEAKER_01").zipWithIndex.foreach {
+        case ((speaker, label), idx) =>
+          val turns = result.filter(_.result == label)
+          assert(
+            turns.length >= 3,
+            s"$label: ${labelled(turns)}"
+          ) // a pause inside an utterance may split it
+          assert(turns.forall(_.metadata("channel") == idx.toString))
+          assert(turns.forall(_.metadata("confidence") == "1.0000"))
+          assert(der(ref.filter(_.speaker == speaker), turns).total <= totalDerBudget)
+      }
+      assert(result.forall(_.metadata("overlap") == "false"), "the parties never talk at once")
     }
-    assert(result.forall(_.metadata("overlap") == "false"), "the parties never talk at once")
   }
 
   it should "flag a turn as overlap when the other channel talks at the same time" taggedAs SlowTest in {
@@ -540,6 +545,21 @@ class SpeakerDiarizerTest extends AnyFlatSpec with SpeakerDiarizerTestFixtures {
       overlapTurns.forall(_.metadata.contains("overlapClasses")),
       "every overlap-flagged turn should report which local speaker-slot pair the segmentation " +
         "model detected, not just a boolean flag")
+  }
+
+  it should "add the second speaker only when includeOverlappedSpeakers is on" taggedAs SlowTest in {
+    def diarizer = freshDiarizer().setMinDurationOn(0.3f).setMinDurationOff(0.3f)
+    val plain = run(diarizer, audio("overlapping_speech"))
+    val both = run(diarizer.setIncludeOverlappedSpeakers(true), audio("overlapping_speech"))
+    val (added, rest) = both.partition(_.metadata.get("secondarySpeaker").contains("true"))
+    assert(
+      rest.map(a => (a.begin, a.end, a.result)) == plain.map(a => (a.begin, a.end, a.result)))
+    assert(added.nonEmpty, labelled(both))
+    added.foreach { x =>
+      assert(
+        rest.exists(a => a.result != x.result && a.begin < x.end && x.begin < a.end),
+        s"an added turn must sit on top of someone else's: ${labelled(both)}")
+    }
   }
 
   "the same audio and params" should "produce byte-identical speaker labels across repeated runs" taggedAs SlowTest in {

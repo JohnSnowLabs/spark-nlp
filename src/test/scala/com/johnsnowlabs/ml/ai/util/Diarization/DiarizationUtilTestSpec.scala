@@ -16,6 +16,7 @@
 
 package com.johnsnowlabs.ml.ai.util.Diarization
 
+import com.johnsnowlabs.ml.ai.SpeakerDiarization
 import com.johnsnowlabs.tags.FastTest
 import org.scalatest.flatspec.AnyFlatSpec
 
@@ -174,6 +175,48 @@ class DiarizationUtilTestSpec extends AnyFlatSpec {
     val (result, _) = SpeakerClustering.cluster(turns, numSpeakers = Some(3), threshold = 0.3)
     assert(
       result.map(_.speakerLabel) == Seq("SPEAKER_00", "SPEAKER_00", "SPEAKER_01", "SPEAKER_02"))
+  }
+
+  it should "name the second speaker where the windows hear two people" taggedAs FastTest in {
+    // Two windows of 1000 cells whose speaker slots are swapped between them.
+    def window(first: Int, second: Int): (Int, Array[Int]) =
+      (0, Array.fill(400)(first) ++ Array.fill(100)(first | second) ++ Array.fill(500)(second))
+    // Primary labels: speaker 0 up to cell 500, speaker 1 after it, nothing after cell 900.
+    val primary = Array.fill(500)(0) ++ Array.fill(400)(1) ++ Array.fill(100)(-1)
+    val runs = SpeakerDiarization.secondSpeakerRuns(
+      Seq(window(1, 2), window(2, 1)),
+      primary,
+      numLabels = 2,
+      cell = 160,
+      windowSize = 160000)
+    assert(runs == Seq((400, 500, 1, 1.0)))
+    assert((0 to 6).map(SpeakerDiarization.powersetSpeakers) == Seq(0, 1, 2, 4, 3, 5, 6))
+  }
+
+  it should "give a speaker known from priorState more slack than a new one" taggedAs FastTest in {
+    // Cosine distance 0.45 from speakerA: past the threshold, within the slack.
+    val near = Array(0.55f, 0.835f, 0.0f, 0.0f)
+    val turns =
+      Seq(SpeakerTurn("a", 0, 5000, speakerA), SpeakerTurn("near", 5000, 10000, near))
+    val (fresh, _) = SpeakerClustering.cluster(turns)
+    assert(fresh.map(_.speakerLabel).distinct.length == 2)
+    val state = ClusterState(Seq(SpeakerCentroid("SPEAKER_00", speakerA, 3)), nextLabelIndex = 1)
+    val (continued, _) = SpeakerClustering.cluster(turns.drop(1), priorState = state)
+    assert(continued.map(_.speakerLabel) == Seq("SPEAKER_00"))
+  }
+
+  it should "silence a channel only where the other one is far louder" taggedAs FastTest in {
+    def tone(amplitude: Float) =
+      Array.tabulate(16000)(i => if (i % 2 == 0) amplitude else -amplitude)
+    val silence = new Array[Float](16000)
+    // Second 1: the other person alone, leaking in 30dB down. Second 2: this person, quieter than
+    // the other by 6dB, talking at the same time.
+    val channel = tone(0.01f) ++ tone(0.15f)
+    val other = tone(0.3f) ++ tone(0.3f)
+    val muted = SpeakerDiarization.muteCrosstalk(channel, other, 16000, 15.0f)
+    assert(muted.take(12000).forall(_ == 0f))
+    assert(muted.drop(16000).sameElements(channel.drop(16000)))
+    assert(SpeakerDiarization.muteCrosstalk(channel, silence, 16000, 15.0f).sameElements(channel))
   }
 
   it should "never merge two speakers known from priorState" taggedAs FastTest in {

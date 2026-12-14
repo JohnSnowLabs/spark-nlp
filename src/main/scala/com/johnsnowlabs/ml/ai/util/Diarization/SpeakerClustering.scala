@@ -55,12 +55,19 @@ object SpeakerClustering {
 
   /** A speaker needs at least this much speech (a fifth of all speech in very short clips), or
     * [[MinSpeakerSpeechShare]] of the recording's speech if that is more; smaller clusters are
-    * folded into the nearest speaker. Picked on VoxConverse, AMI meetings and LibriSpeech
-    * conversations: 20 speakers on 4-person meetings became 4-5, every clean conversation got its
-    * count right, VoxConverse DER moved 0.2 points.
+    * folded into the nearest speaker. Picked with the 0.4 threshold on 40 VoxConverse recordings
+    * and 2 AMI meetings. On 40 other recordings DER went from 14.0 to 13.3, and on 4 other
+    * meetings from 21.1 to 18.9 with all 4 speaker counts right. The cost: someone with under 2%
+    * of a long recording's speech can be folded into another speaker.
     */
   private[Diarization] val MinSpeakerSpeechMs = 3000
-  private[Diarization] val MinSpeakerSpeechShare = 0.005
+  private[Diarization] val MinSpeakerSpeechShare = 0.02
+
+  /** How much further than `threshold` a turn may be from a speaker the caller already knows and
+    * still join them. A short piece of a session gives noisy voiceprints, and without this the
+    * 0.4 threshold invented new speakers when a recording was fed in pieces.
+    */
+  private[Diarization] val KnownSpeakerSlack = 0.1
 
   // A `def`, not a `val`: JsonParser.formats is a shared mutable var another component can
   // reassign at any time (e.g. on every .pretrained() call, see ResourceMetadata.parseJson), so
@@ -129,7 +136,7 @@ object SpeakerClustering {
       numSpeakers: Option[Int] = None,
       minSpeakers: Int = 1,
       maxSpeakers: Int = 20,
-      threshold: Double = 0.5,
+      threshold: Double = 0.4,
       priorState: ClusterState = ClusterState.empty,
       forceExactCount: Boolean = true,
       minSeedDurationMs: Int = 0): (Seq[ClusteredTurn], ClusterState) = {
@@ -248,6 +255,14 @@ object SpeakerClustering {
     }
 
     mergeWhile(pair => pair.d <= threshold && aliveCount > minCount)
+
+    // New voices still close to a known speaker are that speaker.
+    val (known, unknown) = clusters.indices.filter(alive).partition(clusters(_).label != null)
+    if (known.nonEmpty) unknown.foreach { j =>
+      val i = known.minBy(distanceCache(_)(j))
+      if (distanceCache(i)(j) <= threshold + KnownSpeakerSlack && aliveCount > minCount)
+        merge(i, j)
+    }
 
     // Fold the noise clusters into the nearest real speaker before forcing the count down, or
     // the forced merges would join two real people to make room for them. Speakers from
