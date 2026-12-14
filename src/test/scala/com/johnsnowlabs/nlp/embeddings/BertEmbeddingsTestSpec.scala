@@ -20,7 +20,7 @@ import com.johnsnowlabs.nlp.annotators.{StopWordsCleaner, Tokenizer}
 import com.johnsnowlabs.nlp.base.DocumentAssembler
 import com.johnsnowlabs.nlp.training.CoNLL
 import com.johnsnowlabs.nlp.util.io.ResourceHelper
-import com.johnsnowlabs.tags.SlowTest
+import com.johnsnowlabs.tags.{Embeddings, SlowTest, TensorFlow, Text}
 import com.johnsnowlabs.util.Benchmark
 import org.apache.spark.ml.{Pipeline, PipelineModel}
 import org.apache.spark.sql.functions.{col, explode, size}
@@ -28,7 +28,7 @@ import org.scalatest.flatspec.AnyFlatSpec
 
 class BertEmbeddingsTestSpec extends AnyFlatSpec {
 
-  "Bert Embeddings" should "correctly embed tokens and sentences" taggedAs SlowTest in {
+  "Bert Embeddings" should "correctly embed tokens and sentences" taggedAs (SlowTest, TensorFlow, Embeddings, Text) in {
 
     import ResourceHelper.spark.implicits._
 
@@ -68,7 +68,7 @@ class BertEmbeddingsTestSpec extends AnyFlatSpec {
 
   }
 
-  "Bert Embeddings" should "correctly work with empty tokens" taggedAs SlowTest in {
+  "Bert Embeddings" should "correctly work with empty tokens" taggedAs (SlowTest, TensorFlow, Embeddings, Text) in {
 
     val smallCorpus = ResourceHelper.spark.read
       .option("header", "true")
@@ -176,7 +176,7 @@ class BertEmbeddingsTestSpec extends AnyFlatSpec {
     pipelineModel.transform(ddd)
   }
 
-  "Bert Embeddings" should "be aligned with custom tokens from Tokenizer" taggedAs SlowTest in {
+  "Bert Embeddings" should "be aligned with custom tokens from Tokenizer" taggedAs (SlowTest, TensorFlow, Embeddings, Text) in {
 
     import ResourceHelper.spark.implicits._
 

@@ -242,6 +242,9 @@ class LateChunkEmbeddingsLongformerEndToEndTest(unittest.TestCase):
     def setUp(self):
         self.spark = SparkContextForTest.spark
 
+    @pytest.mark.tensorflow
+    @pytest.mark.embeddings
+    @pytest.mark.text
     def runTest(self):
         data = self.spark.createDataFrame([(
             "AcmeDrug was prescribed for migraine in March. The patient took two doses.\n\n"
@@ -284,6 +287,9 @@ class LateChunkEmbeddingsLongformerFinisherTest(unittest.TestCase):
     def setUp(self):
         self.spark = SparkContextForTest.spark
 
+    @pytest.mark.tensorflow
+    @pytest.mark.embeddings
+    @pytest.mark.text
     def runTest(self):
         data = self.spark.createDataFrame([(
             "The patient was treated with AcmeDrug. Side effects included nausea and fatigue.",

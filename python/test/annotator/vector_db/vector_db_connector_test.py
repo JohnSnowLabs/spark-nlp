@@ -56,6 +56,9 @@ class VectorDBConnectorTestSpec(unittest.TestCase):
             .setPoolingStrategy("AVERAGE")
 
 
+    @pytest.mark.tensorflow
+    @pytest.mark.embeddings
+    @pytest.mark.text
     def test_run(self):
         # Create large dataset with multiple metadata columns
         large_data = self.spark.createDataFrame([
