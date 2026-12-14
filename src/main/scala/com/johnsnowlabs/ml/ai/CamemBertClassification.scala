@@ -27,7 +27,9 @@ import com.johnsnowlabs.ml.util.{ONNX, Openvino, TensorFlow}
 import com.johnsnowlabs.nlp.annotators.common._
 import com.johnsnowlabs.nlp.annotators.tokenizer.wordpiece.BasicTokenizer
 import com.johnsnowlabs.nlp.{ActivationFunction, Annotation}
+import org.tensorflow.Tensor
 import org.tensorflow.ndarray.buffer.{IntDataBuffer, LongDataBuffer}
+import org.tensorflow.proto.framework.{DataType, GraphDef}
 import org.slf4j.{Logger, LoggerFactory}
 
 import scala.collection.JavaConverters._
@@ -183,8 +185,8 @@ private[johnsnowlabs] class CamemBertClassification(
       .getTFSessionWithSignature(configProtoBytes = configProtoBytes, initAllTables = false)
       .runner
 
-    val tokenTensors = tensors.createIntBufferTensor(shape, tokenBuffers)
-    val maskTensors = tensors.createIntBufferTensor(shape, maskBuffers)
+    val tokenTensors = tfInputTensor(tensors, shape, tokenBuffers)
+    val maskTensors = tfInputTensor(tensors, shape, maskBuffers)
 
     runner
       .feed(
@@ -207,6 +209,32 @@ private[johnsnowlabs] class CamemBertClassification(
 
     rawScores
   }
+
+  /** Whether the TensorFlow graph takes int64 token ids, as some exports do (e.g.
+    * camembert_base_sequence_classifier_allocine), instead of int32.
+    */
+  private lazy val tfInputIsLong: Boolean = tensorflowWrapper.exists { tf =>
+    val inputOp = _tfCamemBertSignatures
+      .getOrElse(ModelSignatureConstants.InputIds.key, "missing_input_id_key")
+      .split(":")
+      .head
+    GraphDef
+      .parseFrom(tf.graph)
+      .getNodeList
+      .asScala
+      .find(_.getName == inputOp)
+      .exists(_.getAttrMap.asScala.get("dtype").exists(_.getType == DataType.DT_INT64))
+  }
+
+  private def tfInputTensor(
+      tensors: TensorResources,
+      shape: Array[Long],
+      buffer: IntDataBuffer): Tensor =
+    if (tfInputIsLong) {
+      val longBuffer = tensors.createLongBuffer(buffer.size.toInt)
+      (0L until buffer.size).foreach(i => longBuffer.setLong(buffer.getInt(i).toLong, i))
+      tensors.createLongBufferTensor(shape, longBuffer)
+    } else tensors.createIntBufferTensor(shape, buffer)
 
   private def getRawScoresWithOnnx(batch: Seq[Array[Int]]): Array[Float] = {
     val (runner, env) = onnxWrapper.get.getSession(onnxSessionOptions)

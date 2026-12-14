@@ -21,6 +21,7 @@ import com.johnsnowlabs.nlp.embeddings.WordEmbeddings
 import com.johnsnowlabs.tags.FastTest
 import org.apache.spark.ml.Pipeline
 import org.apache.spark.ml.feature.StopWordsRemover
+import org.apache.spark.sql.Row
 import org.apache.spark.sql.functions.col
 import org.apache.spark.sql.types.MetadataBuilder
 import org.scalatest.flatspec.AnyFlatSpec
@@ -184,10 +185,14 @@ class FinisherTestSpec extends AnyFlatSpec {
     assert(result.columns.contains("token_out_metadata"))
     assert(result.columns.contains("embeddings_out_metadata"))
 
+    // one (key, value) pair per annotation's entry, so every token keeps its own sentence id
     result
-      .select("token_out_metadata")
+      .select("token_out", "token_out_metadata")
       .collect()
-      .foreach(row => assert(row.getMap[String, String](0).nonEmpty))
+      .foreach { row =>
+        val sentenceIds = row.getSeq[Row](1).filter(_.getString(0) == "sentence")
+        assert(sentenceIds.length == row.getSeq[String](0).length)
+      }
 
   }
 
