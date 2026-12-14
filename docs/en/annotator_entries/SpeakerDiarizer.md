@@ -9,7 +9,10 @@ Bundles a speech/overlap segmentation model, a speaker-embedding model, and aggl
 clustering to group turns by speaker. When a Whisper ASR sub-model has been bundled at load
 time and `transcribe` is set to `true`, each turn's transcript is also produced.
 
-The audio needs to be provided pre-processed as an array of floats.
+The audio needs to be provided as an array of mono float samples scaled to about -1.0 to 1.0.
+The default sampling rate is 16000 Hz; for any other rate call `setSamplingRate` with the rate of
+your audio and it is resampled. The floats carry no rate of their own, so a wrong value here
+cannot be detected and gives poor results. Unscaled 16-bit integer samples are rejected.
 
 Two channel modes are supported, set with `setChannelMode`:
 
@@ -21,14 +24,20 @@ Two channel modes are supported, set with `setChannelMode`:
   A turn is flagged `overlap` when the other channel talks at the same time. Useful for
   call-center recordings with a dedicated channel per party.
 
-`useProfile` applies a bundle of sensible defaults for a common recording shape: `"call_center"`
-(2-party, stereo-first), `"meeting"` (several participants, mono), or `"podcast"` (few hosts,
-mono).
+`useProfile` sets the expected number of speakers for a common kind of recording:
+`"call_center"` (1 to 2), `"meeting"` (2 to 12) or `"podcast"` (1 to 6). It changes only the
+defaults of `minSpeakers` and `maxSpeakers`, so values you set yourself always win. Channel mode
+and transcription are not touched.
 
-For long-running sessions, cluster state can be carried across separate `transform()` calls with
-`setPersistClusterState` (to snapshot state into each result's metadata) and
-`setStreamingPriorState` (to resume from a previous snapshot), so the same voice keeps the same
-speaker label across calls.
+To keep the same speaker labels across pieces of one session, turn on `setPersistClusterState`,
+which adds a snapshot to each result's metadata, then put that snapshot in a string column of
+the next piece's row and name the column with `setPriorStateCol`. Each row continues from its own
+value; an empty value starts from scratch. A piece with no speech returns no snapshot, so keep
+the previous one. `LightPipeline` has no columns and always starts from scratch.
+
+One speaker's turns separated by a pause of up to `minDurationOff` seconds (default `0.5`) are
+joined into one, so a sentence with a short breath in it stays together and is transcribed as a
+whole. A joined turn is never longer than `maxAsrClipSeconds`.
 
 Each output annotation is one speaker turn: the label in `result` (`SPEAKER_00`, `SPEAKER_01`,
 ... in order of first appearance), and `begin`/`end` in milliseconds. Its `metadata` holds:
@@ -41,7 +50,7 @@ Each output annotation is one speaker turn: the label in `result` (`SPEAKER_00`,
 | `channel` | always | input channel, `"0"` or `"1"` |
 | `transcript` | `transcribe` is on | what was said in the turn |
 | `transcriptionError` | a turn failed to transcribe | the error; the turn's transcript is left out |
-| `clusterStateSnapshot` | `persistClusterState` is on | state to pass to `setStreamingPriorState` |
+| `clusterStateSnapshot` | `persistClusterState` is on | state for the `priorStateCol` of the next piece |
 
 To score or share results in the standard RTTM format, `SpeakerDiarizer.toRTTM(turns, recordingId)`
 (Python) and `RTTMExporter.toRTTM(turns, recordingId)` (Scala) write one recording's turns as RTTM
@@ -52,8 +61,9 @@ the bundled Whisper model's default prompt asks for English, so speech in anothe
 comes out translated, not transcribed. Set `setAsrTask("<|translate|>")` to translate into
 English on purpose.
 
-Transcription is off by default and entirely optional: without a bundled ASR sub-model, or with
-`transcribe` left `false`, `SpeakerDiarizer` only detects who spoke when. Cropping the input
+Transcription is off by default and optional: with `transcribe` left `false`, `SpeakerDiarizer`
+only detects who spoke when. Setting it to `true` on a model without a bundled ASR sub-model is
+an error. Transcripts use greedy decoding; to control decoding, run `WhisperForCTC` on the turns. Cropping the input
 audio at each turn's `begin`/`end` and running the existing `WhisperForCTC` annotator over the
 crops is an equally valid alternative that avoids bundling a second model into this annotator's
 saved package.
