@@ -18,20 +18,22 @@ class SentencePieceWrapperLifecycleTest extends AnyFlatSpec {
   }
 
   it should "initialize once and encode distinct inputs concurrently" taggedAs FastTest in {
-    val path = sys.env.getOrElse(
-      "SPARKNLP_1477_SPP_MODEL",
-      cancel("Set SPARKNLP_1477_SPP_MODEL to an approved serialized SentencePiece model"))
-    val bytes = Files.readAllBytes(Paths.get(path))
+    // Synthetic CHAR ModelProto: <unk>, <s>, </s>, ▁, digits 0–9 and C, a, f, é.
+    val path = getClass.getResource("/sentencepiece/tiny-char.model")
+    val bytes = Files.readAllBytes(Paths.get(path.toURI))
     val wrapper = new SentencePieceWrapper(bytes)
     val serial = new SentencePieceWrapper(bytes).getSppModel
-    val inputs = (0 until 8).map(i => s"Synthetic patient $i visited Café hospital on Monday")
+    val inputs = (0 until 8).map(i => s"Café $i")
     val expected = inputs.map(serial.encodeAsIds)
     val pool = Executors.newFixedThreadPool(8)
+    val ready = new CountDownLatch(inputs.size)
     val start = new CountDownLatch(1)
     try {
+      assert(expected.map(_.toSeq).distinct.size == inputs.size)
       val jobs = inputs.indices.map { i =>
         pool.submit(new Callable[SentencePieceProcessor] {
           override def call(): SentencePieceProcessor = {
+            ready.countDown()
             start.await()
             val processor = wrapper.getSppModel
             (0 until 100).foreach { _ =>
@@ -44,13 +46,16 @@ class SentencePieceWrapperLifecycleTest extends AnyFlatSpec {
           }
         })
       }
+      assert(ready.await(30, TimeUnit.SECONDS))
       start.countDown()
       val loaded = jobs.map(_.get(60, TimeUnit.SECONDS))
       assert(loaded.forall(_ eq loaded.head))
     } finally {
       pool.shutdownNow()
-      serial.close()
-      // The wrapper owns its cached processor for the executor lifetime.
+      if (pool.awaitTermination(30, TimeUnit.SECONDS)) {
+        serial.close()
+        wrapper.getSppModel.close()
+      }
     }
   }
 }
