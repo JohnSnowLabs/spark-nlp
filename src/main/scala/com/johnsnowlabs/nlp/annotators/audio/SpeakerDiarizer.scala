@@ -17,7 +17,7 @@
 package com.johnsnowlabs.nlp.annotators.audio
 
 import com.johnsnowlabs.ml.ai.{DiarizationOptions, SpeakerDiarization, Whisper}
-import com.johnsnowlabs.ml.ai.util.Diarization.{ClusterState, SpeakerClustering}
+import com.johnsnowlabs.ml.ai.util.Diarization.{AudioResampler, ClusterState, SpeakerClustering}
 import com.johnsnowlabs.ml.ai.util.Generation.GenerationConfig
 import com.johnsnowlabs.ml.onnx.OnnxWrapper.EncoderDecoderWrappers
 import com.johnsnowlabs.ml.onnx.{OnnxWrapper, ReadOnnxModel, WriteOnnxModel}
@@ -39,7 +39,8 @@ import org.apache.spark.ml.param.{
   ParamValidators
 }
 import org.apache.spark.ml.util.Identifiable
-import org.apache.spark.sql.SparkSession
+import org.apache.spark.sql.types.StringType
+import org.apache.spark.sql.{Dataset, Row, SparkSession}
 import org.slf4j.LoggerFactory
 
 /** Diarizes audio: labels who is speaking, when, and — optionally — what they said.
@@ -81,8 +82,7 @@ class SpeakerDiarizer(override val uid: String)
     with HasAudioFeatureProperties
     with HasMultipleInputAnnotationCols
     with WriteOnnxModel
-    with HasEngine
-    with HasGeneratorProperties {
+    with HasEngine {
 
   override val outputAnnotatorType: AnnotatorType = AnnotatorType.SPEAKER
 
@@ -175,13 +175,16 @@ class SpeakerDiarizer(override val uid: String)
   /** @group getParam */
   def getMinDurationOn: Float = $(minDurationOn)
 
-  /** Merge speech runs separated by a gap shorter than this, in seconds (Default: `0.0`).
+  /** Join turns of the same speaker separated by a pause no longer than this, in seconds
+    * (Default: `0.5`). The pause is bridged after speakers are assigned, so it never changes who
+    * is speaking. A joined turn is never longer than `maxAsrClipSeconds`. `0` keeps a turn for
+    * every stretch of speech.
     * @group param
     */
   val minDurationOff = new FloatParam(
     this,
     "minDurationOff",
-    "Merge speech runs separated by a gap shorter than this (seconds)",
+    "Join turns of the same speaker separated by a pause no longer than this (seconds)",
     ParamValidators.gtEq[Float](0))
 
   /** @group setParam */
@@ -345,7 +348,7 @@ class SpeakerDiarizer(override val uid: String)
 
   /** Explicit opt-in to populate each output `Annotation`'s `metadata("clusterStateSnapshot")`
     * with a serialized snapshot of the running cluster state, for continuing the same session
-    * later via [[setStreamingPriorState]] (Default: `false`).
+    * later through [[priorStateCol]] (Default: `false`).
     * @group param
     */
   val persistClusterState = new BooleanParam(
@@ -359,49 +362,26 @@ class SpeakerDiarizer(override val uid: String)
   /** @group getParam */
   def getPersistClusterState: Boolean = $(persistClusterState)
 
-  /** Explicitly threads a serialized cluster-state blob (from a prior call's
-    * `metadata("clusterStateSnapshot")`, see [[persistClusterState]]) into the next `transform()`
-    * call on this instance, so the same voice keeps the same speaker label across the two calls.
+  /** Name of a string column holding the cluster state each row continues from: the
+    * `metadata("clusterStateSnapshot")` of an earlier call over the same session (see
+    * [[persistClusterState]]). The same voice then keeps the same speaker label. A null or empty
+    * value starts that row from scratch. Unset by default.
     *
-    * This state is held on the driver-side annotator instance, not a Param. Because Spark
-    * serializes a fresh copy of this instance to each executor per `transform()` action, it
-    * cannot be auto-cleared once "consumed": call [[unsetStreamingPriorState]] yourself once the
-    * `transform()` whose result you intend this state for has actually been materialized (e.g.
-    * after `.collect()`), or reuse of this instance for a later, unrelated `transform()` will
-    * silently resume from this same prior state again. Each row in a batch is always diarized
-    * independently: this state is applied identically to every row, not accumulated across rows,
-    * so it is only meaningful when the DataFrame being transformed holds rows from the one
-    * session/recording this state belongs to.
-    * @group setParam
+    * The state travels with the data, so each row can continue its own session. A chunk with no
+    * speech has no turns and so no new snapshot: keep the previous one. `LightPipeline` has no
+    * columns and always starts from scratch.
+    * @group param
     */
-  def setStreamingPriorState(blob: String): this.type = {
-    this.synchronized {
-      _explicitPriorState = Some(SpeakerClustering.deserializeState(blob))
-    }
-    this
-  }
+  val priorStateCol = new Param[String](
+    this,
+    "priorStateCol",
+    "String column holding the clusterStateSnapshot each row continues from")
 
-  /** Clears any prior state set via [[setStreamingPriorState]]. Call this once you have
-    * materialized the `transform()` call that state was intended for.
-    * @group setParam
-    */
-  def unsetStreamingPriorState(): this.type = {
-    this.synchronized {
-      _explicitPriorState = None
-    }
-    this
-  }
+  /** @group setParam */
+  def setPriorStateCol(value: String): this.type = set(priorStateCol, value)
 
-  /** Reads the explicit prior state without clearing it: as documented on
-    * [[setStreamingPriorState]], it applies to every batch until [[unsetStreamingPriorState]].
-    * Clearing it here would drop it for every batch after the first in a partition. Synchronizes
-    * on `this` rather than a dedicated lock object, since a plain `Object` field would break
-    * Spark's closure-cleaner serialization check (`java.lang.Object` isn't `Serializable`).
-    */
-  private def explicitPriorState: Option[ClusterState] =
-    this.synchronized(_explicitPriorState)
-
-  private var _explicitPriorState: Option[ClusterState] = None
+  /** @group getParam */
+  def getPriorStateCol: Option[String] = get(priorStateCol)
 
   /** Mean overlap-class probability, over a turn's duration, above which it is flagged
     * `metadata("overlap") = "true"` (Default: `0.3`).
@@ -507,7 +487,7 @@ class SpeakerDiarizer(override val uid: String)
     onsetThreshold -> 0.5f,
     offsetThreshold -> 0.5f,
     minDurationOn -> 0.0f,
-    minDurationOff -> 0.0f,
+    minDurationOff -> 0.5f,
     minSegmentDuration -> 0.5f,
     minSpeakers -> 1,
     maxSpeakers -> 20,
@@ -521,45 +501,26 @@ class SpeakerDiarizer(override val uid: String)
     chunkOverlapSeconds -> 2.0f,
     maxEmbeddingClipSeconds -> 30.0f,
     maxAsrClipSeconds -> 30.0f,
-    batchSize -> 1,
-    minOutputLength -> 0,
-    maxOutputLength -> 448,
-    doSample -> false,
-    temperature -> 1.0,
-    topK -> 1,
-    topP -> 1.0,
-    repetitionPenalty -> 1.0,
-    noRepeatNgramSize -> 0,
-    beamSize -> 1,
-    nReturnSequences -> 1)
+    batchSize -> 1)
 
-  /** Applies a bundle of sensible defaults for a common recording shape, then returns `this` so
-    * individual `set*` calls after it can still override any of them.
+  /** Sets the expected number of speakers for a common kind of recording. It changes only the
+    * defaults of `minSpeakers` and `maxSpeakers`, so a value you set yourself always wins, before
+    * or after this call. Channel mode and transcription are never touched.
     *
     * @param profile
-    *   one of `"call_center"` (2-party, stereo-first), `"meeting"` (several participants, mono),
-    *   or `"podcast"` (few hosts, mono, favors precision over recall on speaker count)
+    *   `"call_center"` (1 to 2 speakers), `"meeting"` (2 to 12) or `"podcast"` (1 to 6)
     * @group setParam
     */
   def useProfile(profile: String): this.type = {
-    profile match {
-      case "call_center" =>
-        setChannelMode("stereo").setTranscribe(true).setMinSpeakers(1).setMaxSpeakers(2)
-      case "meeting" =>
-        setChannelMode("mono")
-          .setTranscribe(true)
-          .setMinSpeakers(2)
-          .setMaxSpeakers(12)
-      case "podcast" =>
-        setChannelMode("mono")
-          .setTranscribe(true)
-          .setMinSpeakers(1)
-          .setMaxSpeakers(6)
+    val (min, max) = profile match {
+      case "call_center" => (1, 2)
+      case "meeting" => (2, 12)
+      case "podcast" => (1, 6)
       case other =>
         throw new IllegalArgumentException(
           s"Unknown profile '$other'. Expected one of: call_center, meeting, podcast")
     }
-    this
+    setDefault(minSpeakers -> min, maxSpeakers -> max)
   }
 
   /** The non-ONNX-weight configuration a bundled Whisper ASR sub-model needs to reconstruct a
@@ -605,7 +566,7 @@ class SpeakerDiarizer(override val uid: String)
     if (_model.isEmpty) {
       _model = Some(
         spark.sparkContext.broadcast(
-          new SpeakerDiarization(segmentation, embedding, whisper, getSamplingRate)))
+          new SpeakerDiarization(segmentation, embedding, whisper, ModelSamplingRate)))
     }
     this
   }
@@ -655,8 +616,14 @@ class SpeakerDiarizer(override val uid: String)
     }
   }
 
-  override def batchAnnotate(
-      batchedAnnotations: Seq[Array[AnnotationAudio]]): Seq[Seq[Annotation]] = {
+  /** The rate the segmentation, embedding and Whisper models were trained on. */
+  private val ModelSamplingRate = 16000
+
+  /** Metadata key that carries a row's `priorStateCol` value into `batchAnnotate`. */
+  private val PriorStateKey = "speakerDiarizerPriorState"
+
+  /** Rejects settings that cannot work together, instead of running and returning less. */
+  private def validateSettings(): Unit = {
     require(
       getStepDuration <= getWindowDuration,
       s"stepDuration ($getStepDuration) must not exceed windowDuration ($getWindowDuration), " +
@@ -664,10 +631,57 @@ class SpeakerDiarizer(override val uid: String)
     require(
       getMinSpeakers <= getMaxSpeakers,
       s"minSpeakers ($getMinSpeakers) must not exceed maxSpeakers ($getMaxSpeakers)")
+    require(getSamplingRate > 0, s"samplingRate ($getSamplingRate) must be positive")
+    require(
+      !getTranscribe || _model.forall(_.value.whisper.isDefined),
+      "transcribe is true, but this model has no Whisper sub-model. Load it with " +
+        "loadSavedModel(modelPath, spark, asrModelPath), or setTranscribe(false).")
+  }
 
-    val priorState = explicitPriorState
-    val hadExplicitPriorState = priorState.isDefined
-    val initialPriorState = priorState.getOrElse(ClusterState.empty)
+  override protected def beforeAnnotate(dataset: Dataset[_]): Dataset[_] = {
+    validateSettings()
+    getPriorStateCol.foreach { column =>
+      require(
+        dataset.schema.fields.exists(f => f.name == column && f.dataType == StringType),
+        s"priorStateCol '$column' must be a string column of the input DataFrame")
+    }
+    dataset
+  }
+
+  override protected def toAudioAnnotations(row: Row): Array[AnnotationAudio] = {
+    val annotations = super.toAudioAnnotations(row)
+    getPriorStateCol
+      .flatMap(column => Option(row.getAs[String](column)))
+      .filter(_.nonEmpty) match {
+      case Some(state) =>
+        annotations.map(a => a.copy(metadata = a.metadata + (PriorStateKey -> state)))
+      case None => annotations
+    }
+  }
+
+  /** Brings one channel to the models' sampling rate. Floats carry no rate, so `samplingRate` is
+    * trusted; integer PCM passed without scaling is the one mistake the values give away.
+    */
+  private def prepare(audio: AnnotationAudio): AnnotationAudio = {
+    val tooLarge =
+      audio.result.exists(v => !v.isNaN && !v.isInfinite && math.abs(v) > 10.0f)
+    require(
+      !tooLarge,
+      "Audio samples must be floats scaled to about -1.0 to 1.0. These are far larger, which " +
+        "usually means 16-bit integer samples: divide them by 32768.")
+    val samples =
+      if (getSamplingRate == ModelSamplingRate) audio.result
+      else {
+        // A NaN or Infinity would spread through the resampling filter.
+        val finite = audio.result.map(v => if (v.isNaN || v.isInfinite) 0.0f else v)
+        AudioResampler.resample(finite, getSamplingRate, ModelSamplingRate)
+      }
+    audio.copy(result = samples, metadata = audio.metadata - PriorStateKey)
+  }
+
+  override def batchAnnotate(
+      batchedAnnotations: Seq[Array[AnnotationAudio]]): Seq[Seq[Annotation]] = {
+    validateSettings()
 
     val options = DiarizationOptions(
       windowDurationSeconds = getWindowDuration,
@@ -684,40 +698,28 @@ class SpeakerDiarizer(override val uid: String)
       maxChunkDurationSeconds = getMaxChunkDurationSeconds,
       channelMode = getChannelMode,
       transcribe = getTranscribe,
-      asrMaxOutputLength = getMaxOutputLength,
-      asrMinOutputLength = getMinOutputLength,
-      asrDoSample = getDoSample,
-      asrBeamSize = getBeamSize,
-      asrNumReturnSequences = getNReturnSequences,
-      asrTemperature = getTemperature,
-      asrTopK = getTopK,
-      asrTopP = getTopP,
-      asrRepetitionPenalty = getRepetitionPenalty,
-      asrNoRepeatNgramSize = getNoRepeatNgramSize,
-      asrRandomSeed = getRandomSeed,
       asrTask = getAsrTask,
       asrLanguage = getAsrLanguage,
-      priorState = initialPriorState,
       overlapDetectionThreshold = getOverlapThreshold,
       chunkOverlapSeconds = getChunkOverlapSeconds,
       persistEmbeddings = getPersistEmbeddings,
-      forceExactSpeakerCount = !hadExplicitPriorState,
       maxEmbeddingClipSeconds = getMaxEmbeddingClipSeconds,
       maxAsrClipSeconds = getMaxAsrClipSeconds)
 
-    // Every row diarizes independently from the same initialPriorState - never threaded row to
-    // row, since a batch of unrelated recordings must not leak speakers between files. Carrying
-    // state across recordings is only the explicit setStreamingPriorState/persistClusterState
-    // round trip above.
-    //
-    // Rows are safe to run concurrently, but not necessarily faster: batchSize defaults to 1 (so
-    // `.par` would just pay ForkJoinPool overhead for a single element), and each row's ONNX
-    // session already parallelizes internally via its own intra-op thread pool, which would
-    // oversubscribe cores if nested under `.par` for batchSize > 1. Plain, sequential .map.
+    // Each row is diarized on its own, from its own prior state if it has one: a batch of
+    // unrelated recordings must not leak speakers between files. Rows run one after another
+    // because each ONNX session already uses its own intra-op threads.
     batchedAnnotations.map { audioAnnotations =>
       if (audioAnnotations.nonEmpty) {
+        val priorState = audioAnnotations
+          .flatMap(_.metadata.get(PriorStateKey))
+          .headOption
+          .map(SpeakerClustering.deserializeState)
+        val rowOptions = options.copy(
+          priorState = priorState.getOrElse(ClusterState.empty),
+          forceExactSpeakerCount = priorState.isEmpty)
         val (annotationsPerInput, newState) =
-          getModelIfNotSet.diarize(audioAnnotations.toSeq, options)
+          getModelIfNotSet.diarize(audioAnnotations.toSeq.map(prepare), rowOptions)
         val flattened = annotationsPerInput.flatten
         if (getPersistClusterState) {
           val snapshot = SpeakerClustering.serializeState(newState)

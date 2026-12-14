@@ -20,8 +20,7 @@ from sparknlp.common import *
 class SpeakerDiarizer(AnnotatorModel,
                        HasBatchedAnnotateAudio,
                        HasAudioFeatureProperties,
-                       HasEngine,
-                       HasGeneratorProperties):
+                       HasEngine):
     """Diarizes audio: labels who is speaking, when, and - optionally - what they said.
 
     Bundles a speech/overlap segmentation model, a speaker-embedding model, and, when a
@@ -70,7 +69,8 @@ class SpeakerDiarizer(AnnotatorModel,
     minDurationOn
         Discard speech turns shorter than this (seconds)
     minDurationOff
-        Merge speech runs separated by a gap shorter than this (seconds)
+        Join turns of the same speaker separated by a pause no longer than this (seconds), by
+        default 0.5
     minSegmentDuration
         Turns shorter than this (seconds) still get a fallback embedding rather than being
         dropped
@@ -96,7 +96,11 @@ class SpeakerDiarizer(AnnotatorModel,
         A turn longer than this (seconds) is cropped before transcription
     persistClusterState
         Explicit opt-in to populate each Annotation's metadata with a cluster-state snapshot,
-        for continuing the same session later via setStreamingPriorState
+        for continuing the same session later via priorStateCol
+    priorStateCol
+        String column holding the clusterStateSnapshot each row continues from
+    samplingRate
+        Sampling rate of the input audio, by default 16000. Other rates are resampled
     overlapThreshold
         Mean overlap-class probability that flags a turn
     channelMode
@@ -157,8 +161,9 @@ class SpeakerDiarizer(AnnotatorModel,
                            typeConverter=TypeConverters.toFloat)
 
     minDurationOff = Param(Params._dummy(), "minDurationOff",
-                            "Merge speech runs separated by a gap shorter than this (seconds)",
-                            typeConverter=TypeConverters.toFloat)
+                           "Join turns of the same speaker separated by a pause no longer than "
+                           "this (seconds)",
+                           typeConverter=TypeConverters.toFloat)
 
     minSegmentDuration = Param(Params._dummy(), "minSegmentDuration",
                                 "Turns shorter than this (seconds) still get a fallback "
@@ -207,6 +212,10 @@ class SpeakerDiarizer(AnnotatorModel,
                                  "Explicit opt-in to populate each Annotation's metadata with a "
                                  "cluster-state snapshot",
                                  typeConverter=TypeConverters.toBoolean)
+
+    priorStateCol = Param(Params._dummy(), "priorStateCol",
+                          "String column holding the clusterStateSnapshot each row continues from",
+                          typeConverter=TypeConverters.toString)
 
     overlapThreshold = Param(Params._dummy(), "overlapThreshold",
                               "Mean overlap-class probability that flags a turn",
@@ -305,7 +314,7 @@ class SpeakerDiarizer(AnnotatorModel,
 
     def setPersistClusterState(self, value):
         """Sets whether to populate each output Annotation's metadata with a cluster-state
-        snapshot, for continuing the same session later via setStreamingPriorState."""
+        snapshot, for continuing the same session later via setPriorStateCol."""
         return self._set(persistClusterState=value)
 
     def setOverlapThreshold(self, value):
@@ -331,67 +340,34 @@ class SpeakerDiarizer(AnnotatorModel,
         """Sets the turn-length cap, in seconds, applied before embedding."""
         return self._set(maxEmbeddingClipSeconds=value)
 
-    def setStreamingPriorState(self, blob):
-        """Explicitly threads a serialized cluster-state blob (from a prior call's
-        ``metadata["clusterStateSnapshot"]``, see ``setPersistClusterState``) into the next
-        ``transform()`` call on this instance, so the same voice keeps the same speaker label
-        across the two calls.
+    def setPriorStateCol(self, value):
+        """Sets the string column holding the cluster state each row continues from: the
+        ``clusterStateSnapshot`` of an earlier call over the same session (see
+        ``setPersistClusterState``). The same voice then keeps the same speaker label. A null
+        or empty value starts that row from scratch.
 
-        The state is held on the driver-side JVM annotator instance, not a Param. Because Spark
-        serializes a fresh copy of this instance to each executor per ``transform()`` action, it
-        cannot be auto-cleared once "consumed": call ``unsetStreamingPriorState()`` yourself once
-        the ``transform()`` whose result you intend this state for has actually been materialized
-        (e.g. after ``.collect()``), or reuse of this instance for a later, unrelated
-        ``transform()`` will silently resume from this same prior state again. Each row in a
-        batch is always diarized independently: this state is applied identically to every row,
-        not accumulated across rows, so it is only meaningful when the DataFrame being
-        transformed holds rows from the one session/recording this state belongs to.
-
-        Parameters
-        ----------
-        blob : str
-            A previous call's ``metadata["clusterStateSnapshot"]`` value
+        A chunk with no speech has no turns and so no new snapshot: keep the previous one.
+        ``LightPipeline`` has no columns and always starts from scratch.
         """
-        self._call_java("setStreamingPriorState", blob)
-        return self
-
-    def unsetStreamingPriorState(self):
-        """Clears any prior state set via ``setStreamingPriorState``. Call this once you have
-        materialized the ``transform()`` call that state was intended for."""
-        self._call_java("unsetStreamingPriorState")
-        return self
+        return self._set(priorStateCol=value)
 
     def useProfile(self, profile):
-        """Applies a bundle of sensible defaults for a common recording shape.
+        """Sets the expected number of speakers for a common kind of recording.
+
+        Only the defaults of ``minSpeakers`` and ``maxSpeakers`` change, so a value you set
+        yourself always wins, before or after this call. Channel mode and transcription are
+        never touched.
 
         Parameters
         ----------
         profile : str
-            One of "call_center" (2-party, stereo-first), "meeting" (several participants,
-            mono), or "podcast" (few hosts, mono)
+            "call_center" (1 to 2 speakers), "meeting" (2 to 12) or "podcast" (1 to 6)
         """
-        if profile == "call_center":
-            self.setChannelMode("stereo").setTranscribe(True).setMinSpeakers(1).setMaxSpeakers(2)
-        elif profile == "meeting":
-            self.setChannelMode("mono").setTranscribe(True).setMinSpeakers(2).setMaxSpeakers(12)
-        elif profile == "podcast":
-            self.setChannelMode("mono").setTranscribe(True).setMinSpeakers(1).setMaxSpeakers(6)
-        else:
+        bounds = {"call_center": (1, 2), "meeting": (2, 12), "podcast": (1, 6)}
+        if profile not in bounds:
             raise ValueError(
                 "Unknown profile '%s'. Expected one of: call_center, meeting, podcast" % profile)
-
-        # Otherwise a mismatch only surfaces as a confusing error at transform time, far from
-        # where inputCols was set. Warn now if inputCols is already set (fine if it's set/changed
-        # after).
-        expected_input_cols = 2 if profile == "call_center" else 1
-        if self.isSet(self.inputCols) and len(self.getInputCols()) != expected_input_cols:
-            import warnings
-            warnings.warn(
-                "useProfile('%s') expects %d input column(s), but setInputCols was already "
-                "called with %d (%s). This will fail at transform time unless setInputCols is "
-                "called again with the right number of columns." % (
-                    profile, expected_input_cols, len(self.getInputCols()),
-                    ", ".join(self.getInputCols())))
+        self._setDefault(minSpeakers=bounds[profile][0], maxSpeakers=bounds[profile][1])
         return self
 
     @keyword_only
@@ -401,28 +377,39 @@ class SpeakerDiarizer(AnnotatorModel,
             classname=classname,
             java_model=java_model
         )
-        self._setDefault(
-            windowDuration=10.0,
-            stepDuration=1.0,
-            onsetThreshold=0.5,
-            offsetThreshold=0.5,
-            minDurationOn=0.0,
-            minDurationOff=0.0,
-            minSegmentDuration=0.5,
-            minSpeakers=1,
-            maxSpeakers=20,
-            clusteringThreshold=0.5,
-            persistEmbeddings=False,
-            transcribe=False,
-            persistClusterState=False,
-            overlapThreshold=0.3,
-            channelMode="mono",
-            maxChunkDurationSeconds=300.0,
-            chunkOverlapSeconds=2.0,
-            maxEmbeddingClipSeconds=30.0,
-            maxAsrClipSeconds=30.0,
-            batchSize=1,
-        )
+        # A loaded model brings its own defaults (useProfile changes them), so these are only
+        # for a new instance.
+        if java_model is None:
+            self._setDefault(
+                windowDuration=10.0,
+                stepDuration=1.0,
+                onsetThreshold=0.5,
+                offsetThreshold=0.5,
+                minDurationOn=0.0,
+                minDurationOff=0.5,
+                minSegmentDuration=0.5,
+                minSpeakers=1,
+                maxSpeakers=20,
+                clusteringThreshold=0.5,
+                persistEmbeddings=False,
+                transcribe=False,
+                persistClusterState=False,
+                overlapThreshold=0.3,
+                channelMode="mono",
+                maxChunkDurationSeconds=300.0,
+                chunkOverlapSeconds=2.0,
+                maxEmbeddingClipSeconds=30.0,
+                maxAsrClipSeconds=30.0,
+                batchSize=1,
+            )
+
+    def _transfer_params_from_java(self):
+        super(SpeakerDiarizer, self)._transfer_params_from_java()
+        # useProfile changes these two defaults, and they are saved with the model. PySpark only
+        # copies a Java default when Python has none, so bring the saved ones over explicitly.
+        for name in ("minSpeakers", "maxSpeakers"):
+            value = self._java_obj.getDefault(self._java_obj.getParam(name)).get()
+            self._setDefault(**{name: value})
 
     @staticmethod
     def loadSavedModel(folder, spark_session, asr_model_path=None):

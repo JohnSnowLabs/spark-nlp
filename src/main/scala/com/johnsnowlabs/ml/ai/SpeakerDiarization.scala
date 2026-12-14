@@ -35,7 +35,7 @@ case class DiarizationOptions(
     onsetThreshold: Float = 0.5f,
     offsetThreshold: Float = 0.5f,
     minDurationOnSeconds: Float = 0.0f,
-    minDurationOffSeconds: Float = 0.0f,
+    minDurationOffSeconds: Float = 0.5f,
     minSegmentDurationSeconds: Float = 0.5f,
     numSpeakers: Option[Int] = None,
     minSpeakers: Int = 1,
@@ -44,17 +44,6 @@ case class DiarizationOptions(
     maxChunkDurationSeconds: Float = 300.0f,
     channelMode: String = "mono",
     transcribe: Boolean = false,
-    asrMaxOutputLength: Int = 448,
-    asrMinOutputLength: Int = 0,
-    asrDoSample: Boolean = false,
-    asrBeamSize: Int = 1,
-    asrNumReturnSequences: Int = 1,
-    asrTemperature: Double = 1.0,
-    asrTopK: Int = 1,
-    asrTopP: Double = 1.0,
-    asrRepetitionPenalty: Double = 1.0,
-    asrNoRepeatNgramSize: Int = 0,
-    asrRandomSeed: Option[Long] = None,
     asrTask: Option[String] = None,
     asrLanguage: Option[String] = None,
     priorState: ClusterState = ClusterState.empty,
@@ -208,12 +197,20 @@ private[johnsnowlabs] class SpeakerDiarization(
       // Sub-second voiceprints are too noisy to found a speaker; they still get the nearest label.
       minSeedDurationMs = math.max(1000, math.round(options.minSegmentDurationSeconds * 1000)))
 
-    // A cut at a suspected speaker change that ended up with the same label on both sides was a
-    // false alarm: rejoin those pieces so callers (and the ASR model) see one turn.
+    // Join one speaker's back-to-back pieces: a cut at a suspected speaker change that got the
+    // same label on both sides, and pauses up to minDurationOff. Done after clustering, so it
+    // never changes who a piece is assigned to. A joined turn never grows past what the ASR
+    // model can take in one go.
+    val joinGapMs = math.round(options.minDurationOffSeconds * 1000)
+    val maxJoinedMs =
+      if (options.maxAsrClipSeconds > 0) math.round(options.maxAsrClipSeconds * 1000)
+      else Int.MaxValue
     val groups = clustered.foldLeft(Vector.empty[Vector[ClusteredTurn]]) { (acc, ct) =>
       acc.lastOption match {
         case Some(g)
-            if g.last.speakerLabel == ct.speakerLabel && g.last.turn.endMs == ct.turn.beginMs =>
+            if g.last.speakerLabel == ct.speakerLabel &&
+              ct.turn.beginMs - g.last.turn.endMs <= joinGapMs &&
+              ct.turn.endMs - g.head.turn.beginMs <= maxJoinedMs =>
           acc.init :+ (g :+ ct)
         case _ => acc :+ Vector(ct)
       }
@@ -599,8 +596,8 @@ private[johnsnowlabs] class SpeakerDiarization(
           coverage(c) += 1
           c += 1
         }
-        // Silence and overlap frames keep the last speaker, so a change across a short pause
-        // still gets a vote in case minDurationOff merges the two sides into one region.
+        // Silence and overlap frames keep the last speaker, so a change that happens across
+        // them is still counted.
         if (frame.dominantSpeaker >= 0) {
           if (prevSpeaker >= 0 && frame.dominantSpeaker != prevSpeaker)
             changeVotes(from / cell) += 1
@@ -628,7 +625,6 @@ private[johnsnowlabs] class SpeakerDiarization(
     }
 
     val minDurationOnSamples = (options.minDurationOnSeconds * samplingRate).toInt
-    val minGapSamples = (options.minDurationOffSeconds * samplingRate).toInt
 
     val rawTurns = new ArrayBuffer[(Int, Int)]()
     i = 0
@@ -640,15 +636,6 @@ private[johnsnowlabs] class SpeakerDiarization(
       } else i += 1
     }
 
-    val mergedTurns = new ArrayBuffer[(Int, Int)]()
-    rawTurns.foreach { t =>
-      if (mergedTurns.nonEmpty && (t._1 - mergedTurns.last._2) * cell <= minGapSamples) {
-        mergedTurns(mergedTurns.length - 1) = (mergedTurns.last._1, t._2)
-      } else {
-        mergedTurns += t
-      }
-    }
-
     // A speech region with no pause in it can still hold several speakers: cut it wherever the
     // segmentation windows agree the dominant speaker switched.
     val changeCells = SpeakerDiarization.speakerChangeCells(changeVotes, windowCoverage)
@@ -658,7 +645,7 @@ private[johnsnowlabs] class SpeakerDiarization(
       math.max(samplingRate / 4, (options.minSegmentDurationSeconds * samplingRate).toInt) / cell
     // minDurationOn applies to the final turns, after the cuts, so a cut can't leave a turn
     // shorter than it in the output.
-    val finalTurns = mergedTurns
+    val finalTurns = rawTurns
       .flatMap { case (s, e) =>
         val bounds = ArrayBuffer(s)
         changeCells.foreach { c =>
@@ -750,17 +737,18 @@ private[johnsnowlabs] class SpeakerDiarization(
             val result = model.generateFromAudio(
               batchAudio = Seq(cropAnnotation),
               batchSize = 1,
-              maxOutputLength = options.asrMaxOutputLength,
-              minOutputLength = options.asrMinOutputLength,
-              doSample = options.asrDoSample,
-              beamSize = options.asrBeamSize,
-              numReturnSequences = options.asrNumReturnSequences,
-              temperature = options.asrTemperature,
-              topK = options.asrTopK,
-              topP = options.asrTopP,
-              repetitionPenalty = options.asrRepetitionPenalty,
-              noRepeatNgramSize = options.asrNoRepeatNgramSize,
-              randomSeed = options.asrRandomSeed,
+              // Greedy decoding. For other decoding settings, run WhisperForCTC on the turns.
+              maxOutputLength = 448,
+              minOutputLength = 0,
+              doSample = false,
+              beamSize = 1,
+              numReturnSequences = 1,
+              temperature = 1.0,
+              topK = 1,
+              topP = 1.0,
+              repetitionPenalty = 1.0,
+              noRepeatNgramSize = 0,
+              randomSeed = None,
               task = validateAsrToken(options.asrTask, "Task", model.tokenInVocabulary),
               language =
                 validateAsrToken(options.asrLanguage, "Language", model.tokenInVocabulary),

@@ -1,6 +1,6 @@
 package com.johnsnowlabs.nlp.annotators.audio
 
-import com.johnsnowlabs.ml.ai.util.Diarization.{RTTMExporter, RTTMSegment}
+import com.johnsnowlabs.ml.ai.util.Diarization.{AudioResampler, RTTMExporter, RTTMSegment}
 import com.johnsnowlabs.nlp.pretrained.PythonResourceDownloader
 import com.johnsnowlabs.nlp.util.io.ResourceHelper
 import com.johnsnowlabs.nlp.{Annotation, AnnotationAudio, AnnotatorType, AudioAssembler}
@@ -52,14 +52,28 @@ class SpeakerDiarizerTest extends AnyFlatSpec with SpeakerDiarizerTestFixtures {
     result.foreach(a => assert(a.end - a.begin >= 999, s"turn shorter than 1s survived: $a"))
   }
 
-  "minDurationOff" should "merge turns separated by a gap shorter than this" taggedAs SlowTest in {
-    val noMerge = freshDiarizer().setMinDurationOff(0.0f).setMinDurationOn(0.1f)
-    val forceMerge = freshDiarizer().setMinDurationOff(30.0f).setMinDurationOn(0.1f)
-    val noMergeResult = run(noMerge, audio("synthetic_2speaker"))
-    val forceMergeResult = run(forceMerge, audio("synthetic_2speaker"))
+  "minDurationOff" should "join one speaker's turns across short pauses, without changing who speaks" taggedAs SlowTest in {
+    // single_speaker is three sentences with pauses of about 1s and 1.3s between them.
+    val apart = run(freshDiarizer().setMinDurationOff(0f), audio("single_speaker"))
+    val joined = run(freshDiarizer().setMinDurationOff(2f), audio("single_speaker"))
+    assert(apart.length == 3, labelled(apart))
+    assert(joined.length == 1, labelled(joined))
+    assert(joined.head.begin == apart.head.begin && joined.head.end == apart.last.end)
+
+    val two = run(freshDiarizer().setMinDurationOff(30f), audio("synthetic_2speaker"))
+    assert(speakers(two).distinct.length == 2, labelled(two))
     assert(
-      forceMergeResult.length <= noMergeResult.length,
-      s"forcing a huge merge gap produced more turns (${forceMergeResult.length}) than no merging (${noMergeResult.length})")
+      speakers(two).sliding(2).forall(p => p.head != p.last),
+      "different speakers stay apart")
+    assertDerWithinBudget("joined", der(reference("synthetic_2speaker"), two))
+  }
+
+  it should "never build a turn longer than maxAsrClipSeconds" taggedAs SlowTest in {
+    val result = run(
+      freshDiarizer().setMinDurationOff(2f).setMaxAsrClipSeconds(12f),
+      audio("single_speaker"))
+    assert(result.length == 2, labelled(result))
+    assert(result.forall(a => a.end - a.begin <= 12000), labelled(result))
   }
 
   "numSpeakers" should "force exactly 1 cluster when set to 1 on 3-speaker audio" taggedAs SlowTest in {
@@ -181,10 +195,12 @@ class SpeakerDiarizerTest extends AnyFlatSpec with SpeakerDiarizerTestFixtures {
   "chunkOverlapSeconds" should "not fragment a speaker's turns at forced chunk boundaries" taggedAs SlowTest in {
     val withContext = freshDiarizer()
       .setMinDurationOn(0.3f)
+      .setMinDurationOff(0f) // count raw turns: joining pauses would hide a split
       .setMaxChunkDurationSeconds(4.0f)
       .setChunkOverlapSeconds(2.0f)
     val withoutContext = freshDiarizer()
       .setMinDurationOn(0.3f)
+      .setMinDurationOff(0f) // count raw turns: joining pauses would hide a split
       .setMaxChunkDurationSeconds(4.0f)
       .setChunkOverlapSeconds(0.0f)
 
@@ -200,55 +216,39 @@ class SpeakerDiarizerTest extends AnyFlatSpec with SpeakerDiarizerTestFixtures {
         s"withContext=${withContextResult.length} withoutContext=${withoutContextResult.length}")
   }
 
-  "setStreamingPriorState" should "carry cluster state via an explicit blob across two separate calls" taggedAs SlowTest in {
-    val d1 = freshDiarizer().setMinDurationOn(0.3f).setPersistClusterState(true)
-    val firstResult = run(d1, audio("single_speaker"))
-    assert(firstResult.nonEmpty)
-    val blob = firstResult.head.metadata("clusterStateSnapshot")
-    assert(
-      blob.nonEmpty,
-      "expected a non-empty clusterStateSnapshot when persistClusterState=true")
-    val labelFromFirstCall = firstResult.head.result
-
-    val d2 = freshDiarizer().setMinDurationOn(0.3f).setStreamingPriorState(blob)
-    val secondResult = run(d2, audio("single_speaker"))
-    assert(secondResult.nonEmpty)
-    assert(
-      secondResult.head.result == labelFromFirstCall,
-      s"expected same label via explicit state blob: first=$labelFromFirstCall second=${secondResult.head.result}")
-  }
-
-  it should "give every concurrent batchAnnotate call on the same instance the same state" taggedAs SlowTest in {
-    // Mirrors LightPipeline.fullAnnotate(audios)'s internal `.par.map`. The state used to be
-    // cleared by whichever call read it first, so the other calls silently started from scratch.
-    val shared = freshDiarizer().setStreamingPriorState(stateFromVoiceB())
-    val row = Array(AnnotationAudio(AnnotatorType.AUDIO, audio("three_speakers"), Map.empty))
-    // First call on this thread: it reads the model broadcast, which sbt's test classloader can
-    // fail to decompress from a parallel-collection worker thread.
-    val expected = labelled(run(shared, audio("three_speakers")))
-    val results = (1 to 8).par.map(_ => shared.batchAnnotate(Seq(row)).head).toIndexedSeq
-    results.foreach(r => assert(labelled(r) == expected))
-  }
-
-  it should "keep a voice from the earlier call on its earlier label, even when a new voice speaks first" taggedAs SlowTest in {
+  "priorStateCol" should "keep a voice on its earlier label, even when a new voice speaks first" taggedAs SlowTest in {
     // three_speakers: voice A from 0s, voice B from 7s. The earlier call only heard B, so B must
     // keep that call's label and A must get a new one. Without the state, A would be SPEAKER_00.
     val result =
-      run(freshDiarizer().setStreamingPriorState(stateFromVoiceB()), audio("three_speakers"))
+      runRows(freshDiarizer(), Seq(audio("three_speakers") -> stateFromVoiceB())).head
     assert(labelAt(result, 11.0).contains(voiceBLabel), labelled(result))
     assert(labelAt(result, 3.0).exists(_ != voiceBLabel), labelled(result))
+    assert(
+      result.forall(a => !a.metadata.keys.exists(_.contains("PriorState"))),
+      "the state is an input, it must not show up in the output metadata")
   }
 
-  it should "apply to every batch in a partition, not only the first" taggedAs SlowTest in {
+  it should "give each row its own state, in any batch of a partition" taggedAs SlowTest in {
+    val samples = audio("three_speakers")
+    val state = stateFromVoiceB()
+    val fresh = labelled(run(freshDiarizer(), samples))
+    val Seq(first, second, third, fourth) = runRows(
+      freshDiarizer().setBatchSize(1),
+      Seq(samples -> state, samples -> "", samples -> (null: String), samples -> state))
+    assert(labelled(second) == fresh, "an empty state starts from scratch")
+    assert(labelled(third) == fresh, "a null state starts from scratch")
+    assert(labelled(first) != fresh && labelled(fourth) == labelled(first))
+  }
+
+  it should "reject a column that is missing or not a string" taggedAs SlowTest in {
     import spark.implicits._
-    val d = freshDiarizer().setBatchSize(1).setStreamingPriorState(stateFromVoiceB())
-    val expected = labelled(run(d, audio("three_speakers")))
-    val df = Seq.fill(3)(audio("three_speakers")).toDF("audio_content").coalesce(1)
-    val perRow = Annotation.collect(
-      new Pipeline().setStages(Array(assembler, d)).fit(df).transform(df),
-      "speakers")
-    assert(perRow.length == 3)
-    perRow.foreach(row => assert(labelled(row.toSeq) == expected))
+    val df = assembler.transform(Seq(audio("very_short")).toDF("audio_content"))
+    Seq("no_such_column", "audio_content").foreach { column =>
+      val ex = intercept[IllegalArgumentException] {
+        freshDiarizer().setPriorStateCol(column).transform(df)
+      }
+      assert(ex.getMessage.contains("priorStateCol"), ex.getMessage)
+    }
   }
 
   "persistClusterState" should "leave clusterStateSnapshot out of metadata by default" taggedAs SlowTest in {
@@ -265,11 +265,8 @@ class SpeakerDiarizerTest extends AnyFlatSpec with SpeakerDiarizerTestFixtures {
     val firstResult = run(d1, audio("single_speaker"))
     val blob = firstResult.head.metadata("clusterStateSnapshot")
 
-    val d2 = freshDiarizer()
-      .setMinDurationOn(0.3f)
-      .setNumSpeakers(2)
-      .setStreamingPriorState(blob)
-    val result = run(d2, audio("single_speaker"))
+    val d2 = freshDiarizer().setMinDurationOn(0.3f).setNumSpeakers(2)
+    val result = runRows(d2, Seq(audio("single_speaker") -> blob)).head
     assert(
       speakers(result).distinct.length == 1,
       s"a continued session must not manufacture a second speaker out of noise before one has " +
@@ -292,12 +289,28 @@ class SpeakerDiarizerTest extends AnyFlatSpec with SpeakerDiarizerTestFixtures {
     assert(result.forall(_.embeddings.nonEmpty))
   }
 
-  "useProfile" should "set the documented call_center defaults" taggedAs SlowTest in {
-    val d = freshDiarizer().useProfile("call_center")
-    assert(d.getChannelMode == "stereo")
-    assert(d.getTranscribe)
-    assert(d.getMinSpeakers == 1)
-    assert(d.getMaxSpeakers == 2)
+  "useProfile" should "set only the speaker bounds" taggedAs SlowTest in {
+    Seq("call_center" -> ((1, 2)), "meeting" -> ((2, 12)), "podcast" -> ((1, 6))).foreach {
+      case (profile, (min, max)) =>
+        val d = freshDiarizer().useProfile(profile)
+        assert((d.getMinSpeakers, d.getMaxSpeakers) == ((min, max)), profile)
+        assert(d.getChannelMode == "mono" && !d.getTranscribe, profile)
+    }
+  }
+
+  it should "never override a value set by hand, whichever comes first" taggedAs SlowTest in {
+    val before = freshDiarizer().setMaxSpeakers(4).useProfile("meeting")
+    val after = freshDiarizer().useProfile("meeting").setMaxSpeakers(4)
+    Seq(before, after).foreach { d =>
+      assert((d.getMinSpeakers, d.getMaxSpeakers) == ((2, 4)))
+    }
+  }
+
+  it should "survive save/load" taggedAs SlowTest in {
+    val path = java.nio.file.Files.createTempDirectory("diarizer profile").resolve("m").toString
+    freshDiarizer().useProfile("meeting").write.overwrite().save(path)
+    val loaded = SpeakerDiarizer.load(path)
+    assert((loaded.getMinSpeakers, loaded.getMaxSpeakers) == ((2, 12)))
   }
 
   it should "reject an unknown profile name" taggedAs SlowTest in {
@@ -306,7 +319,39 @@ class SpeakerDiarizerTest extends AnyFlatSpec with SpeakerDiarizerTestFixtures {
     }
   }
 
-  "transcribe" should "leave metadata(\"transcript\") absent by default" taggedAs SlowTest in {
+  "setSamplingRate" should "give the same speakers for audio recorded at another rate" taggedAs SlowTest in {
+    val samples = audio("synthetic_2speaker")
+    // 8 kHz audio has nothing above 4 kHz, which costs a little accuracy at the turn edges
+    // (16% total against 12% at 16 kHz) but none in telling the speakers apart.
+    Seq(8000 -> 0.20, 44100 -> totalDerBudget).foreach { case (rate, budget) =>
+      val result =
+        run(freshDiarizer().setSamplingRate(rate), AudioResampler.resample(samples, 16000, rate))
+      assert(speakers(result).distinct.length == 2, s"$rate Hz: ${labelled(result)}")
+      val score = der(reference("synthetic_2speaker"), result)
+      println(f"DER $rate Hz total ${score.total}%.4f confusion ${score.confusion}%.4f")
+      assert(score.total <= budget, f"$rate Hz: total DER ${score.total}%.4f")
+      assert(score.confusion <= confusionBudget, f"$rate Hz: confusion ${score.confusion}%.4f")
+    }
+  }
+
+  "audio samples" should "be rejected when they look like unscaled 16-bit integers" taggedAs SlowTest in {
+    val unscaled = audio("synthetic_2speaker").map(_ * 32768f)
+    val ex = intercept[IllegalArgumentException](run(freshDiarizer(), unscaled))
+    assert(ex.getMessage.contains("32768"), ex.getMessage)
+  }
+
+  "transcribe" should "fail clearly on a model without Whisper instead of returning no text" taggedAs SlowTest in {
+    import spark.implicits._
+    val d = freshDiarizer().setTranscribe(true)
+    val fromRows = intercept[IllegalArgumentException](run(d, audio("very_short")))
+    assert(fromRows.getMessage.contains("Whisper"), fromRows.getMessage)
+    // on the driver, before any Spark job starts
+    val df = assembler.transform(Seq(audio("very_short")).toDF("audio_content"))
+    val fromTransform = intercept[IllegalArgumentException](d.transform(df))
+    assert(fromTransform.getMessage.contains("Whisper"), fromTransform.getMessage)
+  }
+
+  it should "leave metadata(\"transcript\") absent by default" taggedAs SlowTest in {
     val d = freshDiarizer().setMinDurationOn(0.3f)
     val result = run(d, audio("synthetic_2speaker"))
     assert(result.nonEmpty)
@@ -376,22 +421,6 @@ class SpeakerDiarizerTest extends AnyFlatSpec with SpeakerDiarizerTestFixtures {
     assertThrows[IllegalArgumentException] {
       freshDiarizer().setAsrLanguage("english")
     }
-  }
-
-  "repetitionPenalty" should "change greedy transcribed output on speech that verbatim-repeats itself" taggedAs SlowTest in {
-    val clip = audio("single_speaker")
-    val repeatedSpeech = clip ++ clip
-    val baseline = run(
-      freshDiarizerWithAsr().setTranscribe(true).setMinDurationOn(0.3f).setRepetitionPenalty(1.0),
-      repeatedSpeech)
-    val penalized = run(
-      freshDiarizerWithAsr().setTranscribe(true).setMinDurationOn(0.3f).setRepetitionPenalty(1.8),
-      repeatedSpeech)
-    assert(transcripts(baseline).nonEmpty && transcripts(penalized).nonEmpty)
-    assert(
-      transcripts(baseline) != transcripts(penalized),
-      "a strong repetition penalty should alter at least one word choice once the same " +
-        "sentence genuinely repeats verbatim within one turn")
   }
 
   "copy" should "preserve a bundled ASR sub-model too, and respect a transcribe override" taggedAs SlowTest in {
@@ -707,6 +736,19 @@ trait SpeakerDiarizerTestFixtures extends ScratchAudioTestFixtures { this: AnyFl
   }
 
   protected def speakers(anns: Seq[Annotation]): Seq[String] = anns.map(_.result)
+
+  /** Runs one row per (samples, prior state) pair through a pipeline, in a single partition. */
+  protected def runRows(
+      diarizer: SpeakerDiarizer,
+      rows: Seq[(Array[Float], String)]): Seq[Seq[Annotation]] = {
+    import spark.implicits._
+    val df = rows.toDF("audio_content", "state").coalesce(1)
+    val stages = Array(assembler, diarizer.setPriorStateCol("state"))
+    Annotation
+      .collect(new Pipeline().setStages(stages).fit(df).transform(df), "speakers")
+      .map(_.toSeq)
+      .toSeq
+  }
 
   protected def assembler: AudioAssembler =
     new AudioAssembler().setInputCol("audio_content").setOutputCol("audio_assembler")

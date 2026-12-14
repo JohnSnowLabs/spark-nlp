@@ -146,16 +146,27 @@ class SpeakerDiarizerStreamingStateTestSpec(unittest.TestCase):
 
         second_diarizer = SpeakerDiarizer.loadSavedModel(_pkg_path(), SparkSessionForTest.spark) \
             .setInputCols("audio_assembler").setOutputCol("speakers") \
-            .setMinDurationOn(0.3)
-        second_diarizer.setStreamingPriorState(blob)
+            .setMinDurationOn(0.3).setPriorStateCol("state")
+        second_data = SparkSessionForTest.spark \
+            .createDataFrame([[_read_floats("single_speaker"), blob]], ["audio_content", "state"])
         second_result = Pipeline(stages=[self.audio_assembler, second_diarizer]) \
-            .fit(self.data).transform(self.data)
+            .fit(second_data).transform(second_data)
         second_rows = second_result.selectExpr("explode(speakers) as s").select("s.result").collect()
 
         self.assertTrue(len(second_rows) > 0)
         self.assertEqual(
             second_rows[0].result, label_from_first_call,
-            "expected the same speaker label via an explicit streaming-state blob")
+            "expected the same speaker label when continuing from the state column")
+
+
+@pytest.mark.slow
+class SpeakerDiarizerProfileSaveLoadTestSpec(SpeakerDiarizerTestSetUp, unittest.TestCase):
+    def runTest(self):
+        path = "./tmp_SpeakerDiarizer_profile_model"
+        self.diarizer.useProfile("meeting").write().overwrite().save(path)
+        loaded = SpeakerDiarizer.load(path)
+        self.assertEqual(loaded.getOrDefault(loaded.minSpeakers), 2)
+        self.assertEqual(loaded.getOrDefault(loaded.maxSpeakers), 12)
 
 
 @pytest.mark.slow
@@ -201,13 +212,18 @@ class SpeakerDiarizerParamsTestSpec(unittest.TestCase):
         d.setPersistClusterState(True)
         self.assertEqual(d.getOrDefault(d.persistClusterState), True)
 
-    def test_use_profile_call_center_defaults(self):
-        d = SpeakerDiarizer()
-        d.useProfile("call_center")
-        self.assertEqual(d.getOrDefault(d.channelMode), "stereo")
-        self.assertEqual(d.getOrDefault(d.transcribe), True)
+    def test_use_profile_sets_only_the_speaker_bounds(self):
+        d = SpeakerDiarizer().useProfile("call_center")
         self.assertEqual(d.getOrDefault(d.minSpeakers), 1)
         self.assertEqual(d.getOrDefault(d.maxSpeakers), 2)
+        self.assertEqual(d.getOrDefault(d.channelMode), "mono")
+        self.assertEqual(d.getOrDefault(d.transcribe), False)
+
+    def test_use_profile_never_overrides_a_value_set_by_hand(self):
+        for d in (SpeakerDiarizer().setMaxSpeakers(4).useProfile("meeting"),
+                  SpeakerDiarizer().useProfile("meeting").setMaxSpeakers(4)):
+            self.assertEqual(d.getOrDefault(d.minSpeakers), 2)
+            self.assertEqual(d.getOrDefault(d.maxSpeakers), 4)
 
     def test_defaults_and_profiles_match_scala(self):
         # Python keeps its own copy of the defaults and of useProfile, so they can drift from
