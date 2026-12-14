@@ -82,7 +82,11 @@ object functions {
         case other => other
       }
     } else {
-      value
+      value match {
+        case Some(v) => v
+        case None => null
+        case other => other
+      }
     }
   }
 
