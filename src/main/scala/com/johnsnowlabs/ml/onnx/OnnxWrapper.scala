@@ -27,8 +27,10 @@ import org.apache.spark.sql.SparkSession
 import org.slf4j.{Logger, LoggerFactory}
 
 import java.io._
-import java.nio.file.{Files, Paths}
+import java.nio.charset.StandardCharsets
+import java.nio.file.{Files, Path, Paths}
 import java.util.UUID
+import scala.collection.mutable
 import scala.util.{Failure, Success, Try}
 
 class OnnxWrapper(var modelFileName: Option[String] = None, var dataFileDirectory: Option[String])
@@ -43,11 +45,16 @@ class OnnxWrapper(var modelFileName: Option[String] = None, var dataFileDirector
   @transient private var ortSession: OrtSession = _
   @transient private var ortEnv: OrtEnvironment = _
 
+  /** The weight files the graph refers to: the name it knows them by -> their name in SparkFiles.
+    */
+  private[onnx] var externalDataFiles: Map[String, String] = Map.empty
+
   def getSession(onnxSessionOptions: Map[String, String]): (OrtSession, OrtEnvironment) =
     this.synchronized {
       if (ortSession == null && ortEnv == null) {
         val modelFilePath = if (modelFileName.isDefined) {
-          SparkFiles.get(modelFileName.get)
+          if (externalDataFiles.isEmpty) SparkFiles.get(modelFileName.get)
+          else linkWithExternalData()
         } else {
           throw new UnsupportedOperationException("modelFileName not defined")
         }
@@ -59,6 +66,20 @@ class OnnxWrapper(var modelFileName: Option[String] = None, var dataFileDirector
       }
       (ortSession, ortEnv)
     }
+
+  /** ONNX Runtime looks for weight files next to the graph, under the names the graph knows them
+    * by. SparkFiles is one flat folder where those names could clash between models, so each
+    * session gets its own folder in there, which Spark deletes with the rest.
+    */
+  private def linkWithExternalData(): String = {
+    val folder = Files.createTempDirectory(Paths.get(SparkFiles.getRootDirectory()), "onnx")
+    externalDataFiles.foreach { case (name, registeredName) =>
+      OnnxWrapper.linkOrCopy(Paths.get(SparkFiles.get(registeredName)), folder.resolve(name))
+    }
+    OnnxWrapper
+      .linkOrCopy(Paths.get(SparkFiles.get(modelFileName.get)), folder.resolve(modelFileName.get))
+      .toString
+  }
 
   def saveToFile(file: String, zip: Boolean = true): Unit = {
     // 1. Create tmp director
@@ -101,6 +122,11 @@ object OnnxWrapper {
       (session, env)
     }
 
+  /** Loads an ONNX model, along with any weight files its graph refers to.
+    *
+    * @param dataFileSuffix
+    *   Not used: the graph itself says what its weight files are called.
+    */
   def read(
       sparkSession: SparkSession,
       modelPath: String,
@@ -109,6 +135,23 @@ object OnnxWrapper {
       modelName: String = "model",
       dataFileSuffix: Option[String] = Some("_data"),
       onnxFileSuffix: Option[String] = None): OnnxWrapper = {
+    // get parent directory of onnx file if modelPath is a file
+    val parentDir = if (zipped) new File(modelPath).getAbsoluteFile.getParentFile else modelPath
+    readWithData(sparkSession, modelPath, zipped, useBundle, modelName, onnxFileSuffix) { name =>
+      Paths.get(parentDir.toString, name).toFile
+    }
+  }
+
+  /** @param dataFile
+    *   Where to find, on the local disk, the weight file with the given name
+    */
+  private[onnx] def readWithData(
+      sparkSession: SparkSession,
+      modelPath: String,
+      zipped: Boolean,
+      useBundle: Boolean,
+      modelName: String,
+      onnxFileSuffix: Option[String])(dataFile: String => File): OnnxWrapper = {
     // 1. Create tmp folder
     val tmpFolder = Files
       .createTempDirectory(UUID.randomUUID().toString.takeRight(12) + "_onnx")
@@ -126,35 +169,35 @@ object OnnxWrapper {
           modelPath
 
       val onnxFile =
-        if (useBundle) Paths.get(modelPath, s"$modelName.onnx").toString
-        else Paths.get(folder, new File(folder).list().head).toString
+        if (useBundle) Paths.get(modelPath, s"$modelName.onnx").toFile
+        else Paths.get(folder, new File(folder).list().head).toFile
 
-      var onnxDataFile: File = null
-
-      // see if the onnx model has a .onnx_data file
-      // get parent directory of onnx file if modelPath is a file
-      val parentDir = if (zipped) Paths.get(modelPath).getParent.toString else modelPath
-
-      val onnxDataFileExist: Boolean = {
-        if (onnxFileSuffix.isDefined && dataFileSuffix.isDefined) {
-          var modelNameWithoutSuffix = modelName.replace(".onnx", "")
-          val onnxDataFilePath =
-            s"${onnxFileSuffix.get}_$modelNameWithoutSuffix${dataFileSuffix.get}"
-          onnxDataFile = Paths.get(parentDir, onnxDataFilePath).toFile
-          onnxDataFile.exists()
-        } else false
+      // 3. Register the files. SparkFiles is shared by the whole session, and a second file with
+      // the same name but other contents breaks every later job, so each gets a unique name.
+      val uniquePrefix = LoadExternalModel.generateRandomString(10)
+      def register(file: File): String = {
+        val uniqueName = s"${uniquePrefix}_${file.getName}"
+        val staged = linkOrCopy(file.toPath, Paths.get(tmpFolder, uniqueName))
+        sparkSession.sparkContext.addFile(staged.toString)
+        uniqueName
       }
 
-      if (onnxDataFileExist) {
-        sparkSession.sparkContext.addFile(onnxDataFile.toString)
-      }
+      val externalDataFiles = externalDataNames(onnxFile)
+        .map(name => name -> dataFile(name))
+        .collect { case (name, file) if file.isFile => name -> register(file) }
+        .toMap
 
-      sparkSession.sparkContext.addFile(onnxFile)
+      // an unpacked model already has a unique name
+      val onnxFileName =
+        if (zipped) {
+          sparkSession.sparkContext.addFile(onnxFile.toString)
+          onnxFile.getName
+        } else register(onnxFile)
 
-      val onnxFileName = Some(new File(onnxFile).getName)
-      val dataFileDirectory = if (onnxDataFileExist) Some(onnxDataFile.toString) else None
-      // return OnnxWrapper
-      new OnnxWrapper(onnxFileName, dataFileDirectory)
+      // 4. return OnnxWrapper
+      val onnxWrapper = new OnnxWrapper(Some(onnxFileName), None)
+      onnxWrapper.externalDataFiles = externalDataFiles
+      onnxWrapper
 
     } finally {
       import org.apache.commons.io.FileUtils
@@ -164,6 +207,51 @@ object OnnxWrapper {
         case e: Exception => // ignored
       }
     }
+  }
+
+  /** A hard link costs no disk space, which matters for weights of several GB. */
+  private def linkOrCopy(from: Path, to: Path): Path =
+    Try(Files.createLink(to, from.toRealPath())).getOrElse(Files.copy(from, to))
+
+  /** The names of the weight files a graph refers to.
+    *
+    * In the ONNX format these are protobuf key/value entries with the key "location", so this
+    * looks for the bytes of that key and reads the value after it. Names with a folder in them
+    * are left out: the files are read from, and saved to, the model's own folder only.
+    */
+  private[onnx] def externalDataNames(graph: File): Seq[String] = {
+    val key = "\n\blocation\u0012".getBytes(StandardCharsets.US_ASCII)
+    val step = 1 << 20
+    // Windows overlap, so that an entry is always whole in the window it starts in.
+    val window = new Array[Byte](step + 1024)
+    val names = mutable.LinkedHashSet.empty[String]
+
+    val file = new RandomAccessFile(graph, "r")
+    try {
+      var offset = 0L
+      while (offset < file.length()) {
+        file.seek(offset)
+        val size = math.min(window.length.toLong, file.length() - offset).toInt
+        file.readFully(window, 0, size)
+
+        var i = 0
+        while (i < math.min(step, size - key.length - 1)) {
+          if (window(i) == key(0) && key.indices.forall(k => window(i + k) == key(k))) {
+            // the length is a varint: one byte below 128, two for the longest file names
+            val at = i + key.length
+            val (length, start) =
+              if (window(at) >= 0) (window(at).toInt, at + 1)
+              else ((window(at) & 0x7f) | (window(at + 1) << 7), at + 2)
+            if (length > 0 && start + length <= size)
+              names += new String(window, start, length, StandardCharsets.UTF_8)
+          }
+          i += 1
+        }
+        offset += step
+      }
+    } finally file.close()
+
+    names.toSeq.filter(name => !name.exists("/\\".contains(_)) && name != "." && name != "..")
   }
 
   private def generateRandomSuffix(fileSuffix: Option[String]): Option[String] = {
