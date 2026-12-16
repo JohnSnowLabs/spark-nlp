@@ -51,17 +51,7 @@ trait HasBatchedAnnotateAudio[M <: Model[M]] {
     rows
       .grouped(getBatchSize)
       .flatMap { case batchedRows: Seq[Row @unchecked] =>
-        val inputAnnotations = batchedRows.map(row => {
-          getInputCols.flatMap(inputCol => {
-            row
-              .getAs[Seq[Row]](inputCol)
-              .map(r =>
-                AnnotationAudio(
-                  r.getString(0),
-                  r.getSeq[Float](1).toArray,
-                  r.getMap[String, String](2)))
-          })
-        })
+        val inputAnnotations = batchedRows.map(toAudioAnnotations)
         val outputAnnotations = batchAnnotate(inputAnnotations)
         batchedRows.zip(outputAnnotations).map { case (row, annotations) =>
           row.toSeq ++ Array(annotations.map(a => Row(a.productIterator.toSeq: _*)))
@@ -69,6 +59,18 @@ trait HasBatchedAnnotateAudio[M <: Model[M]] {
       }
       .map(Row.fromSeq)
   }
+
+  /** The audio annotations of one row. Annotators that also read other columns override this. */
+  protected def toAudioAnnotations(row: Row): Array[AnnotationAudio] =
+    getInputCols.flatMap(inputCol => {
+      row
+        .getAs[Seq[Row]](inputCol)
+        .map(r =>
+          AnnotationAudio(
+            r.getString(0),
+            r.getSeq[Float](1).toArray,
+            r.getMap[String, String](2)))
+    })
 
   /** takes a document and annotations and produces new annotations of this annotator's annotation
     * type
