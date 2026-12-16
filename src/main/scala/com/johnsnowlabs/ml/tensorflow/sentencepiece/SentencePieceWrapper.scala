@@ -61,7 +61,7 @@ trait WriteSentencePieceModel {
       suffix: String,
       filename: String): Unit = {
 
-    val uri = new java.net.URI(path.replaceAllLiterally("\\", "/"))
+    val uri = com.johnsnowlabs.nlp.util.io.ResourceHelper.hadoopUriFromPath(path)
     val fs = FileSystem.get(uri, spark.sparkContext.hadoopConfiguration)
 
     // 1. Create tmp folder
@@ -91,7 +91,7 @@ trait ReadSentencePieceModel {
       suffix: String,
       filename: String): SentencePieceWrapper = {
 
-    val uri = new java.net.URI(path.replaceAllLiterally("\\", "/"))
+    val uri = com.johnsnowlabs.nlp.util.io.ResourceHelper.hadoopUriFromPath(path)
     val fs = FileSystem.get(uri, spark.sparkContext.hadoopConfiguration)
 
     val tmpFolder = Files

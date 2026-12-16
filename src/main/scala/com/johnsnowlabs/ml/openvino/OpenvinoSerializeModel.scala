@@ -33,7 +33,7 @@ trait WriteOpenvinoModel {
       ovWrappersWithNames: Seq[(OpenvinoWrapper, String)],
       suffix: String): Unit = {
 
-    val uri = new java.net.URI(path.replaceAllLiterally("\\", "/"))
+    val uri = com.johnsnowlabs.nlp.util.io.ResourceHelper.hadoopUriFromPath(path)
     val fileSystem = FileSystem.get(uri, spark.sparkContext.hadoopConfiguration)
 
     // 1. Create tmp folder
@@ -81,7 +81,7 @@ trait ReadOpenvinoModel {
       suffix: String,
       zipped: Boolean = true): Map[String, OpenvinoWrapper] = {
 
-    val uri = new java.net.URI(path.replaceAllLiterally("\\", "/"))
+    val uri = com.johnsnowlabs.nlp.util.io.ResourceHelper.hadoopUriFromPath(path)
     val fileSystem = FileSystem.get(uri, spark.sparkContext.hadoopConfiguration)
 
     // 1. Create tmp directory

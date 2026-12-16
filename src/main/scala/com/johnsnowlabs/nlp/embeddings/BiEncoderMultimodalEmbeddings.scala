@@ -674,7 +674,7 @@ trait ReadBiEncoderMultimodalEmbeddingsDLModel
       spark: SparkSession,
       modelFileName: String,
       dataFileName: Option[String]): OnnxWrapper = {
-    val uri = new java.net.URI(path.replaceAllLiterally("\\", "/"))
+    val uri = com.johnsnowlabs.nlp.util.io.ResourceHelper.hadoopUriFromPath(path)
     val fileSystem = FileSystem.get(uri, spark.sparkContext.hadoopConfiguration)
     val tmpFolder = Files
       .createTempDirectory(

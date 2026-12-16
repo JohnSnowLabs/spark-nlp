@@ -106,6 +106,7 @@ There are two types of Annotators:
 {% include templates/anno_table_entry.md path="" name="SentenceEmbeddings" summary="Converts the results from WordEmbeddings, BertEmbeddings, or ElmoEmbeddings into sentence or document embeddings by either summing up or averaging all the word embeddings in a sentence or a document (depending on the inputCols)."%}
 {% include templates/anno_table_entry.md path="" name="SentimentDL" summary="Annotator for multi-class sentiment analysis."%}
 {% include templates/anno_table_entry.md path="" name="SentimentDetector" summary="Rule based sentiment detector, which calculates a score based on predefined keywords."%}
+{% include templates/anno_table_entry.md path="" name="SpeakerDiarizer" summary="Diarizes audio: labels who is speaking, when, and - optionally - what they said."%}
 {% include templates/anno_table_entry.md path="" name="Stemmer" summary="Returns hard-stems out of words with the objective of retrieving the meaningful part of the word."%}
 {% include templates/anno_table_entry.md path="" name="StopWordsCleaner" summary="This annotator takes a sequence of strings (e.g. the output of a Tokenizer, Normalizer, Lemmatizer, and Stemmer) and drops all the stop words from the input sequences."%}
 {% include templates/anno_table_entry.md path="" name="Summarization" summary="Task oriented, zero configuration document summarization with a choice of llm, encoder_decoder, or extractive methods and automatic long document handling."%}
