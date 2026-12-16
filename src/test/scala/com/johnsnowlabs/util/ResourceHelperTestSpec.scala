@@ -162,6 +162,11 @@ class ResourceHelperTestSpec extends AnyFlatSpec {
     assert(resourceUri == tmpFolder, "Folder should not have been copied.")
   }
 
+  it should "return a local folder whose path has a space as is" taggedAs FastTest in {
+    val folder = java.nio.file.Files.createTempDirectory("model with space").toFile
+    assert(ResourceHelper.copyToLocal(folder.getPath) == folder.getAbsolutePath)
+  }
+
   // Local HDFS needs to be set up
   ignore should "copyToLocal from hdfs" taggedAs SlowTest in {
 

@@ -146,7 +146,7 @@ object GGUFWrapperMultiModal {
     * serialized model.
     */
   def readModel(modelFolderPath: String, spark: SparkSession): GGUFWrapperMultiModal = {
-    val uri = new java.net.URI(modelFolderPath.replaceAllLiterally("\\", "/"))
+    val uri = ResourceHelper.hadoopUriFromPath(modelFolderPath)
     // In case the path belongs to a different file system but doesn't have the scheme prepended (e.g. dbfs)
     val fileSystem: FileSystem = FileSystem.get(uri, spark.sparkContext.hadoopConfiguration)
     val actualFolderPath = fileSystem.resolvePath(new Path(modelFolderPath)).toString
