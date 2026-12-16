@@ -21,7 +21,10 @@ import com.johnsnowlabs.ml.ai.util.Generation.GenerationConfig
 import com.johnsnowlabs.ml.ai.util.Generation.Logit.LogitProcess.{
   ForcedTokenLogitProcessor,
   MinLengthLogitProcessor,
-  SuppressLogitProcessor
+  NoRepeatNgramsLogitProcessor,
+  RepetitionPenaltyLogitProcessor,
+  SuppressLogitProcessor,
+  WhisperTimestampLogitProcessor
 }
 import com.johnsnowlabs.ml.ai.util.Generation.Logit.LogitProcessorList
 import com.johnsnowlabs.ml.onnx.OnnxSession
@@ -70,10 +73,10 @@ private[johnsnowlabs] class Whisper(
     val openvinoWrapper: Option[OpenvinoEncoderDecoder],
     configProtoBytes: Option[Array[Byte]] = None,
     signatures: Option[Map[String, String]] = None,
-    preprocessor: WhisperPreprocessor,
-    vocabulary: Map[String, Int],
-    addedSpecialTokens: Map[String, Int],
-    generationConfig: GenerationConfig)
+    val preprocessor: WhisperPreprocessor,
+    val vocabulary: Map[String, Int],
+    val addedSpecialTokens: Map[String, Int],
+    val generationConfig: GenerationConfig)
     extends Serializable {
 
   private val logger = LoggerFactory.getLogger(this.getClass.getName)
@@ -91,6 +94,11 @@ private[johnsnowlabs] class Whisper(
   private val vocabWithAddedTokens: Map[String, Int] = vocabulary ++ addedSpecialTokens
 
   def tokenInVocabulary(value: String): Boolean = vocabWithAddedTokens.contains(value)
+
+  /** English-only models force a single token, and have no place in their prompt for a language
+    * or task, even though their vocabulary lists those tokens.
+    */
+  val isMultilingual: Boolean = forcedDecoderIds.forall(_.length != 1)
 
   private val tokenizerSpecialTokens: SpecialTokens =
     SpecialTokens(
@@ -227,7 +235,10 @@ private[johnsnowlabs] class Whisper(
   private def getLogitProcessors(
       task: Option[String] = None,
       language: Option[String] = None,
-      minLength: Int = 0) = {
+      minLength: Int = 0,
+      outputTimestamps: Boolean = false,
+      repetitionPenalty: Double = 1.0,
+      noRepeatNgramSize: Int = 0) = {
     val processorList = new LogitProcessorList()
 
     if (beginSuppressTokens.isDefined) {
@@ -263,6 +274,20 @@ private[johnsnowlabs] class Whisper(
         if (task.isDefined) totalForcedDecoderIds.updated(2, vocabWithAddedTokens(task.get))
         else totalForcedDecoderIds
 
+      if (outputTimestamps) {
+        vocabWithAddedTokens.get("<|notimestamps|>").foreach { notimestampsId =>
+          totalForcedDecoderIds = totalForcedDecoderIds.filterNot { case (_, tokenId) =>
+            tokenId == notimestampsId
+          }
+          // Without forced ids (e.g. large-v3) the model picks the language and task itself first.
+          val beginIdx =
+            if (forcedDecoderIds.forall(_.isEmpty)) 3
+            else 1 + (0 +: totalForcedDecoderIds.keys.toSeq).max
+          processorList.addProcess(
+            new WhisperTimestampLogitProcessor(notimestampsId, eosTokenId, beginIdx))
+        }
+      }
+
       new ForcedTokenLogitProcessor(totalForcedDecoderIds.toArray)
     }
 
@@ -270,6 +295,11 @@ private[johnsnowlabs] class Whisper(
 
     if (minLength > 0)
       processorList.addProcess(new MinLengthLogitProcessor(eosTokenId, minLength, vocabSize))
+
+    if (repetitionPenalty != 1.0)
+      processorList.addProcess(new RepetitionPenaltyLogitProcessor(repetitionPenalty))
+    if (noRepeatNgramSize > 0)
+      processorList.addProcess(new NoRepeatNgramsLogitProcessor(noRepeatNgramSize, vocabSize))
 
     processorList
 
@@ -316,7 +346,8 @@ private[johnsnowlabs] class Whisper(
       noRepeatNgramSize: Int,
       randomSeed: Option[Long],
       task: Option[String] = None,
-      language: Option[String] = None): Seq[Annotation] = {
+      language: Option[String] = None,
+      outputTimestamps: Boolean = false): Seq[Seq[Annotation]] = {
 
     if (beamSize > 1)
       logger.warn(
@@ -340,7 +371,13 @@ private[johnsnowlabs] class Whisper(
       val validIndices = validBatchAudio.map(_._2)
 
       val logitProcessors: LogitProcessorList =
-        getLogitProcessors(task, language, minOutputLength)
+        getLogitProcessors(
+          task,
+          language,
+          minOutputLength,
+          outputTimestamps,
+          repetitionPenalty,
+          noRepeatNgramSize)
 
       val featuresBatch = validBatchAudio.map { case (AnnotationAudio(_, rawFloats, _), _) =>
         preprocessor.extractFeatures(rawFloats)
@@ -452,23 +489,46 @@ private[johnsnowlabs] class Whisper(
 
       }
 
-      val batchDecodedIds = validIndices.zip(decode(tokenIds)).toMap
+      val batchDecodedSegments: Map[Int, Seq[(Double, Double, String)]] =
+        if (outputTimestamps)
+          validIndices
+            .zip(tokenIds.map { ids =>
+              val segments = tokenDecoder.decodeTokensWithTimestamps(ids)
+              // Text the model gave no timestamps for is still text: keep it, at time 0.
+              if (segments.nonEmpty) segments
+              else Seq((0.0, 0.0, tokenDecoder.decodeTokens(ids)))
+            })
+            .toMap
+        else
+          validIndices.zip(decode(tokenIds).map(text => Seq((0.0, 0.0, text)))).toMap
 
       batchAudio.zipWithIndex.map { case (annotationAudio, index) =>
-        if (batchDecodedIds.contains(index)) {
-          val decodedIds = batchDecodedIds(index)
-          new Annotation(
-            annotatorType = AnnotatorType.DOCUMENT,
-            begin = 0,
-            end = decodedIds.length - 1,
-            result = decodedIds,
-            metadata = annotationAudio.metadata)
-        } else
-          emptyAnnotation(annotationAudio)
+        batchDecodedSegments.get(index) match {
+          case Some(segments) if segments.nonEmpty =>
+            // Each segment continues where the one before it ended in the full transcript, so that
+            // the next annotators can tell the segments apart.
+            val begins = segments.scanLeft(0) { case (begin, (_, _, text)) =>
+              begin + text.length
+            }
+            segments.zip(begins).map { case ((startSeconds, endSeconds, text), begin) =>
+              def millis(seconds: Double): String = math.round(seconds * 1000).toString
+              new Annotation(
+                annotatorType = AnnotatorType.DOCUMENT,
+                begin = begin,
+                end = begin + text.length - 1,
+                result = text,
+                metadata =
+                  if (outputTimestamps)
+                    annotationAudio.metadata ++
+                      Map("beginMs" -> millis(startSeconds), "endMs" -> millis(endSeconds))
+                  else annotationAudio.metadata)
+            }
+          case _ => Seq(emptyAnnotation(annotationAudio))
+        }
       }
     } else
       batchAudio.map { annotationAudio =>
-        emptyAnnotation(annotationAudio)
+        Seq(emptyAnnotation(annotationAudio))
       }
   }
 
@@ -615,7 +675,7 @@ private[johnsnowlabs] class Whisper(
 
       val batchLogits =
         logitProcessor.process(generatedIds, rawBatchLogits, generatedIds.head.length)
-      val nextTokenIds: Array[Int] = batchLogits.map(argmax)
+      val nextTokenIds = Whisper.nextTokens(generatedIds, batchLogits, eosTokenId)
       currentCacheStateTensor = updatedDecoderState
 
       generatedIds =
@@ -852,7 +912,7 @@ private[johnsnowlabs] class Whisper(
 
       val batchLogits =
         logitProcessor.process(generatedIds, rawBatchLogits, generatedIds.head.length)
-      val nextTokenIds: Array[Int] = batchLogits.map(argmax)
+      val nextTokenIds = Whisper.nextTokens(generatedIds, batchLogits, eosTokenId)
       currentDecoderStateTensors = replaceStateKeys(updatedDecoderStates)
 
       generatedIds =
@@ -891,7 +951,7 @@ private[johnsnowlabs] class Whisper(
 
       val batchLogits =
         logitProcessor.process(generatedIds, rawBatchLogits, generatedIds.head.length)
-      val nextTokenIds: Array[Int] = batchLogits.map(argmax)
+      val nextTokenIds = Whisper.nextTokens(generatedIds, batchLogits, eosTokenId)
       currentDecoderStateTensors = updatedDecoderStates
         .map { case (key, t) =>
           (key.replace("present", "past_key_values"), t)
@@ -910,4 +970,23 @@ private[johnsnowlabs] class Whisper(
       (key.replace("present", "past_key_values"), t)
     }
 
+}
+
+private[johnsnowlabs] object Whisper {
+
+  /** A language token as Whisper writes it. Most codes have two letters, but Hawaiian (haw) and
+    * Cantonese (yue) have three.
+    */
+  def isLanguageToken(value: String): Boolean = value.matches("<\\|[a-z]{2,3}\\|>")
+
+  /** The likeliest next token of each row. A row that has ended stays ended while the others go
+    * on: there is no more speech in it, so anything the model still says is made up.
+    */
+  private[ai] def nextTokens(
+      generatedIds: Array[Array[Int]],
+      batchLogits: Array[Array[Float]],
+      eosTokenId: Int): Array[Int] =
+    generatedIds.zip(batchLogits).map { case (ids, logits) =>
+      if (ids.last == eosTokenId) eosTokenId else argmax(logits)
+    }
 }
