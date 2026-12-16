@@ -21,28 +21,15 @@ class RepetitionPenaltyLogitProcessor(val penalty: Double) extends LogitProcesso
       inputIds: Seq[Array[Int]],
       scores: Array[Array[Float]],
       currentLength: Int): Array[Array[Float]] = {
-    if (penalty != 1.0) {
-      val nextTokenscores = Array.ofDim[Array[Float]](scores.length)
-
-      for (i <- scores.indices) {
-        var nextTokenLogit = scores(i)
-        val prevInputIds = inputIds(i).distinct
-        for ((prevInputId, _) <- prevInputIds.zipWithIndex) {
-          var logitPenalty = 1.0
-          if (scores(i)(prevInputId.toInt) < 0) {
-            logitPenalty = this.penalty
-          } else {
-            logitPenalty = 1 / this.penalty
-          }
-          nextTokenLogit = nextTokenLogit.updated(
-            prevInputId.toInt,
-            (logitPenalty * nextTokenLogit(prevInputId.toInt)).toFloat)
+    if (penalty == 1.0) scores
+    else
+      scores.zip(inputIds).map { case (batchScores, ids) =>
+        val out = batchScores.clone()
+        ids.distinct.foreach { id =>
+          val factor = if (out(id) < 0) penalty else 1 / penalty
+          out(id) = (factor * out(id)).toFloat
         }
-        nextTokenscores(i) = nextTokenLogit
+        out
       }
-      nextTokenscores
-    } else {
-      scores
-    }
   }
 }

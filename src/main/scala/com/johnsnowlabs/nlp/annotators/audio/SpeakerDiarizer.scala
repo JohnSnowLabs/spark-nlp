@@ -21,7 +21,7 @@ import com.johnsnowlabs.ml.ai.util.Diarization.{AudioResampler, ClusterState, Sp
 import com.johnsnowlabs.ml.ai.util.Generation.GenerationConfig
 import com.johnsnowlabs.ml.onnx.OnnxWrapper.EncoderDecoderWrappers
 import com.johnsnowlabs.ml.onnx.{OnnxWrapper, ReadOnnxModel, WriteOnnxModel}
-import com.johnsnowlabs.ml.util.LoadExternalModel.notSupportedEngineError
+import com.johnsnowlabs.ml.util.LoadExternalModel.{modelSanityCheck, notSupportedEngineError}
 import com.johnsnowlabs.ml.util.ONNX
 import com.johnsnowlabs.nlp._
 import com.johnsnowlabs.nlp.annotators.audio.feature_extractor.WhisperPreprocessor
@@ -351,13 +351,13 @@ class SpeakerDiarizer(override val uid: String)
     this,
     "asrLanguage",
     "Optional target language for transcription, formatted like Whisper's language tokens (e.g. <|en|>)",
-    (v: String) => v.length == 6 && v.startsWith("<|") && v.endsWith("|>"))
+    (v: String) => Whisper.isLanguageToken(v))
 
   /** @group setParam */
   def setAsrLanguage(value: String): this.type = {
     require(
-      value.length == 6 && value.startsWith("<|") && value.endsWith("|>"),
-      "asrLanguage must be a two-letter code enclosed like <|en|>")
+      Whisper.isLanguageToken(value),
+      "asrLanguage must be a two or three letter code enclosed like <|en|>")
     set(asrLanguage, value)
   }
 
@@ -447,7 +447,11 @@ class SpeakerDiarizer(override val uid: String)
     * turn is flagged `overlap` when the other channel talks at the same time).
     * @group param
     */
-  val channelMode = new Param[String](this, "channelMode", "\"mono\" or \"stereo\"")
+  val channelMode = new Param[String](
+    this,
+    "channelMode",
+    "\"mono\" or \"stereo\"",
+    ParamValidators.inArray[String](Array("mono", "stereo")))
 
   /** @group setParam */
   def setChannelMode(value: String): this.type = {
@@ -922,6 +926,15 @@ trait ReadSpeakerDiarizerDLModel extends ReadOnnxModel {
     // Option(...).flatten normalizes null/None/Some alike.
     val safeAsrModelPath = Option(asrModelPath).flatten
 
+    // Only ONNX can be saved and loaded with the diarizer. Say so now, not after a long run.
+    val localAsrModel = safeAsrModelPath.map { path =>
+      val (localPath, engine) = modelSanityCheck(path, isEncoderDecoder = true, withPast = true)
+      require(
+        engine == ONNX.name,
+        s"asrModelPath must hold an ONNX export of Whisper, but $path holds a $engine model.")
+      localPath
+    }
+
     val annotatorModel = new SpeakerDiarizer()
     annotatorModel.set(annotatorModel.engine, ONNX.name)
 
@@ -940,7 +953,7 @@ trait ReadSpeakerDiarizerDLModel extends ReadOnnxModel {
       modelName = "embedding_model",
       onnxFileSuffix = None)
 
-    val whisperModel = safeAsrModelPath.map { path =>
+    val whisperModel = localAsrModel.map { path =>
       WhisperForCTC.loadSavedModel(path, spark).getModelIfNotSet
     }
     whisperModel.foreach { w =>

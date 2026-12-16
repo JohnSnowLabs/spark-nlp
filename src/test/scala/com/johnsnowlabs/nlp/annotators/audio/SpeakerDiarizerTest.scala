@@ -1,5 +1,6 @@
 package com.johnsnowlabs.nlp.annotators.audio
 
+import com.johnsnowlabs.ml.ai.Whisper
 import com.johnsnowlabs.ml.ai.util.Diarization.{AudioResampler, RTTMExporter, RTTMSegment}
 import com.johnsnowlabs.nlp.pretrained.PythonResourceDownloader
 import com.johnsnowlabs.nlp.util.io.ResourceHelper
@@ -182,6 +183,28 @@ class SpeakerDiarizerTest extends AnyFlatSpec with SpeakerDiarizerTestFixtures {
     assert(result.exists(_.metadata("overlap") == "true"), labelled(result))
   }
 
+  it should "not need the voiceprint model unless voiceprints are asked for" taggedAs SlowTest in {
+    val segmentation = freshDiarizer().getModelIfNotSet.segmentationWrapper
+    def diarizer(embedding: com.johnsnowlabs.ml.onnx.OnnxWrapper) = new SpeakerDiarizer()
+      .setInputCols("left", "right")
+      .setOutputCol("speakers")
+      .setChannelMode("stereo")
+      .setModelIfNotSet(spark, segmentation, embedding)
+    val speech = audio("single_speaker")
+    val row = Array(speech, new Array[Float](speech.length))
+      .map(AnnotationAudio(AnnotatorType.AUDIO, _, Map.empty))
+    // The segmentation model in its place fails on every turn.
+    val broken = diarizer(segmentation).batchAnnotate(Seq(row)).head
+    assert(speakers(broken).distinct == Seq("SPEAKER_00"), labelled(broken))
+
+    val working = diarizer(freshDiarizer().getModelIfNotSet.embeddingWrapper)
+      .setPersistEmbeddings(true)
+      .batchAnnotate(Seq(row))
+      .head
+    assert(labelled(working) == labelled(broken))
+    assert(working.forall(_.embeddings.length > 1))
+  }
+
   it should "not silence a quiet speaker because the other channel is loud without speech" taggedAs SlowTest in {
     // Hold music or line noise, more than 15dB over the voice. It used to erase the voice.
     val quiet = audio("single_speaker").map(_ * 0.05f)
@@ -287,6 +310,14 @@ class SpeakerDiarizerTest extends AnyFlatSpec with SpeakerDiarizerTestFixtures {
     assert(
       result.forall(a => !a.metadata.keys.exists(_.contains("PriorState"))),
       "the state is an input, it must not show up in the output metadata")
+  }
+
+  it should "keep the label of someone talking alone in a continued meeting" taggedAs SlowTest in {
+    // The meeting profile expects at least 2 speakers, which used to rename the one talking.
+    val voiceB = audio("three_speakers").slice(7 * 16000, 16 * 16000)
+    val result =
+      runRows(freshDiarizer().useProfile("meeting"), Seq(voiceB -> stateFromVoiceB())).head
+    assert(speakers(result).distinct == Seq(voiceBLabel), labelled(result))
   }
 
   it should "give each row its own state, in any batch of a partition" taggedAs SlowTest in {
@@ -499,6 +530,35 @@ class SpeakerDiarizerTest extends AnyFlatSpec with SpeakerDiarizerTestFixtures {
     assertThrows[IllegalArgumentException] {
       freshDiarizer().setAsrLanguage("english")
     }
+  }
+
+  it should "be ignored by an English-only model instead of corrupting its prompt" taggedAs SlowTest in {
+    // The same Whisper, configured like an English-only one: it forces just one token.
+    val models = freshDiarizerWithAsr().getModelIfNotSet
+    val whisper = models.whisper.get
+    val englishOnly = new Whisper(
+      None,
+      whisper.onnxWrappers,
+      None,
+      preprocessor = whisper.preprocessor,
+      vocabulary = whisper.vocabulary,
+      addedSpecialTokens = whisper.addedSpecialTokens,
+      generationConfig =
+        whisper.generationConfig.copy(forcedDecoderIds = Some(Array((1, 50363)))))
+    assert(whisper.isMultilingual && !englishOnly.isMultilingual)
+    val d = new SpeakerDiarizer()
+      .setInputCols("audio_assembler")
+      .setOutputCol("speakers")
+      .setTranscribe(true)
+      .setModelIfNotSet(
+        spark,
+        models.segmentationWrapper,
+        models.embeddingWrapper,
+        Some(englishOnly))
+    val plain = transcripts(run(d, audio("single_speaker")))
+    assert(plain.trim.nonEmpty)
+    d.setAsrLanguage("<|fr|>").setAsrTask("<|translate|>")
+    assert(transcripts(run(d, audio("single_speaker"))) == plain)
   }
 
   "copy" should "preserve a bundled ASR sub-model too, and respect a transcribe override" taggedAs SlowTest in {
@@ -951,14 +1011,35 @@ class SpeakerDiarizerParamsTest extends AnyFlatSpec {
       "maxChunkDurationSeconds 0" -> (() => d.setMaxChunkDurationSeconds(0f)),
       "chunkOverlapSeconds -1" -> (() => d.setChunkOverlapSeconds(-1f)),
       "maxEmbeddingClipSeconds -1" -> (() => d.setMaxEmbeddingClipSeconds(-1f)),
-      "maxAsrClipSeconds -1" -> (() => d.setMaxAsrClipSeconds(-1f)))
+      "maxAsrClipSeconds -1" -> (() => d.setMaxAsrClipSeconds(-1f)),
+      "asrLanguage four letters" -> (() => d.setAsrLanguage("<|abcd|>")),
+      "asrLanguage no brackets" -> (() => d.setAsrLanguage("english")),
+      // Python sets the param directly, without going through the setter.
+      "channelMode quad" -> (() => d.channelMode.w("quad")))
     invalid.foreach { case (name, set) =>
       assertThrows[IllegalArgumentException](set())
       info(s"rejected $name")
     }
   }
 
-  it should "reject settings that contradict each other before doing any work" taggedAs FastTest in {
+  it should "accept Whisper's three-letter languages" taggedAs FastTest in {
+    Seq("<|en|>", "<|haw|>", "<|yue|>").foreach { language =>
+      assert(new SpeakerDiarizer().setAsrLanguage(language).getAsrLanguage.contains(language))
+    }
+  }
+
+  "loadSavedModel" should "reject a Whisper export that is not ONNX before loading anything" taggedAs FastTest in {
+    val folder = java.nio.file.Files.createTempDirectory("tf_whisper")
+    try {
+      java.nio.file.Files.createDirectory(folder.resolve("assets"))
+      java.nio.file.Files.createFile(folder.resolve("saved_model.pb"))
+      val error = intercept[IllegalArgumentException](
+        SpeakerDiarizer.loadSavedModel("not_read", ResourceHelper.spark, folder.toString))
+      assert(error.getMessage.contains("ONNX"))
+    } finally org.apache.commons.io.FileUtils.deleteDirectory(folder.toFile)
+  }
+
+  "SpeakerDiarizer params" should "reject settings that contradict each other before doing any work" taggedAs FastTest in {
     val row = Seq(Array(AnnotationAudio(AnnotatorType.AUDIO, Array.fill(16000)(0f), Map.empty)))
     val stepTooLong = new SpeakerDiarizer().setWindowDuration(2f).setStepDuration(3f)
     assert(

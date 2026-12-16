@@ -335,19 +335,20 @@ class WhisperForCTCOutputTimestampsSpec extends AnyFlatSpec with ScratchAudioTes
     model.batchAnnotate(Seq(row)).head
   }
 
-  "WhisperForCTC.setOutputTimestamps" should "produce real, non-placeholder segment begin/end offsets" taggedAs SlowTest in {
+  private def times(a: Annotation): (Int, Int) =
+    (a.metadata("beginMs").toInt, a.metadata("endMs").toInt)
+
+  "WhisperForCTC.setOutputTimestamps" should "put each segment's times in its metadata" taggedAs SlowTest in {
     val result = run(freshModel().setOutputTimestamps(true), audio("long_turn_45s"))
 
     assert(result.nonEmpty, "expected at least one transcribed segment")
-    println(s"[outputTimestamps] segments=${result.map(a => (a.begin, a.end, a.result))}")
+    println(s"[outputTimestamps] segments=${result.map(a => (times(a), a.result))}")
     assert(
-      result.exists(a => a.end > a.begin),
-      s"expected at least one segment with a real, non-zero duration, got " +
-        s"${result.map(a => (a.begin, a.end))}")
+      result.map(times).exists { case (from, to) => to > from },
+      s"expected at least one segment with a real, non-zero duration, got ${result.map(times)}")
     assert(
-      result.forall(a => a.begin >= 0 && a.end >= a.begin),
-      s"begin/end must be valid non-negative millisecond offsets, got " +
-        s"${result.map(a => (a.begin, a.end))}")
+      result.map(times).forall { case (from, to) => from >= 0 && to >= from },
+      s"the times must be valid non-negative milliseconds, got ${result.map(times)}")
     assert(
       text(result).nonEmpty,
       "timestamped segments must still carry real transcribed text, not just timing")
@@ -361,18 +362,54 @@ class WhisperForCTCOutputTimestampsSpec extends AnyFlatSpec with ScratchAudioTes
       val segments = run(freshModel().setOutputTimestamps(true), clip)
       val plain = words(run(freshModel(), clip))
       val timed = words(segments)
-      assert(segments.forall(a => a.end > a.begin), segments.map(a => (a.begin, a.end)))
-      assert(segments.sliding(2).forall(p => p.length < 2 || p(0).end <= p(1).begin))
+      val spans = segments.map(times)
+      assert(spans.forall { case (from, to) => to > from }, spans)
+      assert(spans.zip(spans.drop(1)).forall { case (a, b) => a._2 <= b._1 }, spans)
       assert(math.abs(timed.length - plain.length) <= plain.length * 0.1, s"$timed vs $plain")
       assert(timed.intersect(plain).length >= plain.length * 0.8, s"$timed vs $plain")
     }
   }
 
-  it should "leave begin at the token-count placeholder of 0 when disabled (the default)" taggedAs SlowTest in {
+  it should "keep every word of every segment for the annotators after it" taggedAs SlowTest in {
+    import spark.implicits._
+    val df = Seq(audio("three_speakers").take(28 * 16000)).toDF("audio_content")
+    val assembler =
+      new AudioAssembler().setInputCol("audio_content").setOutputCol("audio_assembler")
+    val tokenizer = new Tokenizer().setInputCols("document").setOutputCol("token")
+    val result = new Pipeline()
+      .setStages(Array(assembler, freshModel().setOutputTimestamps(true), tokenizer))
+      .fit(df)
+      .transform(df)
+    val segments = Annotation.collect(result, "document").head.toSeq
+    val tokens = Annotation.collect(result, "token").head.toSeq
+    assert(segments.length > 1)
+
+    val transcript = segments.map(_.result).mkString
+    (segments ++ tokens).foreach(a =>
+      assert(transcript.substring(a.begin, a.end + 1) == a.result, a))
+    assert(tokens.map(_.result).mkString == transcript.replaceAll("\\s", ""))
+  }
+
+  it should "leave the times out when disabled (the default)" taggedAs SlowTest in {
     val result = run(freshModel(), audio("single_speaker"))
     assert(result.nonEmpty)
-    assert(
-      result.forall(_.begin == 0),
-      "without outputTimestamps, begin must stay the non-timestamp placeholder of 0")
+    assert(result.forall(a => a.begin == 0 && !a.metadata.contains("beginMs")))
+  }
+
+  "a short clip next to a long one in the same row" should "end where it ends on its own" taggedAs SlowTest in {
+    val clips =
+      Seq(audio("single_speaker").take(4 * 16000), audio("three_speakers").take(28 * 16000))
+    val settings: Seq[WhisperForCTC => WhisperForCTC] = Seq(
+      identity,
+      _.setNoRepeatNgramSize(3),
+      _.setRepetitionPenalty(1.2),
+      _.setOutputTimestamps(true).setNoRepeatNgramSize(3))
+    settings.foreach { set =>
+      val model = set(freshModel())
+      val alone = clips.map(run(model, _).map(_.result).mkString)
+      val row = clips.map(AnnotationAudio(AnnotatorType.AUDIO, _, Map.empty)).toArray
+      val together = model.batchAnnotate(Seq(row)).head.map(_.result).mkString
+      assert(together == alone.mkString)
+    }
   }
 }

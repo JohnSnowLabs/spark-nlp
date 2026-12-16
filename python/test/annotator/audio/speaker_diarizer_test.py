@@ -287,8 +287,16 @@ class SpeakerDiarizerParamsTestSpec(unittest.TestCase):
         d = SpeakerDiarizer()
         with self.assertRaises(ValueError):
             d.setAsrLanguage("english")
-        d.setAsrLanguage("<|en|>")
-        self.assertEqual(d.getOrDefault(d.asrLanguage), "<|en|>")
+        for language in ("<|en|>", "<|haw|>"):
+            d.setAsrLanguage(language)
+            self.assertEqual(d.getOrDefault(d.asrLanguage), language)
+
+    def test_set_channel_mode_validates_value(self):
+        d = SpeakerDiarizer()
+        with self.assertRaises(ValueError):
+            d.setChannelMode("quad")
+        d.setChannelMode("stereo")
+        self.assertEqual(d.getOrDefault(d.channelMode), "stereo")
 
     def test_set_asr_task_validates_value(self):
         d = SpeakerDiarizer()

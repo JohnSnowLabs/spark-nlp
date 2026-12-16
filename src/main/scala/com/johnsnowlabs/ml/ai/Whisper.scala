@@ -95,6 +95,11 @@ private[johnsnowlabs] class Whisper(
 
   def tokenInVocabulary(value: String): Boolean = vocabWithAddedTokens.contains(value)
 
+  /** English-only models force a single token, and have no place in their prompt for a language
+    * or task, even though their vocabulary lists those tokens.
+    */
+  val isMultilingual: Boolean = forcedDecoderIds.forall(_.length != 1)
+
   private val tokenizerSpecialTokens: SpecialTokens =
     SpecialTokens(
       vocabWithAddedTokens,
@@ -500,21 +505,23 @@ private[johnsnowlabs] class Whisper(
       batchAudio.zipWithIndex.map { case (annotationAudio, index) =>
         batchDecodedSegments.get(index) match {
           case Some(segments) if segments.nonEmpty =>
-            segments.map { case (startSeconds, endSeconds, text) =>
-              if (outputTimestamps)
-                new Annotation(
-                  annotatorType = AnnotatorType.DOCUMENT,
-                  begin = math.round(startSeconds * 1000).toInt,
-                  end = math.round(endSeconds * 1000).toInt,
-                  result = text,
-                  metadata = annotationAudio.metadata)
-              else
-                new Annotation(
-                  annotatorType = AnnotatorType.DOCUMENT,
-                  begin = 0,
-                  end = text.length - 1,
-                  result = text,
-                  metadata = annotationAudio.metadata)
+            // Each segment continues where the one before it ended in the full transcript, so that
+            // the next annotators can tell the segments apart.
+            val begins = segments.scanLeft(0) { case (begin, (_, _, text)) =>
+              begin + text.length
+            }
+            segments.zip(begins).map { case ((startSeconds, endSeconds, text), begin) =>
+              def millis(seconds: Double): String = math.round(seconds * 1000).toString
+              new Annotation(
+                annotatorType = AnnotatorType.DOCUMENT,
+                begin = begin,
+                end = begin + text.length - 1,
+                result = text,
+                metadata =
+                  if (outputTimestamps)
+                    annotationAudio.metadata ++
+                      Map("beginMs" -> millis(startSeconds), "endMs" -> millis(endSeconds))
+                  else annotationAudio.metadata)
             }
           case _ => Seq(emptyAnnotation(annotationAudio))
         }
@@ -668,7 +675,7 @@ private[johnsnowlabs] class Whisper(
 
       val batchLogits =
         logitProcessor.process(generatedIds, rawBatchLogits, generatedIds.head.length)
-      val nextTokenIds: Array[Int] = batchLogits.map(argmax)
+      val nextTokenIds = Whisper.nextTokens(generatedIds, batchLogits, eosTokenId)
       currentCacheStateTensor = updatedDecoderState
 
       generatedIds =
@@ -905,7 +912,7 @@ private[johnsnowlabs] class Whisper(
 
       val batchLogits =
         logitProcessor.process(generatedIds, rawBatchLogits, generatedIds.head.length)
-      val nextTokenIds: Array[Int] = batchLogits.map(argmax)
+      val nextTokenIds = Whisper.nextTokens(generatedIds, batchLogits, eosTokenId)
       currentDecoderStateTensors = replaceStateKeys(updatedDecoderStates)
 
       generatedIds =
@@ -944,7 +951,7 @@ private[johnsnowlabs] class Whisper(
 
       val batchLogits =
         logitProcessor.process(generatedIds, rawBatchLogits, generatedIds.head.length)
-      val nextTokenIds: Array[Int] = batchLogits.map(argmax)
+      val nextTokenIds = Whisper.nextTokens(generatedIds, batchLogits, eosTokenId)
       currentDecoderStateTensors = updatedDecoderStates
         .map { case (key, t) =>
           (key.replace("present", "past_key_values"), t)
@@ -963,4 +970,23 @@ private[johnsnowlabs] class Whisper(
       (key.replace("present", "past_key_values"), t)
     }
 
+}
+
+private[johnsnowlabs] object Whisper {
+
+  /** A language token as Whisper writes it. Most codes have two letters, but Hawaiian (haw) and
+    * Cantonese (yue) have three.
+    */
+  def isLanguageToken(value: String): Boolean = value.matches("<\\|[a-z]{2,3}\\|>")
+
+  /** The likeliest next token of each row. A row that has ended stays ended while the others go
+    * on: there is no more speech in it, so anything the model still says is made up.
+    */
+  private[ai] def nextTokens(
+      generatedIds: Array[Array[Int]],
+      batchLogits: Array[Array[Float]],
+      eosTokenId: Int): Array[Int] =
+    generatedIds.zip(batchLogits).map { case (ids, logits) =>
+      if (ids.last == eosTokenId) eosTokenId else argmax(logits)
+    }
 }

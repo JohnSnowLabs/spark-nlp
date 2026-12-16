@@ -186,9 +186,9 @@ class WhisperForCTC(override val uid: String)
   def setLanguage(value: String): this.type = {
     require(getIsMultilingual, "Only multilingual models can have the language set.")
     require(
-      value.length == 6 && value.startsWith("<|") && value.endsWith("|>"),
+      Whisper.isLanguageToken(value),
       "The language does not have the right format." +
-        " Should be a two letter code enclosed in angle brackets with a vertical line (e.g. <|en|>).")
+        " Should be a two or three letter code enclosed in angle brackets with a vertical line (e.g. <|en|>).")
     require(getModelIfNotSet.tokenInVocabulary(value), "Language was not found in vocabulary.")
     set(language, value)
     this
@@ -231,16 +231,17 @@ class WhisperForCTC(override val uid: String)
   /** @group getParam */
   def getIsMultilingual: Boolean = getOrDefault(this.isMultilingual)
 
-  /** Whether to decode Whisper's `<|X.XX|>` timestamp tokens and split the transcription into
-    * multiple segment `Annotation`s with real millisecond `begin`/`end` offsets (Default:
-    * `false`).
+  /** Whether to decode Whisper's `<|X.XX|>` timestamp tokens and split the transcription into one
+    * `Annotation` per segment (Default: `false`). `metadata("beginMs")` and `metadata("endMs")`
+    * hold when the segment is spoken, in milliseconds. `begin` and `end` stay character offsets,
+    * here into all the segments joined together.
     * @group param
     */
   val outputTimestamps = new BooleanParam(
     this,
     "outputTimestamps",
-    "Whether to decode timestamp tokens and emit real-time segment begin/end (ms) instead of " +
-      "token-count placeholders")
+    "Whether to split the transcription into segments, with their times in metadata beginMs " +
+      "and endMs")
 
   /** @group setParam */
   def setOutputTimestamps(value: Boolean): this.type = set(outputTimestamps, value)

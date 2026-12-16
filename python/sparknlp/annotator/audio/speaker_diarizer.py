@@ -14,6 +14,8 @@
 
 """Contains classes concerning SpeakerDiarizer."""
 
+import re
+
 from sparknlp.common import *
 
 
@@ -328,8 +330,8 @@ class SpeakerDiarizer(AnnotatorModel,
         """Sets the language of the speech, formatted like Whisper's language tokens (e.g.
         "<|fr|>"). Unset, the bundled model's default prompt asks for English, so speech in
         another language comes out translated into English rather than transcribed."""
-        if len(value) != 6 or not value.startswith("<|") or not value.endswith("|>"):
-            raise ValueError("asrLanguage must be a two-letter code enclosed like <|en|>")
+        if not re.fullmatch(r"<\|[a-z]{2,3}\|>", value):
+            raise ValueError("asrLanguage must be a two or three letter code enclosed like <|en|>")
         return self._set(asrLanguage=value)
 
     def setAsrTask(self, value):
@@ -360,6 +362,8 @@ class SpeakerDiarizer(AnnotatorModel,
     def setChannelMode(self, value):
         """Sets "mono" (full pipeline) or "stereo" (one speaker per input column, each channel's
         speech detected on its own and labelled after the channel)."""
+        if value not in ("mono", "stereo"):
+            raise ValueError("channelMode must be 'mono' or 'stereo'")
         return self._set(channelMode=value)
 
     def setMaxChunkDurationSeconds(self, value):

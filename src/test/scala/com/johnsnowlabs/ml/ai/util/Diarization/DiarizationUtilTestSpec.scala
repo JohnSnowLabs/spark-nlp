@@ -230,6 +230,35 @@ class DiarizationUtilTestSpec extends AnyFlatSpec {
     assert(continued.map(_.speakerLabel) == Seq("SPEAKER_00"))
   }
 
+  it should "keep a known speaker's label when minSpeakers asks for more people than are talking" taggedAs FastTest in {
+    val known = ClusterState(Seq(SpeakerCentroid("SPEAKER_00", speakerA, 3)), nextLabelIndex = 1)
+    def labels(voices: Array[Float]*): Seq[String] = {
+      val turns = voices.zipWithIndex.map { case (v, i) =>
+        SpeakerTurn(s"t$i", i * 5000, i * 5000 + 5000, v)
+      }
+      SpeakerClustering
+        .cluster(turns, minSpeakers = 2, priorState = known)
+        ._1
+        .map(_.speakerLabel)
+    }
+    assert(labels(jitter(speakerA, 0)) == Seq("SPEAKER_00"))
+    assert(labels((0 until 3).map(jitter(speakerA, _)): _*) == Seq.fill(3)("SPEAKER_00"))
+    assert(labels(speakerB, speakerA) == Seq("SPEAKER_01", "SPEAKER_00"))
+    // Past the threshold it could be someone else, and minSpeakers says there is someone else.
+    assert(labels(Array(0.55f, 0.835f, 0.0f, 0.0f)) == Seq("SPEAKER_01"))
+  }
+
+  it should "not turn a stray sound into a speaker when enough speakers are already known" taggedAs FastTest in {
+    val known = ClusterState(
+      Seq(SpeakerCentroid("SPEAKER_00", speakerA, 3), SpeakerCentroid("SPEAKER_01", speakerB, 3)),
+      nextLabelIndex = 2)
+    val turns = (0 until 20).map(i =>
+      SpeakerTurn(s"t$i", i * 2000, i * 2000 + 2000, jitter(speakerA, i))) :+
+      SpeakerTurn("stray", 40000, 40500, Array(0.1f, 0.0f, 1.0f, 0.0f))
+    val (result, _) = SpeakerClustering.cluster(turns, minSpeakers = 2, priorState = known)
+    assert(result.map(_.speakerLabel).distinct == Seq("SPEAKER_00"))
+  }
+
   it should "silence a channel only where speech on the other one is far louder" taggedAs FastTest in {
     def tone(amplitude: Float) =
       Array.tabulate(16000)(i => if (i % 2 == 0) amplitude else -amplitude)

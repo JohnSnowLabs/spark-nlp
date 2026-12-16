@@ -36,11 +36,7 @@ class WhisperTimestampLogitProcessor(noTimestampsTokenId: Int, eosTokenId: Int, 
 
         suppress(noTimestampsTokenId, firstTimestamp)
         val generated = ids.drop(beginIdx)
-        if (generated.lastOption.contains(eosTokenId)) {
-          // Finished, only waiting for the rest of the batch.
-          suppress(0, eosTokenId)
-          suppress(eosTokenId + 1, out.length)
-        } else if (generated.isEmpty) {
+        if (generated.isEmpty) {
           suppress(0, firstTimestamp)
           suppress(maxInitialTimestamp + 1, out.length)
         } else {

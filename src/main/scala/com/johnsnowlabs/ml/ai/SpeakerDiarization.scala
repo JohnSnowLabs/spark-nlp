@@ -148,7 +148,7 @@ private[johnsnowlabs] class SpeakerDiarization(
           segmentAndEmbed(
             a.result,
             oneSpeaker.copy(minDurationOnSeconds = 0f),
-            _ => Array(0f)).turns
+            noVoiceprint).turns
             .map(t => (t.beginMs, t.endMs)))
         clean.indices.map { c =>
           clean(c).copy(result = SpeakerDiarization.muteCrosstalk(
@@ -159,10 +159,14 @@ private[johnsnowlabs] class SpeakerDiarization(
             speech(1 - c)))
         }
       }
+    // The channel says who is speaking, so voiceprints are only worth their time (and the risk of
+    // losing a turn to a failure) when the caller asked to have them.
+    val embed: Array[Float] => Array[Float] =
+      if (options.persistEmbeddings) runEmbeddingModel else noVoiceprint
     val perChannel = gated.zipWithIndex.map { case (audio, channelIdx) =>
       val turns =
         if (audio.result.isEmpty) Seq.empty[Annotation]
-        else diarizeSingleClip(audio, oneSpeaker, ClusterState.empty)._1
+        else diarizeSingleClip(audio, oneSpeaker, ClusterState.empty, embed)._1
       turns.map { a =>
         val label = if (a.result == "UNKNOWN") a.result else f"SPEAKER_$channelIdx%02d"
         a.copy(
@@ -213,13 +217,18 @@ private[johnsnowlabs] class SpeakerDiarization(
     }
   }
 
+  /** Stands in for the voiceprint model where nobody looks at the voiceprints. */
+  private def noVoiceprint(clip: Array[Float]): Array[Float] = Array(0f)
+
   private def diarizeSingleClip(
       annotationAudio: AnnotationAudio,
       options: DiarizationOptions,
-      priorState: ClusterState): (Seq[Annotation], ClusterState) = {
+      priorState: ClusterState,
+      embed: Array[Float] => Array[Float] = runEmbeddingModel)
+      : (Seq[Annotation], ClusterState) = {
 
     val samples = finiteSamples(annotationAudio.result)
-    val collected = segmentAndEmbed(samples, options)
+    val collected = segmentAndEmbed(samples, options, embed)
 
     val (clustered, state) = SpeakerClustering.cluster(
       collected.turns,
@@ -574,12 +583,12 @@ private[johnsnowlabs] class SpeakerDiarization(
   private def validateAsrToken(
       token: Option[String],
       kind: String,
-      isKnown: String => Boolean): Option[String] =
+      model: Whisper): Option[String] =
     token.filter { t =>
-      val known = isKnown(t)
+      val known = model.isMultilingual && model.tokenInVocabulary(t)
       if (!known)
         logger.warn(
-          s"asr$kind '$t' is not in the loaded ASR model's vocabulary; ignoring it and letting " +
+          s"asr$kind '$t' is not supported by the loaded ASR model; ignoring it and letting " +
             "the model use its default instead.")
       known
     }
@@ -644,8 +653,8 @@ private[johnsnowlabs] class SpeakerDiarization(
         repetitionPenalty = 1.0,
         noRepeatNgramSize = 0,
         randomSeed = None,
-        task = validateAsrToken(options.asrTask, "Task", model.tokenInVocabulary),
-        language = validateAsrToken(options.asrLanguage, "Language", model.tokenInVocabulary),
+        task = validateAsrToken(options.asrTask, "Task", model),
+        language = validateAsrToken(options.asrLanguage, "Language", model),
         outputTimestamps = false)
       .headOption
       .flatMap(_.headOption)

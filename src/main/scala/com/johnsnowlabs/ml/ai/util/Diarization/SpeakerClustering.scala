@@ -110,7 +110,8 @@ object SpeakerClustering {
     * @param numSpeakers
     *   if set, the speaker count to end up with (see `forceExactCount`)
     * @param minSpeakers
-    *   never merge below this many clusters
+    *   never merge below this many clusters. A voice that clearly matches a speaker from
+    *   `priorState` still joins them: one person must not get a second label to make up the count
     * @param maxSpeakers
     *   merge down to this many clusters, however far apart they are. Speakers from `priorState`
     *   are never merged with each other, so a continued session can hold more
@@ -270,19 +271,22 @@ object SpeakerClustering {
 
     mergeWhile(pair => pair.d <= threshold && aliveCount > minCount)
 
-    // New voices still close to a known speaker are that speaker.
+    // New voices still close to a known speaker are that speaker. Within the threshold that goes
+    // before minCount, or the count would be made up by giving the same person a second label.
     val (known, unknown) = clusters.indices.filter(alive).partition(clusters(_).label != null)
     if (known.nonEmpty) unknown.foreach { j =>
       val i = known.minBy(distanceCache(_)(j))
-      if (distanceCache(i)(j) <= threshold + KnownSpeakerSlack && aliveCount > minCount)
-        merge(i, j)
+      val limit = if (aliveCount > minCount) threshold + KnownSpeakerSlack else threshold
+      if (distanceCache(i)(j) <= limit) merge(i, j)
     }
 
     // Fold the noise clusters into the nearest real speaker before forcing the count down, or
     // the forced merges would join two real people to make room for them. Speakers from
     // priorState are kept, and so are the biggest minCount clusters: with an exact count, someone
     // who says one short sentence is still one of the speakers.
-    val bySpeech = clusters.indices.filter(alive).sortBy(k => -clusters(k).speechMs)
+    val bySpeech = clusters.indices
+      .filter(alive)
+      .sortBy(k => (clusters(k).label == null, -clusters(k).speechMs))
     val (kept, dissolved) = bySpeech.zipWithIndex.partition { case (k, rank) =>
       rank < minCount || isSpeaker(clusters(k))
     }

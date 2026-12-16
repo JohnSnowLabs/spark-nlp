@@ -1,5 +1,6 @@
 package com.johnsnowlabs.ml.ai.util.Generation.Logit.LogitProcess
 
+import com.johnsnowlabs.ml.ai.Whisper
 import com.johnsnowlabs.tags.FastTest
 import org.scalatest.flatspec.AnyFlatSpec
 
@@ -138,6 +139,12 @@ class LogitProcessorTest extends AnyFlatSpec {
     assert(result.head.toSeq == Seq(2.0f, -1.0f, 3.0f))
   }
 
+  "Whisper.nextTokens" should "keep a finished row finished, whatever the scores say" taggedAs FastTest in {
+    val scores = Array(0f, 9f, Float.NegativeInfinity)
+    val next = Whisper.nextTokens(Array(Array(0, 2), Array(0, 1)), Array(scores, scores), 2)
+    assert(next.toSeq == Seq(2, 1))
+  }
+
   "WhisperTimestampLogitProcessor" should "follow Whisper's rules for timestamps" taggedAs FastTest in {
     // 0-9 text, 10 end of text, 11 <|notimestamps|>, 12 and up timestamps; one forced token
     val processor = new WhisperTimestampLogitProcessor(11, 10, beginIdx = 1)
@@ -155,7 +162,6 @@ class LogitProcessorTest extends AnyFlatSpec {
     assert(allowed(12, 5, 20) == 10 +: (20 to 99), "a closed segment is followed by the next one")
     assert(allowed(12, 5, 20, 20) == text :+ 10)
     assert(allowed(12, 5, 20, 20, 5) == (text :+ 10) ++ (21 to 99), "time never goes back")
-    assert(allowed(12, 5, 20, 10) == Seq(10), "a finished row stays finished")
 
     val even = processor.call(Seq(Array(99, 12, 5)), Array(Array.fill(100)(0f)), 3).head
     assert(even.take(12).forall(_.isNegInfinity), "likelier together than any single text token")

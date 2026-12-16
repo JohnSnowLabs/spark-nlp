@@ -149,8 +149,8 @@ class WhisperForCTC(AnnotatorModel,
                            typeConverter=TypeConverters.toBoolean)
 
     outputTimestamps = Param(Params._dummy(), "outputTimestamps",
-                             "Whether to decode timestamp tokens and emit real-time segment "
-                             "begin/end (ms) instead of token-count placeholders",
+                             "Whether to split the transcription into segments, with their "
+                             "times in metadata beginMs and endMs",
                              typeConverter=TypeConverters.toBoolean)
 
     def setConfigProtoBytes(self, b):
@@ -201,19 +201,21 @@ class WhisperForCTC(AnnotatorModel,
         return self.getOrDefault(self.task) if self.isSet(self.task) else None
 
     def setOutputTimestamps(self, value):
-        """Sets whether to decode timestamp tokens and emit real-time segment begin/end (ms)
-        instead of token-count placeholders.
+        """Sets whether to split the transcription into one annotation per segment.
+        `metadata["beginMs"]` and `metadata["endMs"]` hold when the segment is spoken, in
+        milliseconds. `begin` and `end` stay character offsets, here into all the segments
+        joined together.
 
         Parameters
         ----------
         value : bool
-            Whether to output real-time segment timestamps
+            Whether to output segments with timestamps
         """
         self._call_java("setOutputTimestamps", value)
         return self._set(outputTimestamps=value)
 
     def getOutputTimestamps(self):
-        """Gets whether real-time segment timestamps are output."""
+        """Gets whether segments with timestamps are output."""
         return self.getOrDefault(self.outputTimestamps)
 
     @keyword_only
