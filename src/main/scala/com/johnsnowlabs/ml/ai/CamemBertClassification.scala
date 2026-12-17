@@ -27,7 +27,9 @@ import com.johnsnowlabs.ml.util.{ONNX, Openvino, TensorFlow}
 import com.johnsnowlabs.nlp.annotators.common._
 import com.johnsnowlabs.nlp.annotators.tokenizer.wordpiece.BasicTokenizer
 import com.johnsnowlabs.nlp.{ActivationFunction, Annotation}
+import org.tensorflow.Tensor
 import org.tensorflow.ndarray.buffer.{IntDataBuffer, LongDataBuffer}
+import org.tensorflow.proto.framework.{DataType, GraphDef}
 import org.slf4j.{Logger, LoggerFactory}
 
 import scala.collection.JavaConverters._
@@ -183,18 +185,14 @@ private[johnsnowlabs] class CamemBertClassification(
       .getTFSessionWithSignature(configProtoBytes = configProtoBytes, initAllTables = false)
       .runner
 
-    val tokenTensors = tensors.createIntBufferTensor(shape, tokenBuffers)
-    val maskTensors = tensors.createIntBufferTensor(shape, maskBuffers)
+    val tokenInput = _tfCamemBertSignatures
+      .getOrElse(ModelSignatureConstants.InputIds.key, "missing_input_id_key")
+    val maskInput = _tfCamemBertSignatures
+      .getOrElse(ModelSignatureConstants.AttentionMask.key, "missing_input_mask_key")
 
     runner
-      .feed(
-        _tfCamemBertSignatures
-          .getOrElse(ModelSignatureConstants.InputIds.key, "missing_input_id_key"),
-        tokenTensors)
-      .feed(
-        _tfCamemBertSignatures
-          .getOrElse(ModelSignatureConstants.AttentionMask.key, "missing_input_mask_key"),
-        maskTensors)
+      .feed(tokenInput, tfInputTensor(tensors, tokenInput, shape, tokenBuffers))
+      .feed(maskInput, tfInputTensor(tensors, maskInput, shape, maskBuffers))
       .fetch(_tfCamemBertSignatures
         .getOrElse(ModelSignatureConstants.LogitsOutput.key, "missing_logits_key"))
 
@@ -207,6 +205,30 @@ private[johnsnowlabs] class CamemBertClassification(
 
     rawScores
   }
+
+  /** The TensorFlow graph's int64 inputs. Most models take int32, but some exports take int64
+    * (e.g. camembert_base_sequence_classifier_allocine), and each input has its own type.
+    */
+  private lazy val tfLongInputs: Set[String] = GraphDef
+    .parseFrom(tensorflowWrapper.get.graph)
+    .getNodeList
+    .asScala
+    .filter(node =>
+      node.getOp.startsWith("Placeholder") &&
+        node.getAttrOrThrow("dtype").getType == DataType.DT_INT64)
+    .map(_.getName)
+    .toSet
+
+  private def tfInputTensor(
+      tensors: TensorResources,
+      inputName: String,
+      shape: Array[Long],
+      buffer: IntDataBuffer): Tensor =
+    if (tfLongInputs.contains(inputName.split(":").head)) {
+      val longBuffer = tensors.createLongBuffer(buffer.size.toInt)
+      (0L until buffer.size).foreach(i => longBuffer.setLong(buffer.getInt(i).toLong, i))
+      tensors.createLongBufferTensor(shape, longBuffer)
+    } else tensors.createIntBufferTensor(shape, buffer)
 
   private def getRawScoresWithOnnx(batch: Seq[Array[Int]]): Array[Float] = {
     val (runner, env) = onnxWrapper.get.getSession(onnxSessionOptions)
