@@ -18,7 +18,14 @@ package com.johnsnowlabs.nlp.embeddings
 
 import com.johnsnowlabs.nlp.{AssertAnnotations, ImageAssembler}
 import com.johnsnowlabs.nlp.util.io.ResourceHelper
-import com.johnsnowlabs.tags.{Embeddings, FastTest, Mixed, OpenVINO, SlowTest}
+import com.johnsnowlabs.tags.{
+  Embeddings,
+  FastTest,
+  Mixed,
+  OpenVINO,
+  ResourceIntensiveTest,
+  SlowTest
+}
 import org.apache.spark.ml.Pipeline
 import org.apache.spark.sql.{DataFrame, Encoder, Encoders}
 import org.apache.spark.sql.functions.{col, lit, size}
@@ -33,7 +40,7 @@ class E5VEmbeddingsTestSpec extends AnyFlatSpec {
   val imagePrompt =
     "<|start_header_id|>user<|end_header_id|>\n\n<image>\\nSummary above image in one word: <|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n \n"
 
-  "E5V Embeddings" should "correctly embed sentences" taggedAs (SlowTest, OpenVINO, Embeddings, Mixed) in {
+  "E5V Embeddings" should "correctly embed sentences" taggedAs (SlowTest, OpenVINO, Embeddings, Mixed, ResourceIntensiveTest) in {
     val rows = model.transform(getTestDF).select("text", "e5v.embeddings").collect()
     val (imageRows, textRows) = rows.partition(_.getString(0) == imagePrompt)
 

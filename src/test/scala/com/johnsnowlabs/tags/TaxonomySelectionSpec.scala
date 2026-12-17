@@ -153,7 +153,7 @@ class TaxonomySelectionSpec extends AnyFunSuite {
     assert(suite.testNames.size == 4)
   }
 
-  test("the everyday OpenVINO lane leaves out the Pinecone write and the 29 GB reader case") {
+  test("the everyday OpenVINO lane leaves out the Pinecone write and the heaviest cases") {
     val everyday = "openvino and not external_service and not resource_intensive"
 
     val vectorDb = new com.johnsnowlabs.ml.ai.VectorDBConnectorMultimodalTest
@@ -168,5 +168,10 @@ class TaxonomySelectionSpec extends AnyFunSuite {
     assert(TaxonomyRunner.select(reader, "openvino and resource_intensive") == Vector(directory))
     assert(TaxonomyRunner.select(reader, everyday).toSet ==
       TaxonomyRunner.select(reader, "openvino").toSet - directory)
+
+    val e5v = new com.johnsnowlabs.nlp.embeddings.E5VEmbeddingsTestSpec
+    val embed = "E5V Embeddings should correctly embed sentences"
+    assert(TaxonomyRunner.select(e5v, "openvino and resource_intensive") == Vector(embed))
+    assert(TaxonomyRunner.select(e5v, everyday, allowEmpty = true).isEmpty)
   }
 }
