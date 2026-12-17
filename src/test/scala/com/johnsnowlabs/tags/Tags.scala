@@ -23,6 +23,7 @@ object SlowTest extends Tag("com.johnsnowlabs.tags.SlowTest")
 
 // Opt-in pilot dimensions; existing tests need not carry these tags.
 // Engine tags name every engine a case needs, helper models included.
+object LlamaCpp extends Tag("com.johnsnowlabs.tags.LlamaCpp")
 object ONNX extends Tag("com.johnsnowlabs.tags.ONNX")
 object TensorFlow extends Tag("com.johnsnowlabs.tags.TensorFlow")
 object OpenVINO extends Tag("com.johnsnowlabs.tags.OpenVINO")
@@ -45,6 +46,7 @@ object TestTaxonomy {
   val tags: Map[String, Tag] = Seq(
     FastTest,
     SlowTest,
+    LlamaCpp,
     ONNX,
     TensorFlow,
     OpenVINO,
@@ -67,6 +69,7 @@ object TestTaxonomy {
   val names: Map[String, Tag] = tags ++ Map(
     "fast" -> FastTest,
     "slow" -> SlowTest,
+    "llama_cpp" -> LlamaCpp,
     "onnx" -> ONNX,
     "tensorflow" -> TensorFlow,
     "openvino" -> OpenVINO,
