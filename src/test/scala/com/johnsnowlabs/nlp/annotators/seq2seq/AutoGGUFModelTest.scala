@@ -3,7 +3,7 @@ package com.johnsnowlabs.nlp.annotators.seq2seq
 import com.johnsnowlabs.nlp.Annotation
 import com.johnsnowlabs.nlp.base.DocumentAssembler
 import com.johnsnowlabs.nlp.util.io.ResourceHelper
-import com.johnsnowlabs.tags.SlowTest
+import com.johnsnowlabs.tags.{Generation, LlamaCpp, SlowTest, Text}
 import com.johnsnowlabs.util.TestUtils.measureRAMChange
 import org.apache.spark.ml.Pipeline
 import org.apache.spark.sql.{DataFrame, Dataset, Row}
@@ -50,13 +50,13 @@ class AutoGGUFModelTest extends AnyFlatSpec {
       })
   }
 
-  it should "create completions" taggedAs SlowTest in {
+  it should "create completions" taggedAs (SlowTest, LlamaCpp, Generation, Text) in {
     val data = Seq("Hello, I am a").toDF("text")
     val result = pipeline.fit(data).transform(data)
     assertAnnotationsNonEmpty(result)
   }
 
-  it should "create batch completions" taggedAs SlowTest in {
+  it should "create batch completions" taggedAs (SlowTest, LlamaCpp, Generation, Text) in {
     val pipeline = new Pipeline().setStages(Array(documentAssembler, model))
     val result = pipeline.fit(data).transform(data)
     assertAnnotationsNonEmpty(result)
@@ -85,7 +85,7 @@ class AutoGGUFModelTest extends AnyFlatSpec {
       .show(truncate = false)
   }
 
-  it should "accept all parameters that are settable" taggedAs SlowTest in {
+  it should "accept all parameters that are settable" taggedAs (SlowTest, LlamaCpp, Generation, Text) in {
     // Model Parameters
     model.setNThreads(8)
 //    model.setNThreadsDraft(8)
@@ -183,7 +183,7 @@ class AutoGGUFModelTest extends AnyFlatSpec {
     assert(metadataMap.nonEmpty)
   }
 
-  it should "return error messages when completions can't be produced" taggedAs SlowTest in {
+  it should "return error messages when completions can't be produced" taggedAs (SlowTest, LlamaCpp, Generation, Text) in {
     val model = AutoGGUFModel
       .pretrained()
       .setInputCols("document")
@@ -207,7 +207,7 @@ class AutoGGUFModelTest extends AnyFlatSpec {
       })
   }
 
-  it should "be able to also load pretrained AutoGGUFVisionModels" taggedAs SlowTest in {
+  it should "be able to also load pretrained AutoGGUFVisionModels" taggedAs (SlowTest, LlamaCpp, Generation, Text) in {
     val model = AutoGGUFModel
       .pretrained("Qwen2.5_VL_3B_Instruct_Q4_K_M_gguf")
       .setInputCols("document")
