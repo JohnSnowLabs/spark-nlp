@@ -146,7 +146,7 @@ class BertEmbeddingsTestSpec extends AnyFlatSpec {
     assert(totalTokens == totalEmbeddings)
   }
 
-  "Bert Embeddings" should "correctly load custom model with extracted signatures" taggedAs SlowTest in {
+  "Bert Embeddings" should "correctly load custom model with extracted signatures" taggedAs (SlowTest, TensorFlow) in {
 
     import ResourceHelper.spark.implicits._
 

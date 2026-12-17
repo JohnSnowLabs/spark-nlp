@@ -159,7 +159,11 @@ class BertSentenceEmbeddingsTestSpec extends AnyFlatSpec {
     assert(totalSentences == totalEmbeddings)
   }
 
-  "BertSentenceEmbeddings" should "correctly load custom model with extracted signatures" taggedAs SlowTest in {
+  // The model in src/test/resources/tf-hub-bert exports only its encoder layers, and
+  // BertSentenceEmbeddings needs the pooled output, so this can't pass yet. It has no tags on
+  // purpose: taxonomyTest fails on a selected ignored test, and no lane should load the model.
+  // With a fixture that has the pooled output, tag it SlowTest and TensorFlow and run it again.
+  "BertSentenceEmbeddings" should "correctly load custom model with extracted signatures" ignore {
 
     import ResourceHelper.spark.implicits._
 
