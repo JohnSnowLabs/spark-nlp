@@ -531,6 +531,14 @@ class LayoutAlignerForTextTest extends AnyFlatSpec with SparkSessionTest {
     assert(mergedText.indexOf(paragraph1) < mergedText.indexOf(caption))
   }
 
+  /** The captions come from the model, and the rebuilt text must hold them. */
+  private def assertCaptioned(captions: Array[Annotation], aligned: Array[Annotation]): Unit = {
+    assert(captions.nonEmpty)
+    assert(captions.forall(_.result.nonEmpty))
+    assert(aligned.nonEmpty)
+    assert(captions.exists(caption => aligned.exists(_.result.contains(caption.result.trim))))
+  }
+
   it should "work with AutoGGUFVisionModel for doc files" taggedAs (SlowTest, LlamaCpp, Ingestion, Mixed) in {
     val docDirectory = "src/test/resources/reader/doc"
 
@@ -556,20 +564,11 @@ class LayoutAlignerForTextTest extends AnyFlatSpec with SparkSessionTest {
     val pipeline =
       new Pipeline().setStages(Array(reader, alignerVision, autoGgufModel, alignerText))
     val resultDf = pipeline.fit(emptyDataSet).transform(emptyDataSet).cache()
-    resultDf.count()
 
     try {
-      resultDf.select("data_text").show(truncate = false)
-      resultDf.select("aligned_prompt").show(truncate = false)
-      resultDf.select("aligned_doc", "image_caption.result").show(truncate = false)
-      resultDf.select("aligned_text").show(truncate = false)
-
-      resultDf
-        .selectExpr(
-          "size(aligned_doc) as n_docs",
-          "size(image_caption) as n_caps",
-          "size(aligned_text) as n_text")
-        .show(false)
+      assertCaptioned(
+        Annotation.collect(resultDf, "image_caption").flatten,
+        Annotation.collect(resultDf, "aligned_text").flatten)
     } finally {
       resultDf.unpersist(blocking = false)
     }
@@ -599,16 +598,12 @@ class LayoutAlignerForTextTest extends AnyFlatSpec with SparkSessionTest {
 
     val pipeline =
       new Pipeline().setStages(Array(reader, alignerVision, autoGgufModel, alignerText))
-    val resultDf = pipeline.fit(emptyDataSet).transform(emptyDataSet).cache()
-    resultDf.count()
+    val resultDf = pipeline.fit(emptyDataSet).transform(emptyDataSet)
 
-    try {
-      resultDf.select("data_text").show(truncate = false)
-      resultDf.select("aligned_prompt").show(truncate = false)
-      resultDf.select("aligned_text").show(truncate = false)
-    } finally {
-      resultDf.unpersist(blocking = false)
-    }
+    assert(!resultDf.columns.contains("image_caption"))
+    val aligned = Annotation.collect(resultDf, "aligned_text").flatten
+    assert(aligned.nonEmpty)
+    assert(aligned.forall(_.result.nonEmpty))
   }
 
   it should "work with AutoGGUFVisionModel in a separate pipeline with PDF files" taggedAs (SlowTest, LlamaCpp, Ingestion, Mixed) in {
@@ -630,27 +625,19 @@ class LayoutAlignerForTextTest extends AnyFlatSpec with SparkSessionTest {
     val imageCaptionPipeline =
       new Pipeline().setStages(Array(reader, alignerVision, autoGgufModel))
     val imageCaptionDf = imageCaptionPipeline.fit(emptyDataSet).transform(emptyDataSet).cache()
-    imageCaptionDf.count()
 
     try {
-      imageCaptionDf
-        .select("aligned_prompt.result", "data_text", "aligned_doc", "image_caption")
-        .show(truncate = false)
-
       val alignerText = new LayoutAlignerForText()
         .setInputCols("aligned_doc", "image_caption")
         .setOutputCol("aligned_text")
 
       val pipeline =
         new Pipeline().setStages(Array(alignerText))
-      val resultDf = pipeline.fit(imageCaptionDf).transform(imageCaptionDf).cache()
-      resultDf.count()
+      val resultDf = pipeline.fit(imageCaptionDf).transform(imageCaptionDf)
 
-      try {
-        resultDf.select("aligned_text").show(truncate = false)
-      } finally {
-        resultDf.unpersist(blocking = false)
-      }
+      assertCaptioned(
+        Annotation.collect(imageCaptionDf, "image_caption").flatten,
+        Annotation.collect(resultDf, "aligned_text").flatten)
     } finally {
       imageCaptionDf.unpersist(blocking = false)
     }

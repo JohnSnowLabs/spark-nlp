@@ -170,7 +170,7 @@ class AutoGGUFModelTest extends AnyFlatSpec {
     lazy val pipeline = new Pipeline().setStages(Array(documentAssembler, model))
 
     val result = pipeline.fit(data).transform(data)
-    result.select("completions").show(truncate = false)
+    assertAnnotationsNonEmpty(result)
   }
 
   it should "contain metadata when loadSavedModel" taggedAs SlowTest in {
@@ -218,7 +218,7 @@ class AutoGGUFModelTest extends AnyFlatSpec {
       new Pipeline().setStages(Array(documentAssembler, model))
     val result = pipeline.fit(data).transform(data)
 
-    result.show()
+    assertAnnotationsNonEmpty(result)
   }
 
   it should "accept protocol prepended paths" taggedAs SlowTest in {

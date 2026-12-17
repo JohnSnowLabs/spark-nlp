@@ -112,7 +112,7 @@ class AutoGGUFRerankerTest extends AnyFlatSpec {
       new Pipeline().setStages(Array(documentAssembler, model))
     val result = pipeline.fit(data).transform(data)
 
-    result.show()
+    assertAnnotationsNonEmpty(result)
   }
   it should "throw an error if the query is not set" taggedAs SlowTest in {
     val model: AutoGGUFReranker = AutoGGUFReranker
@@ -132,8 +132,9 @@ class AutoGGUFRerankerTest extends AnyFlatSpec {
     val pipeline = new Pipeline().setStages(Array(documentAssembler, model, finisher))
     val result = pipeline.fit(data).transform(data)
 
-//    assertAnnotationsNonEmpty(result)
-    result.select("ranked_documents").show(truncate = false)
+    val ranked = Annotation.collect(result, "ranked_documents").flatten
+    assert(ranked.nonEmpty)
+    assert(ranked.forall(_.metadata.contains("rank")))
   }
 
   it should "load models with deprecated parameters" taggedAs (SlowTest, LlamaCpp) in {

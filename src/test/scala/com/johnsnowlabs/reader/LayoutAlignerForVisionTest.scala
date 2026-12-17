@@ -489,8 +489,9 @@ class LayoutAlignerForVisionTest extends AnyFlatSpec with SparkSessionTest {
     val pipeline = new Pipeline().setStages(Array(reader, aligner, autoGgufModel))
     val resultDf = pipeline.fit(emptyDataSet).transform(emptyDataSet)
 
-    resultDf.select("aligned_prompt").show(truncate = false)
-    resultDf.select("aligned_doc", "caption").show(truncate = false)
+    val captions = Annotation.collect(resultDf, "caption").flatten
+    assert(captions.nonEmpty)
+    assert(captions.forall(_.result.nonEmpty))
   }
 
 }

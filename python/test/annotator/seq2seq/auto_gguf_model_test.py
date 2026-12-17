@@ -62,7 +62,10 @@ class AutoGGUFModelTestSpec(unittest.TestCase):
         pipeline = Pipeline().setStages([document_assembler, model])
         results = pipeline.fit(data).transform(data)
 
-        results.select("completions").show(truncate=False)
+        completions = [row[0] for row in results.select("completions.result").collect()]
+        self.assertEqual(len(completions), 4)
+        for completion in completions:
+            self.assertTrue(completion and completion[0])
 
 
 @pytest.mark.slow
