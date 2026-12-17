@@ -39,16 +39,11 @@ object FinisherUtil {
       s"column [$annotationColumn] must be an NLP Annotation column")
   }
 
-  /** `<column>_metadata`: each annotation's metadata entries as (key, value) pairs, in annotation
-    * order, so a key such as `sentence` keeps one value per annotation
-    */
-  val metadataType: ArrayType =
-    ArrayType(StructType(Seq(StructField("_1", StringType), StructField("_2", StringType))))
-
   def getMetadataFields(outputCols: Array[String], outputAsArray: Boolean): Array[StructField] = {
     outputCols.flatMap(outputCol => {
       if (outputAsArray)
-        Some(StructField(outputCol + "_metadata", metadataType, nullable = false))
+        Some(
+          StructField(outputCol + "_metadata", MapType(StringType, StringType), nullable = false))
       else
         None
     })

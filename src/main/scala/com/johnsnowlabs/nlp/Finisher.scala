@@ -467,7 +467,7 @@ object Finisher extends DefaultParamsReadable[Finisher] {
   }
 
   private[nlp] def flattenAnnotationRowsMetadata(
-      annotations: scala.collection.Seq[Row]): scala.collection.Seq[Row] = {
-    annotations.flatMap(annotationMetadata).map { case (k, v) => Row(k, v) }
+      annotations: scala.collection.Seq[Row]): Map[String, String] = {
+    annotations.flatMap(annotationMetadata).toMap
   }
 }

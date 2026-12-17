@@ -16,7 +16,6 @@
 
 package com.johnsnowlabs.nlp
 
-import com.johnsnowlabs.nlp.util.FinisherUtil
 import org.apache.spark.sql.api.java.UDF1
 import org.apache.spark.sql.expressions.UserDefinedFunction
 import org.apache.spark.sql.functions.udf
@@ -282,10 +281,8 @@ object Annotation {
   }
 
   private def flattenAnnotationRowsMetadata(
-      annotations: scala.collection.Seq[Row]): scala.collection.Seq[Row] = {
-    Option(annotations)
-      .map(_.flatMap(_.getMap[String, String](4)).map { case (k, v) => Row(k, v) })
-      .getOrElse(Seq.empty[Row])
+      annotations: scala.collection.Seq[Row]): Map[String, String] = {
+    Option(annotations).map(_.flatMap(_.getMap[String, String](4)).toMap).getOrElse(Map.empty)
   }
 
   /** dataframe annotation flatmap of results into strings */
@@ -317,11 +314,11 @@ object Annotation {
 
   /** dataframe annotation flatmap of metadata values as ArrayType */
   def flattenArrayMetadata: UserDefinedFunction = {
-    val func = new UDF1[scala.collection.Seq[Row], scala.collection.Seq[Row]] {
-      override def call(annotations: scala.collection.Seq[Row]): scala.collection.Seq[Row] =
+    val func = new UDF1[scala.collection.Seq[Row], Map[String, String]] {
+      override def call(annotations: scala.collection.Seq[Row]): Map[String, String] =
         flattenAnnotationRowsMetadata(annotations)
     }
-    udf(func, FinisherUtil.metadataType)
+    udf(func, MapType(StringType, StringType))
   }
 
   private def isInside(a: Annotation, begin: Int, end: Int): Boolean = {
