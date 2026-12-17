@@ -633,7 +633,7 @@ class ContextSpellCheckerModel(override val uid: String)
           sentTokens.map(orig => orig.copy(metadata = orig.metadata.concat(Seq("cost" -> "0"))))
       }
 
-    decodedSentPaths.toSeq.sortBy(_._1).flatMap(_._2)
+    decodedSentPaths.values.toList.reverse.flatten
   }
 
   def toOption(boolean: Boolean): Option[Boolean] = {

@@ -143,7 +143,7 @@ case class DocumentSimilarityRankerFinisher(override val uid: String)
             split(col(s"no_rounded_$neighborsColName"), ","))
           .withColumn(
             "nearest_neighbor_id",
-            element_at(col(s"split_$neighborsColName"), 1).try_cast(IntegerType))
+            element_at(col(s"split_$neighborsColName"), 1).cast(IntegerType))
           .withColumn("nearest_neighbor_distance", element_at(col(s"split_$neighborsColName"), 2))
       else {
         val mh3Func = (s: String) => MurmurHash3.stringHash(s, MurmurHash3.stringSeed)

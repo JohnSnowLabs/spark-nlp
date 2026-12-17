@@ -268,7 +268,7 @@ class MultiClassifierDLApproach(override val uid: String)
 
     val labelColType = dataset.schema($(labelColumn)).dataType
     require(
-      labelColType match { case ArrayType(StringType, _) => true; case _ => false },
+      labelColType == ArrayType(StringType),
       s"The label column $labelColumn type is $labelColType and it's not compatible. Compatible types are ArrayType(StringType).")
 
     val (trainDataset, trainLabels) = buildDatasetWithLabels(dataset, getInputCols(0))

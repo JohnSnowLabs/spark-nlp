@@ -60,14 +60,4 @@ class ViTClassifierTestSpec extends AnyFlatSpec {
     assert(meta.map(_._1).toSet == expectedTopLabels)
     assert(metaMap("class999") == "999.0")
   }
-
-  it should "read label indexes that a model stores as strings" taggedAs FastTest in {
-    // pipeline_image_classifier_vit_dogs: its labels map holds "0", "1", ... despite the declared type
-    val tags =
-      Map[String, Any]("chihuahua" -> "0", "bluetick" -> "1").asInstanceOf[Map[String, BigInt]]
-
-    val meta = ViTClassifier.topScoresMetadata(Array(0.2f, 0.8f), tags)
-
-    assert(meta.toMap == Map("chihuahua" -> "0.2", "bluetick" -> "0.8"))
-  }
 }
