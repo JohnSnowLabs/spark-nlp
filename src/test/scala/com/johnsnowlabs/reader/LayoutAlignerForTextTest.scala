@@ -18,7 +18,7 @@ package com.johnsnowlabs.reader
 import com.johnsnowlabs.nlp.annotators.SparkSessionTest
 import com.johnsnowlabs.nlp.annotators.seq2seq.AutoGGUFVisionModel
 import com.johnsnowlabs.nlp.{Annotation, AnnotatorType, AssertAnnotations}
-import com.johnsnowlabs.tags.{FastTest, SlowTest}
+import com.johnsnowlabs.tags.{FastTest, Ingestion, LlamaCpp, Mixed, SlowTest}
 import org.apache.spark.ml.Pipeline
 import org.apache.spark.sql.functions.col
 import org.apache.spark.sql.types.MetadataBuilder
@@ -531,7 +531,7 @@ class LayoutAlignerForTextTest extends AnyFlatSpec with SparkSessionTest {
     assert(mergedText.indexOf(paragraph1) < mergedText.indexOf(caption))
   }
 
-  it should "work with AutoGGUFVisionModel for doc files" taggedAs SlowTest in {
+  it should "work with AutoGGUFVisionModel for doc files" taggedAs (SlowTest, LlamaCpp, Ingestion, Mixed) in {
     val docDirectory = "src/test/resources/reader/doc"
 
     val reader = new ReaderAssembler()
@@ -576,7 +576,7 @@ class LayoutAlignerForTextTest extends AnyFlatSpec with SparkSessionTest {
 
   }
 
-  it should "work with AutoGGUFVisionModel for doc files and drop columns" taggedAs SlowTest in {
+  it should "work with AutoGGUFVisionModel for doc files and drop columns" taggedAs (SlowTest, LlamaCpp, Ingestion, Mixed) in {
     val docDirectory = "src/test/resources/reader/doc"
 
     val reader = new ReaderAssembler()
@@ -611,7 +611,7 @@ class LayoutAlignerForTextTest extends AnyFlatSpec with SparkSessionTest {
     }
   }
 
-  it should "work with AutoGGUFVisionModel in a separate pipeline with PDF files" taggedAs SlowTest in {
+  it should "work with AutoGGUFVisionModel in a separate pipeline with PDF files" taggedAs (SlowTest, LlamaCpp, Ingestion, Mixed) in {
     val pdfDirectory = "src/test/resources/reader/pdf"
 
     val reader = new ReaderAssembler()

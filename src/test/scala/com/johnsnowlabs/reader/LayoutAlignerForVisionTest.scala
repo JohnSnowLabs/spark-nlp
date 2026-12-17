@@ -18,7 +18,7 @@ package com.johnsnowlabs.reader
 import com.johnsnowlabs.nlp.annotators.SparkSessionTest
 import com.johnsnowlabs.nlp.annotators.seq2seq.AutoGGUFVisionModel
 import com.johnsnowlabs.nlp.{Annotation, AnnotationImage, AnnotatorType, AssertAnnotations}
-import com.johnsnowlabs.tags.{FastTest, SlowTest}
+import com.johnsnowlabs.tags.{FastTest, Ingestion, LlamaCpp, Mixed, SlowTest}
 import org.apache.spark.ml.Pipeline
 import org.apache.spark.sql.functions.col
 import org.apache.spark.sql.types.MetadataBuilder
@@ -456,7 +456,7 @@ class LayoutAlignerForVisionTest extends AnyFlatSpec with SparkSessionTest {
       "Aligned text/image should belong to the same PDF page")
   }
 
-  it should "work with AutoGGUFVisionModel for doc files" taggedAs SlowTest in {
+  it should "work with AutoGGUFVisionModel for doc files" taggedAs (SlowTest, LlamaCpp, Ingestion, Mixed) in {
 
     val reader = new ReaderAssembler()
       .setContentType("application/msword")
