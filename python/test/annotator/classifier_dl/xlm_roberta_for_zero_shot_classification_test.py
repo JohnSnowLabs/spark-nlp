@@ -30,6 +30,7 @@ class XlmRoBertaForZeroShotClassificationTestSpec(unittest.TestCase):
     @pytest.mark.tensorflow
     @pytest.mark.classification
     @pytest.mark.text
+    @pytest.mark.resource_intensive
     def runTest(self):
         document_assembler = DocumentAssembler() \
             .setInputCol("text") \

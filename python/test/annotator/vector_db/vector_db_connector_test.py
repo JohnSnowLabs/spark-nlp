@@ -34,8 +34,6 @@ class VectorDBConnectorTestSpec(unittest.TestCase):
             .config("spark.kryoserializer.buffer.max", "2000M") \
             .config("spark.jars", "lib/sparknlp.jar") \
             .config("spark.serializer", "org.apache.spark.serializer.KryoSerializer") \
-            .config("spark.jsl.settings.vectordb.api.key",
-                    "") \
             .getOrCreate()
 
         self.document_assembler = DocumentAssembler() \
@@ -59,6 +57,7 @@ class VectorDBConnectorTestSpec(unittest.TestCase):
     @pytest.mark.tensorflow
     @pytest.mark.embeddings
     @pytest.mark.text
+    @pytest.mark.external_service
     def test_run(self):
         # Create large dataset with multiple metadata columns
         large_data = self.spark.createDataFrame([
