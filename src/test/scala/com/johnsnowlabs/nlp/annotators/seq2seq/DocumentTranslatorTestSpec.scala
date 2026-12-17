@@ -19,7 +19,7 @@ package com.johnsnowlabs.nlp.annotators.seq2seq
 import com.johnsnowlabs.nlp.annotators.SparkSessionTest
 import com.johnsnowlabs.nlp.annotators.sbd.sat.SentenceDetectorSaTModel
 import com.johnsnowlabs.nlp.util.io.ResourceHelper
-import com.johnsnowlabs.tags.{Generation, LlamaCpp, ONNX, SlowTest, Text}
+import com.johnsnowlabs.tags.{Generation, LlamaCpp, ONNX, ResourceIntensiveTest, SlowTest, Text}
 import org.apache.spark.ml.Pipeline
 import org.scalatest.flatspec.AnyFlatSpec
 
@@ -29,7 +29,7 @@ class DocumentTranslatorTestSpec extends AnyFlatSpec with SparkSessionTest {
   val pdfDirectory = "src/test/resources/reader/pdf"
   val txtDirectory = "src/test/resources/reader/txt"
 
-  "DocumentTranslator" should "translate an HTML document from English to French" taggedAs (SlowTest, LlamaCpp, ONNX, Generation, Text) in {
+  "DocumentTranslator" should "translate an HTML document from English to French" taggedAs (SlowTest, LlamaCpp, ONNX, Generation, Text, ResourceIntensiveTest) in {
 
     val documentTranslator = DocumentTranslator
       .pretrained()
@@ -52,7 +52,7 @@ class DocumentTranslatorTestSpec extends AnyFlatSpec with SparkSessionTest {
     assert(translationResults.nonEmpty)
   }
 
-  it should "translate a PDF document from English to French" taggedAs (SlowTest, LlamaCpp, ONNX, Generation, Text) in {
+  it should "translate a PDF document from English to French" taggedAs (SlowTest, LlamaCpp, ONNX, Generation, Text, ResourceIntensiveTest) in {
 
     val documentTranslator = DocumentTranslator
       .pretrained()
@@ -75,7 +75,7 @@ class DocumentTranslatorTestSpec extends AnyFlatSpec with SparkSessionTest {
     assert(translationResults.nonEmpty)
   }
 
-  it should "translate a plain-text document with length-bounded sentences" taggedAs (SlowTest, LlamaCpp, ONNX, Generation, Text) in {
+  it should "translate a plain-text document with length-bounded sentences" taggedAs (SlowTest, LlamaCpp, ONNX, Generation, Text, ResourceIntensiveTest) in {
 
     val documentTranslator = DocumentTranslator
       .pretrained()

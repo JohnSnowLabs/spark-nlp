@@ -177,6 +177,25 @@ class TaxonomySelectionSpec extends AnyFunSuite {
     TaxonomyRunner.execute(nested, Vector("direct"), silent)
   }
 
+  test("the everyday llama.cpp lane leaves out the cases with the largest models") {
+    val everyday = "llama_cpp and not external_service and not resource_intensive"
+
+    val translator = new com.johnsnowlabs.nlp.annotators.seq2seq.DocumentTranslatorTestSpec
+    assert(TaxonomyRunner.select(translator, "llama_cpp and resource_intensive").toSet ==
+      translator.testNames)
+    assert(TaxonomyRunner.select(translator, everyday, allowEmpty = true).isEmpty)
+
+    val extractor = new com.johnsnowlabs.nlp.annotators.ner.dl.LLMEntityExtractorTestSpec
+    assert(
+      TaxonomyRunner.select(extractor, "llama_cpp and resource_intensive") ==
+        Vector("should extract entities"))
+    assert(TaxonomyRunner.select(extractor, everyday, allowEmpty = true).isEmpty)
+
+    val reranker = new com.johnsnowlabs.nlp.annotators.seq2seq.AutoGGUFRerankerTest
+    assert(
+      TaxonomyRunner.select(reranker, everyday) == TaxonomyRunner.select(reranker, "llama_cpp"))
+  }
+
   test("python-style lowercase expressions select the same IDs") {
     assert(selected("tensorflow and embeddings and not resource_intensive") ==
       Set("light embeddings control"))

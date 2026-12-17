@@ -30,6 +30,7 @@ class LLMEntityExtractorTestSpec(unittest.TestCase):
     @pytest.mark.llama_cpp
     @pytest.mark.extraction
     @pytest.mark.text
+    @pytest.mark.resource_intensive
     def test_run(self):
 
         document_assembler = DocumentAssembler() \
@@ -87,8 +88,9 @@ class LLMEntityExtractorTestSpec(unittest.TestCase):
         pipeline_model = pipeline.fit(data)
         result = pipeline_model.transform(data)
 
-
-        result.show(truncate=False)
+        entities = [e for row in result.select("entities.result").collect() for e in row[0]]
+        self.assertTrue(entities)
+        self.assertTrue(all(entities))
 
 
 if __name__ == "__main__":

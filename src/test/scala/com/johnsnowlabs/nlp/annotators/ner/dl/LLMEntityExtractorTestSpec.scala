@@ -19,13 +19,13 @@ package com.johnsnowlabs.nlp.annotators.ner.dl
 import com.johnsnowlabs.nlp.{Annotation, AnnotatorType}
 import com.johnsnowlabs.nlp.base.DocumentAssembler
 import com.johnsnowlabs.nlp.util.io.ResourceHelper
-import com.johnsnowlabs.tags.{Extraction, FastTest, LlamaCpp, SlowTest, Text}
+import com.johnsnowlabs.tags.{Extraction, FastTest, LlamaCpp, ResourceIntensiveTest, SlowTest, Text}
 import org.apache.spark.ml.Pipeline
 import org.scalatest.flatspec.AnyFlatSpec
 
 class LLMEntityExtractorTestSpec extends AnyFlatSpec {
 
-  it should "extract entities" taggedAs (SlowTest, LlamaCpp, Extraction, Text) in {
+  it should "extract entities" taggedAs (SlowTest, LlamaCpp, Extraction, Text, ResourceIntensiveTest) in {
     import ResourceHelper.spark.implicits._
 
     val documentAssembler = new DocumentAssembler()
@@ -83,8 +83,8 @@ class LLMEntityExtractorTestSpec extends AnyFlatSpec {
     val pipelineModel = pipeline.fit(data)
     val result = pipelineModel.transform(data)
 
-    assert(result.columns.contains("entities"))
-
-    result.show(truncate = false)
+    val entities = Annotation.collect(result, "entities").flatten
+    assert(entities.nonEmpty)
+    assert(entities.forall(_.result.nonEmpty))
   }
 }

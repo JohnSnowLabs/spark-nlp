@@ -35,6 +35,7 @@ class DocumentTranslatorHtmlTestSpec(unittest.TestCase):
     @pytest.mark.onnx
     @pytest.mark.generation
     @pytest.mark.text
+    @pytest.mark.resource_intensive
     def test_html(self):
         document_translator = (
             DocumentTranslator.pretrained()
@@ -67,6 +68,7 @@ class DocumentTranslatorHtmlTestSpec(unittest.TestCase):
     @pytest.mark.onnx
     @pytest.mark.generation
     @pytest.mark.text
+    @pytest.mark.resource_intensive
     def test_pdf(self):
         document_translator = (
             DocumentTranslator.pretrained()
@@ -99,6 +101,7 @@ class DocumentTranslatorHtmlTestSpec(unittest.TestCase):
     @pytest.mark.onnx
     @pytest.mark.generation
     @pytest.mark.text
+    @pytest.mark.resource_intensive
     def test_txt(self):
         document_translator = (
             DocumentTranslator.pretrained()
@@ -130,6 +133,7 @@ class DocumentTranslatorHtmlTestSpec(unittest.TestCase):
     @pytest.mark.onnx
     @pytest.mark.generation
     @pytest.mark.text
+    @pytest.mark.resource_intensive
     def test_multiple_documents(self):
         document_translator = (
             DocumentTranslator.pretrained()

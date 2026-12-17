@@ -41,6 +41,8 @@ object Vision extends Tag("com.johnsnowlabs.tags.Vision")
 object Audio extends Tag("com.johnsnowlabs.tags.Audio")
 object Mixed extends Tag("com.johnsnowlabs.tags.Mixed")
 object ResourceIntensiveTest extends Tag("com.johnsnowlabs.tags.ResourceIntensiveTest")
+// Needs an account with an outside service (Pinecone, for example) and may write to it.
+object ExternalServiceTest extends Tag("com.johnsnowlabs.tags.ExternalServiceTest")
 
 object TestTaxonomy {
   val tags: Map[String, Tag] = Seq(
@@ -63,7 +65,8 @@ object TestTaxonomy {
     Vision,
     Audio,
     Mixed,
-    ResourceIntensiveTest).map(tag => tag.name.split('.').last -> tag).toMap
+    ResourceIntensiveTest,
+    ExternalServiceTest).map(tag => tag.name.split('.').last -> tag).toMap
 
   /** Accept Scala tag names and the Python marker vocabulary used by teammates. */
   val names: Map[String, Tag] = tags ++ Map(
@@ -86,5 +89,6 @@ object TestTaxonomy {
     "vision" -> Vision,
     "audio" -> Audio,
     "mixed" -> Mixed,
-    "resource_intensive" -> ResourceIntensiveTest)
+    "resource_intensive" -> ResourceIntensiveTest,
+    "external_service" -> ExternalServiceTest)
 }
