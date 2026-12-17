@@ -1,9 +1,11 @@
 package com.johnsnowlabs.tags
 
-import org.scalatest.{Args, Filter, Reporter, Tag}
+import org.scalatest.{Args, DoNotDiscover, Filter, Reporter, Tag}
 import org.scalatest.events.{Event, TestSucceeded}
 import org.scalatest.funsuite.AnyFunSuite
 
+import java.nio.file.Paths
+import java.util.concurrent.TimeUnit
 import scala.collection.mutable.ArrayBuffer
 
 /** Cheap real ScalaTest cases: no Spark session, model or network access. */
@@ -21,6 +23,28 @@ class TaxonomyControlSpec extends AnyFunSuite {
   }
   test("heavy embeddings control", SlowTest, tensorflow, embeddings, text, heavy) {
     executed += "heavy embeddings control"
+  }
+}
+
+/** Leaves a non-daemon thread behind, as llama.cpp does once it has loaded a model. */
+object LingeringThread {
+  def start(): Unit = {
+    val thread = new Thread(() => Thread.sleep(10 * 60 * 1000L))
+    thread.setDaemon(false)
+    thread.start()
+  }
+}
+
+@DoNotDiscover
+class TaxonomyLingeringPassSpec extends AnyFunSuite {
+  test("lingering pass", FastTest) { LingeringThread.start() }
+}
+
+@DoNotDiscover
+class TaxonomyLingeringFailSpec extends AnyFunSuite {
+  test("lingering fail", FastTest) {
+    LingeringThread.start()
+    fail("expected witness failure")
   }
 }
 
@@ -102,6 +126,30 @@ class TaxonomySelectionSpec extends AnyFunSuite {
     assert(status.succeeds())
     assert(suite.executed.toSet == Set(
       "untagged control", "fast control", "light embeddings control"))
+  }
+
+  test("the runner's JVM exits after its suite even when a non-daemon thread is left behind") {
+    def runner(suite: String): Process =
+      new ProcessBuilder(
+        Paths.get(System.getProperty("java.home"), "bin", "java").toString,
+        "-cp",
+        System.getProperty("java.class.path"),
+        "com.johnsnowlabs.tags.TaxonomyRunner",
+        suite,
+        "FastTest")
+        .redirectErrorStream(true)
+        .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+        .start()
+    Seq(classOf[TaxonomyLingeringPassSpec] -> 0, classOf[TaxonomyLingeringFailSpec] -> 1)
+      .foreach { case (suite, code) =>
+        val process = runner(suite.getName)
+        val exited = process.waitFor(30, TimeUnit.SECONDS)
+        if (!exited) process.destroyForcibly()
+        assert(
+          exited,
+          s"${suite.getSimpleName}: the runner's JVM was still up 30 s after its suite")
+        assert(process.exitValue() == code, s"${suite.getSimpleName}: exit code")
+      }
   }
 
   test("selected failures and cancellations cannot report success") {

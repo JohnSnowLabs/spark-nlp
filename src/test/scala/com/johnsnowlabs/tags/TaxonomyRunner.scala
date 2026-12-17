@@ -134,7 +134,21 @@ object TaxonomyRunner {
     }
   }
 
+  // Exit explicitly: a forked JVM stays up while any non-daemon thread lives, and llama.cpp leaves one behind.
   def main(args: Array[String]): Unit = {
+    val code =
+      try {
+        run(args)
+        0
+      } catch {
+        case e: Throwable =>
+          e.printStackTrace()
+          1
+      }
+    sys.exit(code)
+  }
+
+  private def run(args: Array[String]): Unit = {
     require(args.length >= 2,
       "Usage: taxonomyTest <fully.qualified.Suite> \"Boolean expression\" [--discover] [--allow-empty]")
     val suiteName = args(0)
