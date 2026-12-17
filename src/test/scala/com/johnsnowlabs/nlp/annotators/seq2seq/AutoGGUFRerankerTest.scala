@@ -4,7 +4,7 @@ import com.johnsnowlabs.nlp.Annotation
 import com.johnsnowlabs.nlp.base.DocumentAssembler
 import com.johnsnowlabs.nlp.finisher.GGUFRankingFinisher
 import com.johnsnowlabs.nlp.util.io.ResourceHelper
-import com.johnsnowlabs.tags.SlowTest
+import com.johnsnowlabs.tags.{LlamaCpp, Ranking, SlowTest, Text}
 import com.johnsnowlabs.util.TestUtils.measureRAMChange
 import org.apache.spark.ml.Pipeline
 import org.apache.spark.sql.{DataFrame, Dataset, Row}
@@ -56,7 +56,7 @@ class AutoGGUFRerankerTest extends AnyFlatSpec {
       })
   }
 
-  it should "create batch completions" taggedAs SlowTest in {
+  it should "create batch completions" taggedAs (SlowTest, LlamaCpp, Ranking, Text) in {
     val pipeline = new Pipeline().setStages(Array(documentAssembler, model))
     val result = pipeline.fit(data).transform(data)
     assertAnnotationsNonEmpty(result)
@@ -101,7 +101,7 @@ class AutoGGUFRerankerTest extends AnyFlatSpec {
     assert(metadataMap.nonEmpty)
   }
 
-  it should "be able to also load pretrained AutoGGUFReranker" taggedAs SlowTest in {
+  it should "be able to also load pretrained AutoGGUFReranker" taggedAs (SlowTest, LlamaCpp, Ranking, Text) in {
     val model = AutoGGUFReranker
       .pretrained()
       .setInputCols("document")
@@ -127,7 +127,7 @@ class AutoGGUFRerankerTest extends AnyFlatSpec {
     }
   }
 
-  it should "be able to finisher the reranked documents" taggedAs SlowTest in {
+  it should "be able to finisher the reranked documents" taggedAs (SlowTest, LlamaCpp, Ranking, Text) in {
     model.setQuery(query)
     val pipeline = new Pipeline().setStages(Array(documentAssembler, model, finisher))
     val result = pipeline.fit(data).transform(data)
@@ -136,7 +136,7 @@ class AutoGGUFRerankerTest extends AnyFlatSpec {
     result.select("ranked_documents").show(truncate = false)
   }
 
-  it should "load models with deprecated parameters" taggedAs SlowTest in {
+  it should "load models with deprecated parameters" taggedAs (SlowTest, LlamaCpp) in {
     // testing only, should be able to load
     AutoGGUFReranker.pretrained("Nomic_Embed_Text_v1.5.Q8_0.gguf")
   }
