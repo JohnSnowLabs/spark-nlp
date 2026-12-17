@@ -27,6 +27,9 @@ class LLMEntityExtractorTestSpec(unittest.TestCase):
     def setUp(self):
         self.spark = SparkContextForTest.spark
 
+    @pytest.mark.llama_cpp
+    @pytest.mark.extraction
+    @pytest.mark.text
     def test_run(self):
 
         document_assembler = DocumentAssembler() \
