@@ -19,7 +19,7 @@ import com.johnsnowlabs.nlp.annotators.SparkSessionTest
 import com.johnsnowlabs.nlp.annotators.cv.{Qwen2VLTransformer, SmolVLMTransformer}
 import com.johnsnowlabs.nlp.annotators.seq2seq.AutoGGUFVisionModel
 import com.johnsnowlabs.nlp.{AnnotationImage, AnnotatorType, AssertAnnotations}
-import com.johnsnowlabs.tags.{FastTest, Ingestion, Mixed, OpenVINO, SlowTest}
+import com.johnsnowlabs.tags.{FastTest, Ingestion, Mixed, OpenVINO, ResourceIntensiveTest, SlowTest}
 import org.apache.spark.ml.Pipeline
 import org.apache.spark.sql.functions.{col, explode}
 import org.scalatest.flatspec.AnyFlatSpec
@@ -368,7 +368,7 @@ class Reader2ImageTest extends AnyFlatSpec with SparkSessionTest {
     }
   }
 
-  it should "read a directory of mixed files and integrate with VLM models" taggedAs (SlowTest, OpenVINO, Ingestion, Mixed) in {
+  it should "read a directory of mixed files and integrate with VLM models" taggedAs (SlowTest, OpenVINO, Ingestion, Mixed, ResourceIntensiveTest) in {
     // This pipeline requires 29GB of RAM to run
     val reader2Image = new Reader2Image()
       .setContentPath(filesDirectory)

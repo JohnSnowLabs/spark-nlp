@@ -152,4 +152,21 @@ class TaxonomySelectionSpec extends AnyFunSuite {
       "onnx and embeddings and text and not resource_intensive") == names)
     assert(suite.testNames.size == 4)
   }
+
+  test("the everyday OpenVINO lane leaves out the Pinecone write and the 29 GB reader case") {
+    val everyday = "openvino and not external_service and not resource_intensive"
+
+    val vectorDb = new com.johnsnowlabs.ml.ai.VectorDBConnectorMultimodalTest
+    val upsert =
+      "VectorDBConnector in image mode should index image embeddings from E5VEmbeddings end-to-end"
+    assert(TaxonomyRunner.select(vectorDb, "openvino and external_service") == Vector(upsert))
+    assert(TaxonomyRunner.select(vectorDb, everyday, allowEmpty = true).isEmpty)
+
+    val reader = new com.johnsnowlabs.reader.Reader2ImageTest
+    val directory =
+      "Reader2Image should read a directory of mixed files and integrate with VLM models"
+    assert(TaxonomyRunner.select(reader, "openvino and resource_intensive") == Vector(directory))
+    assert(TaxonomyRunner.select(reader, everyday).toSet ==
+      TaxonomyRunner.select(reader, "openvino").toSet - directory)
+  }
 }
