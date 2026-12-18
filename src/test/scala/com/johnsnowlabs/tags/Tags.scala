@@ -40,6 +40,9 @@ object Text extends Tag("com.johnsnowlabs.tags.Text")
 object Vision extends Tag("com.johnsnowlabs.tags.Vision")
 object Audio extends Tag("com.johnsnowlabs.tags.Audio")
 object Mixed extends Tag("com.johnsnowlabs.tags.Mixed")
+// Doesn't fit a 2-CPU, 12.7 GB runner with the 4 GB Scala test heap even when it runs alone in a fresh JVM: it runs out
+// of memory or takes more than 30 minutes. Cases that only run out of memory together in one suite don't count. The
+// same test in the other language gets the tag too.
 object ResourceIntensiveTest extends Tag("com.johnsnowlabs.tags.ResourceIntensiveTest")
 // Needs an account with an outside service (Pinecone, for example) and may write to it.
 object ExternalServiceTest extends Tag("com.johnsnowlabs.tags.ExternalServiceTest")
