@@ -1,5 +1,6 @@
 package com.johnsnowlabs.tags
 
+import org.apache.spark.sql.SparkSession
 import org.scalatest.{Args, Filter, Reporter, Tag}
 import org.scalatest.events.{Event, TestSucceeded}
 import org.scalatest.funsuite.AnyFunSuite
@@ -28,6 +29,12 @@ class TaxonomySelectionSpec extends AnyFunSuite {
   private val silent = new Reporter { override def apply(event: Event): Unit = () }
   private def selected(expression: String): Set[String] =
     TaxonomyRunner.select(new TaxonomyControlSpec, expression).toSet
+
+  test("building a suite to select from it starts no Spark session") {
+    assume(SparkSession.getDefaultSession.isEmpty, "Spark was already started in this JVM")
+    new com.johnsnowlabs.ml.ai.VectorDBConnectorTest
+    assert(SparkSession.getDefaultSession.isEmpty)
+  }
 
   test("discover real testNames and tags without requiring taxonomy on every case") {
     val suite = new TaxonomyControlSpec

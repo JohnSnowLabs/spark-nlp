@@ -27,7 +27,7 @@ import org.scalatest.flatspec.AnyFlatSpec
 
 class VectorDBConnectorTest extends AnyFlatSpec {
 
-  private val spark = SparkSession
+  private lazy val spark: SparkSession = SparkSession
     .builder()
     .appName("VectorDBConnectorTest")
     .master("local[*]")
@@ -37,13 +37,11 @@ class VectorDBConnectorTest extends AnyFlatSpec {
     .config("spark.serializer", "org.apache.spark.serializer.KryoSerializer")
     .getOrCreate()
 
-  import spark.implicits._
-
-  private val documentAssembler = new DocumentAssembler()
+  private lazy val documentAssembler = new DocumentAssembler()
     .setInputCol("text")
     .setOutputCol("document")
 
-  val tokenizer = new Tokenizer()
+  lazy val tokenizer: Tokenizer = new Tokenizer()
     .setInputCols(Array("document"))
     .setOutputCol("token")
 
@@ -52,12 +50,14 @@ class VectorDBConnectorTest extends AnyFlatSpec {
     .setInputCols("document", "token")
     .setOutputCol("word_embeddings")
 
-  private val sentenceEmbeddings = new SentenceEmbeddings()
+  private lazy val sentenceEmbeddings = new SentenceEmbeddings()
     .setInputCols("document", "word_embeddings")
     .setOutputCol("sentence_embeddings")
     .setPoolingStrategy("AVERAGE")
 
   "VectorDBConnector with Pinecone" should "store embeddings with metadata" taggedAs (SlowTest, TensorFlow, Embeddings, Text, ExternalServiceTest) in {
+    import spark.implicits._
+
     val testData = Seq(
       ("test1", "Apache Spark is a unified analytics engine", "technology"),
       ("test2", "Natural language processing enables AI understanding", "ai"),
@@ -84,6 +84,8 @@ class VectorDBConnectorTest extends AnyFlatSpec {
   }
 
   it should "handle large batch sizes correctly" taggedAs (SlowTest, TensorFlow, Embeddings, Text, ExternalServiceTest) in {
+    import spark.implicits._
+
     val largeData = (1 to 150)
       .map { i =>
         (s"batch_test_$i", s"Test document number $i with content", s"category_${i % 5}")
@@ -112,6 +114,8 @@ class VectorDBConnectorTest extends AnyFlatSpec {
   }
 
   it should "work without metadata columns" taggedAs (SlowTest, TensorFlow, Embeddings, Text, ExternalServiceTest) in {
+    import spark.implicits._
+
     val testData = Seq(
       ("no_meta_1", "First document without metadata"),
       ("no_meta_2", "Second document without metadata"))
@@ -135,6 +139,8 @@ class VectorDBConnectorTest extends AnyFlatSpec {
   }
 
   it should "generate UUIDs when no ID column specified" taggedAs (SlowTest, TensorFlow, Embeddings, Text, ExternalServiceTest) in {
+    import spark.implicits._
+
     val testData = Seq("Document without explicit ID column", "Another document for UUID test")
       .toDF("text")
 
@@ -155,6 +161,8 @@ class VectorDBConnectorTest extends AnyFlatSpec {
   }
 
   it should "handle different namespaces correctly" taggedAs (SlowTest, TensorFlow, Embeddings, Text, ExternalServiceTest) in {
+    import spark.implicits._
+
     val testData1 = Seq(("ns1_doc1", "Data for namespace 1")).toDF("id", "text")
     val testData2 = Seq(("ns2_doc1", "Data for namespace 2")).toDF("id", "text")
 
@@ -190,6 +198,8 @@ class VectorDBConnectorTest extends AnyFlatSpec {
   }
 
   it should "properly escape special characters in metadata" taggedAs (SlowTest, TensorFlow, Embeddings, Text, ExternalServiceTest) in {
+    import spark.implicits._
+
     val testData = Seq(
       ("escape_test_1", "Text with \"quotes\"", "category with spaces"),
       ("escape_test_2", "Text with\nnewlines\tand\ttabs", "special/chars\\here"))
@@ -214,6 +224,8 @@ class VectorDBConnectorTest extends AnyFlatSpec {
   }
 
   it should "process multiple metadata columns correctly" taggedAs (SlowTest, TensorFlow, Embeddings, Text, ExternalServiceTest) in {
+    import spark.implicits._
+
     val testData = Seq(
       ("multi_meta_1", "Document one", "tech", "2024-01-15", "author1", "published"),
       ("multi_meta_2", "Document two", "ai", "2024-01-16", "author2", "draft"))
