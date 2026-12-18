@@ -39,6 +39,7 @@ class E5VEmbeddingsTestSpec(unittest.TestCase):
     @pytest.mark.openvino
     @pytest.mark.embeddings
     @pytest.mark.mixed
+    @pytest.mark.resource_intensive
     def test_image_and_text_embedding(self):
         # Simulate image+text embedding (requires actual image files for full test)
         image_folder = os.environ.get("E5V_IMAGE_TEST_FOLDER", self.images_path)

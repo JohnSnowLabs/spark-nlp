@@ -58,6 +58,7 @@ class InternVLForMultiModalTest(InternVLForMultiModalTestSetup, unittest.TestCas
     @pytest.mark.openvino
     @pytest.mark.generation
     @pytest.mark.mixed
+    @pytest.mark.resource_intensive
     def runTest(self):
         result = self.model.transform(self.test_df).collect()
 

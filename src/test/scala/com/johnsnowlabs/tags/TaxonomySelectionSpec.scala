@@ -173,5 +173,15 @@ class TaxonomySelectionSpec extends AnyFunSuite {
     val embed = "E5V Embeddings should correctly embed sentences"
     assert(TaxonomyRunner.select(e5v, "openvino and resource_intensive") == Vector(embed))
     assert(TaxonomyRunner.select(e5v, everyday, allowEmpty = true).isEmpty)
+
+    val smolVlm = new com.johnsnowlabs.nlp.annotators.cv.SmolVLMTransformerTestSpec
+    assert(TaxonomyRunner.select(smolVlm, "openvino and resource_intensive") ==
+      Vector("SmolVLMTransformer should answer a question for a given image"))
+    assert(TaxonomyRunner.select(smolVlm, everyday, allowEmpty = true).isEmpty)
+
+    val internVl = new com.johnsnowlabs.nlp.annotators.cv.InternVLForMultiModalTestSpec
+    assert(TaxonomyRunner.select(internVl, "openvino and resource_intensive") ==
+      Vector("InternVLForMultiModal should answer a question for a given image"))
+    assert(TaxonomyRunner.select(internVl, everyday, allowEmpty = true).isEmpty)
   }
 }
