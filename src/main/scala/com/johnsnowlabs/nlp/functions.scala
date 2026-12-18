@@ -59,7 +59,10 @@ object functions {
   }
 
   private def outputDataType[T: TypeTag]: DataType = {
-    val tpe = typeOf[T]
+    val tpe = typeOf[T] match {
+      case option if option <:< typeOf[Option[Any]] => option.typeArgs.head
+      case other => other
+    }
     if (tpe <:< typeOf[Seq[Annotation]] || tpe <:< typeOf[Array[Annotation]]) {
       Annotation.arrayType
     } else {
@@ -67,23 +70,19 @@ object functions {
     }
   }
 
-  private def normalizeOutput(value: Any, dataType: DataType): Any = {
-    if (dataType == Annotation.arrayType) {
-      value match {
-        case annotations: scala.collection.Seq[_] =>
-          AnnotationRowUtils
-            .annotationsToRows(annotations.asInstanceOf[scala.collection.Seq[Annotation]])
-            .toVector
-        case annotations: Array[_] =>
-          AnnotationRowUtils
-            .annotationsToRows(annotations.toSeq.asInstanceOf[scala.collection.Seq[Annotation]])
-            .toVector
-        case null => scala.collection.Seq.empty[Row]
-        case other => other
-      }
-    } else {
-      value
-    }
+  private def normalizeOutput(value: Any, dataType: DataType): Any = value match {
+    case Some(v) => normalizeOutput(v, dataType)
+    case None => normalizeOutput(null, dataType)
+    case annotations: scala.collection.Seq[_] if dataType == Annotation.arrayType =>
+      AnnotationRowUtils
+        .annotationsToRows(annotations.asInstanceOf[scala.collection.Seq[Annotation]])
+        .toVector
+    case annotations: Array[_] if dataType == Annotation.arrayType =>
+      AnnotationRowUtils
+        .annotationsToRows(annotations.toSeq.asInstanceOf[scala.collection.Seq[Annotation]])
+        .toVector
+    case null if dataType == Annotation.arrayType => scala.collection.Seq.empty[Row]
+    case other => other
   }
 
   private def outputSchemaWithReplacement(
