@@ -209,13 +209,13 @@ private[johnsnowlabs] class CamemBertClassification(
   /** The TensorFlow graph's int64 inputs. Most models take int32, but some exports take int64
     * (e.g. camembert_base_sequence_classifier_allocine), and each input has its own type.
     */
-  private lazy val tfLongInputs: Set[String] = GraphDef
+  private[ai] lazy val tfLongInputs: Set[String] = GraphDef
     .parseFrom(tensorflowWrapper.get.graph)
     .getNodeList
     .asScala
     .filter(node =>
       node.getOp.startsWith("Placeholder") &&
-        node.getAttrOrThrow("dtype").getType == DataType.DT_INT64)
+        Option(node.getAttrMap.get("dtype")).exists(_.getType == DataType.DT_INT64))
     .map(_.getName)
     .toSet
 

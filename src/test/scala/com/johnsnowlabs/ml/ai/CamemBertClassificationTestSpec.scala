@@ -27,6 +27,7 @@ import org.tensorflow.Graph
 import org.tensorflow.ndarray.Shape
 import org.tensorflow.op.Ops
 import org.tensorflow.op.core.Placeholder
+import org.tensorflow.proto.framework.NodeDef
 import org.tensorflow.types.family.TNumber
 import org.tensorflow.types.{TFloat32, TInt32, TInt64, TString}
 
@@ -104,4 +105,28 @@ class CamemBertClassificationTestSpec extends AnyFlatSpec {
 
         assert(scores.map(_.toSeq).toSeq == logits.map(model.calculateSoftmax(_).toSeq))
       }
+
+  it should "skip a placeholder node that has no dtype" taggedAs FastTest in {
+    val graph = new Graph()
+    val tf = Ops.create(graph)
+    tf.withName("input_ids").placeholder(int64, Placeholder.shape(Shape.of(-1, -1)))
+    val graphDef = graph.toGraphDef.toBuilder
+      .addNode(NodeDef.newBuilder().setName("untyped").setOp("PlaceholderWithDefault"))
+      .build()
+    graph.close()
+
+    val model = new CamemBertClassification(
+      Some(
+        new TensorflowWrapper(
+          Variables(Array(Array.empty[Byte]), Array.empty[Byte]),
+          graphDef.toByteArray)),
+      None,
+      None,
+      new SentencePieceWrapper(
+        sentencePieceModel("<unk>" -> 2, "<s>" -> 3, "</s>" -> 3, "a" -> 1)),
+      tags = Map("negative" -> 0),
+      signatures = None)
+
+    assert(model.tfLongInputs == Set("input_ids"))
+  }
 }
