@@ -19,7 +19,14 @@ package com.johnsnowlabs.nlp.annotators.ner.dl
 import com.johnsnowlabs.nlp.{Annotation, AnnotatorType}
 import com.johnsnowlabs.nlp.base.DocumentAssembler
 import com.johnsnowlabs.nlp.util.io.ResourceHelper
-import com.johnsnowlabs.tags.{Extraction, FastTest, LlamaCpp, ResourceIntensiveTest, SlowTest, Text}
+import com.johnsnowlabs.tags.{
+  Extraction,
+  FastTest,
+  LlamaCpp,
+  ResourceIntensiveTest,
+  SlowTest,
+  Text
+}
 import org.apache.spark.ml.Pipeline
 import org.scalatest.flatspec.AnyFlatSpec
 
