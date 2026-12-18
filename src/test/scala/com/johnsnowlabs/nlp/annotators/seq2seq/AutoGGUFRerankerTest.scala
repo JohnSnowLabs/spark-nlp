@@ -12,8 +12,6 @@ import org.scalatest.flatspec.AnyFlatSpec
 
 class AutoGGUFRerankerTest extends AnyFlatSpec {
 
-  import ResourceHelper.spark.implicits._
-
   behavior of "AutoGGUFRerankerTest"
 
   lazy val documentAssembler: DocumentAssembler = new DocumentAssembler()
@@ -29,13 +27,16 @@ class AutoGGUFRerankerTest extends AnyFlatSpec {
     .setBatchSize(4)
     .setQuery(query)
 
-  lazy val data: Dataset[Row] = Seq(
-    "A man is eating food.",
-    "A man is eating a piece of bread.",
-    "一个中国男人在吃面条",
-    "The girl is carrying a baby.",
-    "A man is riding a horse.",
-    "A young girl is playing violin.").toDF("text").repartition(1)
+  lazy val data: Dataset[Row] = {
+    import ResourceHelper.spark.implicits._
+    Seq(
+      "A man is eating food.",
+      "A man is eating a piece of bread.",
+      "一个中国男人在吃面条",
+      "The girl is carrying a baby.",
+      "A man is riding a horse.",
+      "A young girl is playing violin.").toDF("text").repartition(1)
+  }
 
   lazy val finisher: GGUFRankingFinisher = new GGUFRankingFinisher()
     .setInputCols("reranked_documents")
@@ -63,6 +64,7 @@ class AutoGGUFRerankerTest extends AnyFlatSpec {
   }
 
   it should "be serializable" taggedAs SlowTest in {
+    import ResourceHelper.spark.implicits._
     lazy val data: Dataset[Row] = Seq(
       "A man is eating food.",
       "A man is eating a piece of bread.",

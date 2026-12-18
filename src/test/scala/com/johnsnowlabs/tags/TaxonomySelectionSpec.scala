@@ -1,5 +1,6 @@
 package com.johnsnowlabs.tags
 
+import org.apache.spark.sql.SparkSession
 import org.scalatest.{Args, DoNotDiscover, Filter, Reporter, Tag}
 import org.scalatest.events.{Event, TestSucceeded}
 import org.scalatest.funsuite.AnyFunSuite
@@ -52,6 +53,18 @@ class TaxonomySelectionSpec extends AnyFunSuite {
   private val silent = new Reporter { override def apply(event: Event): Unit = () }
   private def selected(expression: String): Set[String] =
     TaxonomyRunner.select(new TaxonomyControlSpec, expression).toSet
+
+  test("building the llama.cpp suites starts no Spark session") {
+    assume(SparkSession.getDefaultSession.isEmpty, "Spark was already started in this JVM")
+    new com.johnsnowlabs.nlp.annotators.seq2seq.DocumentTranslatorTestSpec
+    assert(SparkSession.getDefaultSession.isEmpty, "DocumentTranslatorTestSpec started Spark")
+    new com.johnsnowlabs.nlp.annotators.ner.dl.LLMEntityExtractorTestSpec
+    assert(SparkSession.getDefaultSession.isEmpty, "LLMEntityExtractorTestSpec started Spark")
+    new com.johnsnowlabs.nlp.annotators.seq2seq.AutoGGUFRerankerTest
+    assert(SparkSession.getDefaultSession.isEmpty, "AutoGGUFRerankerTest started Spark")
+    new com.johnsnowlabs.nlp.embeddings.AlbertEmbeddingsTestSpec
+    assert(SparkSession.getDefaultSession.isEmpty, "AlbertEmbeddingsTestSpec started Spark")
+  }
 
   test("discover real testNames and tags without requiring taxonomy on every case") {
     val suite = new TaxonomyControlSpec
