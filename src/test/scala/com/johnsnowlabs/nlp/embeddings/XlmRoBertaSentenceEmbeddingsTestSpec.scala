@@ -21,7 +21,7 @@ import com.johnsnowlabs.nlp.annotators.sbd.pragmatic.SentenceDetector
 import com.johnsnowlabs.nlp.base.DocumentAssembler
 import com.johnsnowlabs.nlp.training.CoNLL
 import com.johnsnowlabs.nlp.util.io.ResourceHelper
-import com.johnsnowlabs.tags.SlowTest
+import com.johnsnowlabs.tags.{Embeddings, SlowTest, TensorFlow, Text}
 import com.johnsnowlabs.util.Benchmark
 import org.apache.spark.ml.{Pipeline, PipelineModel}
 import org.apache.spark.sql.catalyst.expressions.GenericRowWithSchema
@@ -32,7 +32,7 @@ import scala.collection.mutable
 
 class XlmRoBertaSentenceEmbeddingsTestSpec extends AnyFlatSpec {
 
-  "XlmRoBertaSentenceEmbeddings" should "produce consistent embeddings" taggedAs SlowTest in {
+  "XlmRoBertaSentenceEmbeddings" should "produce consistent embeddings" taggedAs (SlowTest, TensorFlow, Embeddings, Text) in {
 
     val testData = ResourceHelper.spark
       .createDataFrame(
@@ -92,7 +92,7 @@ class XlmRoBertaSentenceEmbeddingsTestSpec extends AnyFlatSpec {
     model2.transform(testData).select("id", "sentence_embeddings").show()
   }
 
-  "XlmRoBertaSentenceEmbeddings" should "correctly work with empty tokens" taggedAs SlowTest in {
+  "XlmRoBertaSentenceEmbeddings" should "correctly work with empty tokens" taggedAs (SlowTest, TensorFlow, Embeddings, Text) in {
 
     val testData = ResourceHelper.spark
       .createDataFrame(

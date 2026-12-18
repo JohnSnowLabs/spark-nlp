@@ -23,6 +23,7 @@ from test.util import SparkContextForTest
 
 
 @pytest.mark.slow
+@pytest.mark.tensorflow
 class LongformerForTokenClassificationTestSpec(unittest.TestCase, HasMaxSentenceLengthTests):
     valid_max_length = 4096
 
@@ -34,6 +35,8 @@ class LongformerForTokenClassificationTestSpec(unittest.TestCase, HasMaxSentence
             .setInputCols(["document", "token"]) \
             .setOutputCol("ner")
 
+    @pytest.mark.extraction
+    @pytest.mark.text
     def test_run(self):
         document_assembler = DocumentAssembler() \
             .setInputCol("text") \

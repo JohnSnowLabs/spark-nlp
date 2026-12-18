@@ -27,6 +27,10 @@ class XlmRoBertaForZeroShotClassificationTestSpec(unittest.TestCase):
         self.inputDataset = self.spark.createDataFrame([[self.text]]) \
             .toDF("text")
 
+    @pytest.mark.tensorflow
+    @pytest.mark.classification
+    @pytest.mark.text
+    @pytest.mark.resource_intensive
     def runTest(self):
         document_assembler = DocumentAssembler() \
             .setInputCol("text") \

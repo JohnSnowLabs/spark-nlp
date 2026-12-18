@@ -16,11 +16,13 @@ import unittest
 import pytest
 
 from sparknlp.annotator import *
+from test.util import SparkContextForTest
 
 
 @pytest.mark.slow
 class GetClassesTestSpec(unittest.TestCase):
 
+    @pytest.mark.tensorflow
     def runTest(self):
         print(AlbertForTokenClassification.pretrained().getClasses())
         print(XlnetForTokenClassification.pretrained().getClasses())

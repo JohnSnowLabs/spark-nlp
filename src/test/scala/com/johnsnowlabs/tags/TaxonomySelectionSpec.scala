@@ -1,5 +1,6 @@
 package com.johnsnowlabs.tags
 
+import org.apache.spark.sql.SparkSession
 import org.scalatest.{Args, Filter, Reporter, Tag}
 import org.scalatest.events.{Event, TestSucceeded}
 import org.scalatest.funsuite.AnyFunSuite
@@ -28,6 +29,12 @@ class TaxonomySelectionSpec extends AnyFunSuite {
   private val silent = new Reporter { override def apply(event: Event): Unit = () }
   private def selected(expression: String): Set[String] =
     TaxonomyRunner.select(new TaxonomyControlSpec, expression).toSet
+
+  test("building a suite to select from it starts no Spark session") {
+    assume(SparkSession.getDefaultSession.isEmpty, "Spark was already started in this JVM")
+    new com.johnsnowlabs.ml.ai.VectorDBConnectorTest
+    assert(SparkSession.getDefaultSession.isEmpty)
+  }
 
   test("discover real testNames and tags without requiring taxonomy on every case") {
     val suite = new TaxonomyControlSpec
@@ -134,6 +141,30 @@ class TaxonomySelectionSpec extends AnyFunSuite {
       Set("light embeddings control"))
     assert(selected("TensorFlow AND Embeddings AND NOT ResourceIntensiveTest") ==
       Set("light embeddings control"))
+  }
+
+  test("the everyday TensorFlow lane leaves out the Pinecone writes and the memory-heavy cases") {
+    val everyday = "tensorflow and not external_service and not resource_intensive"
+
+    val vectorDb = new com.johnsnowlabs.ml.ai.VectorDBConnectorTest
+    assert(TaxonomyRunner.select(vectorDb, "tensorflow and external_service").toSet ==
+      vectorDb.testNames)
+    assert(TaxonomyRunner.select(vectorDb, everyday, allowEmpty = true).isEmpty)
+
+    val zeroShot =
+      new com.johnsnowlabs.nlp.annotators.classifier.dl.XlmRoBertaForZeroShotClassificationTestSpec
+    assert(
+      TaxonomyRunner.select(zeroShot, "tensorflow and resource_intensive") == Vector(
+        "XlmRoBertaForZeroShotClassification should correctly load custom model with extracted signatures"))
+    assert(TaxonomyRunner.select(zeroShot, everyday, allowEmpty = true).isEmpty)
+
+    val marian = new com.johnsnowlabs.nlp.annotators.seq2seq.MarianTransformerTestSpec
+    assert(
+      TaxonomyRunner.select(marian, "tensorflow and resource_intensive") ==
+        Vector("MarianTransformer should correctly load pretrained model"))
+    assert(
+      TaxonomyRunner.select(marian, everyday) ==
+        Vector("MarianTransformer should ignore bad token ids"))
   }
 
   test("ALBERT classifies its two ONNX cases and is not resource-intensive") {

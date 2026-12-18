@@ -25,6 +25,9 @@ class BartTransformerQATestSpec(unittest.TestCase):
     def setUp(self):
         self.spark = SparkContextForTest.spark
 
+    @pytest.mark.tensorflow
+    @pytest.mark.generation
+    @pytest.mark.text
     def runTest(self):
         data = self.spark.createDataFrame([
             [1, """PG&E stated it scheduled the blackouts in response to forecasts for high winds
@@ -51,6 +54,9 @@ class BartTransformerMaxLengthTestSpec(unittest.TestCase):
     def setUp(self):
         self.spark = SparkContextForTest.spark
 
+    @pytest.mark.tensorflow
+    @pytest.mark.generation
+    @pytest.mark.text
     def runTest(self):
         data = self.spark.createDataFrame([
             [1, """
@@ -127,6 +133,9 @@ class BartTransformerSummaryTestSpec(unittest.TestCase):
     def setUp(self):
         self.spark = SparkContextForTest.spark
 
+    @pytest.mark.tensorflow
+    @pytest.mark.generation
+    @pytest.mark.text
     def runTest(self):
         data = self.spark.createDataFrame([
             [1, """
@@ -169,6 +178,9 @@ class BartTransformerSummaryWithRepetitionPenaltyTestSpec(unittest.TestCase):
     def setUp(self):
         self.spark = SparkContextForTest.spark
 
+    @pytest.mark.tensorflow
+    @pytest.mark.generation
+    @pytest.mark.text
     def runTest(self):
         data = self.spark.createDataFrame([
             [1, """Preheat the oven to 220°C/ fan200°C/gas 7. Trim the lamb fillet of fat and cut into slices the thickness
@@ -206,6 +218,9 @@ class BartTransformerSummaryWithSamplingAndDeactivatedTopKTestSpec(unittest.Test
     def setUp(self):
         self.spark = SparkContextForTest.spark
 
+    @pytest.mark.tensorflow
+    @pytest.mark.generation
+    @pytest.mark.text
     def runTest(self):
         data = self.spark.createDataFrame([
             [1, """Preheat the oven to 220°C/ fan200°C/gas 7. Trim the lamb fillet of fat and cut into slices the thickness
@@ -244,6 +259,9 @@ class BartTransformerSummaryWithSamplingAndTemperatureTestSpec(unittest.TestCase
     def setUp(self):
         self.spark = SparkContextForTest.spark
 
+    @pytest.mark.tensorflow
+    @pytest.mark.generation
+    @pytest.mark.text
     def runTest(self):
         data = self.spark.createDataFrame([
             [1, """Preheat the oven to 220°C/ fan200°C/gas 7. Trim the lamb fillet of fat and cut into slices the thickness
@@ -283,6 +301,9 @@ class BartTransformerSummaryWithSamplingAndTopPTestSpec(unittest.TestCase):
     def setUp(self):
         self.spark = SparkContextForTest.spark
 
+    @pytest.mark.tensorflow
+    @pytest.mark.generation
+    @pytest.mark.text
     def runTest(self):
         data = self.spark.createDataFrame([
             [1, """Preheat the oven to 220°C/ fan200°C/gas 7. Trim the lamb fillet of fat and cut into slices the thickness
@@ -322,6 +343,9 @@ class BartTransformerSummaryWithSamplingTestSpec(unittest.TestCase):
     def setUp(self):
         self.spark = SparkContextForTest.spark
 
+    @pytest.mark.tensorflow
+    @pytest.mark.generation
+    @pytest.mark.text
     def runTest(self):
         data = self.spark.createDataFrame([
             [1, """Preheat the oven to 220°C/ fan200°C/gas 7. Trim the lamb fillet of fat and cut into slices the thickness

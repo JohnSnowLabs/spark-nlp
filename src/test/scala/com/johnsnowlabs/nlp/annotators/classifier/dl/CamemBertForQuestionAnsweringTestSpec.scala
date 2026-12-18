@@ -18,7 +18,7 @@ package com.johnsnowlabs.nlp.annotators.classifier.dl
 
 import com.johnsnowlabs.nlp.base._
 import com.johnsnowlabs.nlp.util.io.ResourceHelper
-import com.johnsnowlabs.tags.SlowTest
+import com.johnsnowlabs.tags.{Extraction, SlowTest, TensorFlow, Text}
 import com.johnsnowlabs.util.Benchmark
 import org.apache.spark.ml.{Pipeline, PipelineModel}
 import org.scalatest.flatspec.AnyFlatSpec
@@ -27,7 +27,7 @@ class CamemBertForQuestionAnsweringTestSpec extends AnyFlatSpec {
 
   import ResourceHelper.spark.implicits._
 
-  "CamemBertForQuestionAnswering" should "correctly load custom model with extracted signatures" taggedAs SlowTest in {
+  "CamemBertForQuestionAnswering" should "correctly load custom model with extracted signatures" taggedAs (SlowTest, TensorFlow, Extraction, Text) in {
 
     val fquadContext =
       """L'idée selon laquelle une planète inconnue

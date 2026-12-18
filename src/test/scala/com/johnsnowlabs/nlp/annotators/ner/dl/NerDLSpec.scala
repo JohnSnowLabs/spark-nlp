@@ -22,7 +22,7 @@ import com.johnsnowlabs.nlp.annotators.ner.dl.NerDLApproach.getIteratorFunc
 import com.johnsnowlabs.nlp.embeddings.{BertEmbeddings, WordEmbeddingsModel}
 import com.johnsnowlabs.nlp.training.CoNLL
 import com.johnsnowlabs.nlp.util.io.ResourceHelper
-import com.johnsnowlabs.tags.{FastTest, SlowTest}
+import com.johnsnowlabs.tags.{Extraction, FastTest, SlowTest, TensorFlow, Text}
 import com.johnsnowlabs.util.{Benchmark, FileHelper}
 import org.apache.spark.ml.Pipeline
 import org.apache.spark.sql.{DataFrame, Dataset}
@@ -100,7 +100,7 @@ class NerDLSpec extends AnyFlatSpec {
     }
   }
 
-  "NerDLApproach" should "correctly annotate" taggedAs SlowTest in {
+  "NerDLApproach" should "correctly annotate" taggedAs (SlowTest, TensorFlow, Extraction, Text) in {
     val nerSentence = DataBuilder.buildNerDataset(ContentProvider.nerCorpus)
     //    System.out.println(s"number of sentences in dataset ${nerSentence.count()}")
 
@@ -124,7 +124,7 @@ class NerDLSpec extends AnyFlatSpec {
     }
   }
 
-  "NerDLApproach" should "correctly tag sentences" taggedAs SlowTest in {
+  "NerDLApproach" should "correctly tag sentences" taggedAs (SlowTest, TensorFlow, Extraction, Text) in {
     val nerSentence = DataBuilder.buildNerDataset(ContentProvider.nerCorpus)
     System.out.println(s"number of sentences in dataset ${nerSentence.count()}")
 
@@ -141,7 +141,7 @@ class NerDLSpec extends AnyFlatSpec {
     assert(tags.toList == Seq("PER", "PER", "O", "O", "ORG", "LOC", "O"))
   }
 
-  "NerDLModel" should "correctly train using dataset from file" taggedAs SlowTest in {
+  "NerDLModel" should "correctly train using dataset from file" taggedAs (SlowTest, TensorFlow, Extraction, Text) in {
     val nerSentence = DataBuilder.buildNerDataset(ContentProvider.nerCorpus)
     System.out.println(s"number of sentences in dataset ${nerSentence.count()}")
 
@@ -248,7 +248,7 @@ class NerDLSpec extends AnyFlatSpec {
 
   }
 
-  "NerDLModel" should "successfully download a pretrained model" taggedAs SlowTest in {
+  "NerDLModel" should "successfully download a pretrained model" taggedAs (SlowTest, TensorFlow) in {
 
     val nerModel = NerDLModel
       .pretrained()
@@ -317,7 +317,7 @@ class NerDLSpec extends AnyFlatSpec {
     }
   }
 
-  "NerDLModel" should "work with confidence scores enabled" taggedAs SlowTest in {
+  "NerDLModel" should "work with confidence scores enabled" taggedAs (SlowTest, TensorFlow, Extraction, Text) in {
 
     val conll = CoNLL(explodeSentences = false)
     val training_data =
@@ -428,7 +428,7 @@ class NerDLSpec extends AnyFlatSpec {
     ner.fit(trainData)
   }
 
-  "NerDLApproach" should "train with memory optimizer and prefetchBatches enabled" taggedAs SlowTest in {
+  "NerDLApproach" should "train with memory optimizer and prefetchBatches enabled" taggedAs (SlowTest, TensorFlow, Extraction, Text) in {
     val ner = new NerDLApproach()
       .setInputCols("sentence", "token", "embeddings")
       .setOutputCol("ner")
@@ -447,7 +447,7 @@ class NerDLSpec extends AnyFlatSpec {
     trainRun(ner)
   }
 
-  "NerDLApproach" should "train with memory optimizer and optimizePartitioning disabled" taggedAs SlowTest in {
+  "NerDLApproach" should "train with memory optimizer and optimizePartitioning disabled" taggedAs (SlowTest, TensorFlow, Extraction, Text) in {
     val ner = new NerDLApproach()
       .setInputCols("sentence", "token", "embeddings")
       .setOutputCol("ner")
