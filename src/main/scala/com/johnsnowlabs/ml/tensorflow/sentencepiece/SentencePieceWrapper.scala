@@ -26,16 +26,29 @@ import java.util.UUID
 
 private[johnsnowlabs] class SentencePieceWrapper(var sppModel: Array[Byte]) extends Serializable {
 
-  @transient private var mspp: SentencePieceProcessor = _
+  @transient @volatile private var mspp: SentencePieceProcessor = _
 
   def getSppModel: SentencePieceProcessor = {
-
-    if (mspp == null) {
-      val spp = new SentencePieceProcessor()
-      spp.loadFromSerializedProto(sppModel)
-      mspp = spp
+    var processor = mspp
+    if (processor == null) this.synchronized {
+      processor = mspp
+      if (processor == null) {
+        val loaded = new SentencePieceProcessor()
+        try loaded.loadFromSerializedProto(sppModel)
+        catch {
+          case failure: Throwable =>
+            try loaded.close()
+            catch {
+              case closeFailure: Throwable =>
+                if (closeFailure ne failure) failure.addSuppressed(closeFailure)
+            }
+            throw failure
+        }
+        mspp = loaded
+        processor = loaded
+      }
     }
-    mspp
+    processor
   }
 
 }
@@ -46,7 +59,16 @@ object SentencePieceWrapper {
     val byteArray = Files.readAllBytes(Paths.get(path))
     val sppWrapper = new SentencePieceWrapper(byteArray)
     val spp = new SentencePieceProcessor()
-    spp.loadFromSerializedProto(byteArray)
+    try spp.loadFromSerializedProto(byteArray)
+    catch {
+      case failure: Throwable =>
+        try spp.close()
+        catch {
+          case closeFailure: Throwable =>
+            if (closeFailure ne failure) failure.addSuppressed(closeFailure)
+        }
+        throw failure
+    }
 
     sppWrapper.mspp = spp
     sppWrapper

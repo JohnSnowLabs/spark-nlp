@@ -15,7 +15,7 @@
  */
 package com.johnsnowlabs.ml.onnx
 
-import ai.onnxruntime.OrtException
+import ai.onnxruntime.{OrtEnvironment, OrtException}
 import ai.onnxruntime.OrtException.OrtErrorCode
 import com.johnsnowlabs.tags.FastTest
 import org.scalatest.BeforeAndAfterEach
@@ -117,8 +117,10 @@ class NativeLibraryPreloaderTestSpec extends AnyFlatSpec with BeforeAndAfterEach
     assert(characterError.getMessage.contains("character limit 14"))
   }
 
-  "packaged CUDA dependency manifest" should "match the ONNX Runtime 1.23 GPU provider order" taggedAs FastTest in {
+  "packaged CUDA dependency manifest" should "match the ONNX Runtime 1.23.2 GPU provider order and active runtime version" taggedAs FastTest in {
     assert(NativeLibraryPreloader.packagedDependencies == requiredLibraries)
+    assert(
+      NativeLibraryPreloader.packagedManifestVersion == OrtEnvironment.getEnvironment().getVersion)
   }
 
   "runtime CUDA source discovery" should "discover target libraries without platform-specific leaf names" taggedAs FastTest in {

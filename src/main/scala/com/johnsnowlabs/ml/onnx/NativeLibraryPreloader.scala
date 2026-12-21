@@ -555,7 +555,9 @@ private[onnx] object NativeLibraryPreloader {
     validatedOwner -> validatedGroup
   }
 
-  private val dependencyManifest = "/onnx/cuda-provider-dependencies-1.23.0.txt"
+  private[onnx] val packagedManifestVersion = "1.23.2"
+  private[onnx] val dependencyManifest =
+    s"/onnx/cuda-provider-dependencies-$packagedManifestVersion.txt"
 
   lazy val packagedDependencies: Seq[String] = {
     val stream = Option(getClass.getResourceAsStream(dependencyManifest)).getOrElse {
