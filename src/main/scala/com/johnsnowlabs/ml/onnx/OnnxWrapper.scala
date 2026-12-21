@@ -40,25 +40,37 @@ class OnnxWrapper(var modelFileName: Option[String] = None, var dataFileDirector
   }
 
   // Important for serialization on none-kyro serializers
-  @transient private var ortSession: OrtSession = _
-  @transient private var ortEnv: OrtEnvironment = _
+  @transient private var cachedSession: OnnxWrapper.SessionState = _
 
-  def getSession(onnxSessionOptions: Map[String, String]): (OrtSession, OrtEnvironment) =
+  def getSession(onnxSessionOptions: Map[String, String]): (OrtSession, OrtEnvironment) = {
+    val state = getSessionWithInferenceGuard(onnxSessionOptions)
+    (state.session, state.environment)
+  }
+
+  /** The lock and provider evidence belong to the cached session, not to an annotator instance.
+    * An unknown/default configuration is never certified CPU-only.
+    */
+  private[johnsnowlabs] def getSessionWithInferenceGuard(
+      onnxSessionOptions: Map[String, String]): OnnxWrapper.SessionState =
     this.synchronized {
-      if (ortSession == null && ortEnv == null) {
+      if (cachedSession == null) {
         val modelFilePath = if (modelFileName.isDefined) {
           SparkFiles.get(modelFileName.get)
         } else {
           throw new UnsupportedOperationException("modelFileName not defined")
         }
 
-        val (session, env) =
-          OnnxWrapper.withSafeOnnxModelLoader(onnxSessionOptions, Some(modelFilePath))
-        ortEnv = env
-        ortSession = session
+        val (session, env, cpuOnly) =
+          loadSessionWithProvider(onnxSessionOptions, modelFilePath)
+        cachedSession = OnnxWrapper.SessionState(session, env, cpuOnly, new Object)
       }
-      (ortSession, ortEnv)
+      cachedSession
     }
+
+  protected def loadSessionWithProvider(
+      options: Map[String, String],
+      modelFilePath: String): (OrtSession, OrtEnvironment, Boolean) =
+    OnnxWrapper.withSafeOnnxModelLoaderAndProvider(options, Some(modelFilePath))
 
   def saveToFile(file: String, zip: Boolean = true): Unit = {
     // 1. Create tmp director
@@ -81,24 +93,37 @@ class OnnxWrapper(var modelFileName: Option[String] = None, var dataFileDirector
 object OnnxWrapper {
   private[OnnxWrapper] val logger: Logger = LoggerFactory.getLogger("OnnxWrapper")
 
+  private[johnsnowlabs] final case class SessionState(
+      session: OrtSession,
+      environment: OrtEnvironment,
+      cpuOnlyConfigured: Boolean,
+      inferenceLock: Object)
+
   // TODO: make sure this.synchronized is needed or it's not a bottleneck
   private[onnx] def withSafeOnnxModelLoader(
       sessionOptions: Map[String, String],
-      onnxModelPath: Option[String] = None): (OrtSession, OrtEnvironment) =
+      onnxModelPath: Option[String] = None): (OrtSession, OrtEnvironment) = {
+    val (session, env, _) = withSafeOnnxModelLoaderAndProvider(sessionOptions, onnxModelPath)
+    (session, env)
+  }
+
+  private[onnx] def withSafeOnnxModelLoaderAndProvider(
+      sessionOptions: Map[String, String],
+      onnxModelPath: Option[String] = None): (OrtSession, OrtEnvironment, Boolean) =
     this.synchronized {
       val modelPath = onnxModelPath.getOrElse {
         throw new UnsupportedOperationException("onnxModelPath not defined")
       }
       val env = OrtEnvironment.getEnvironment()
-      val sessionOptionsObject = if (sessionOptions.isEmpty) {
-        new SessionOptions()
+      val (sessionOptionsObject, cpuOnly) = if (sessionOptions.isEmpty) {
+        (new SessionOptions(), false)
       } else {
         mapToSessionOptionsObject(sessionOptions)
       }
       val session = withClosingResource(sessionOptionsObject) { options =>
         env.createSession(modelPath, options)
       }
-      (session, env)
+      (session, env, cpuOnly)
     }
 
   def read(
@@ -171,11 +196,12 @@ object OnnxWrapper {
     Some(s"${randomSuffix.get}${fileSuffix.getOrElse("")}")
   }
 
-  private def mapToSessionOptionsObject(sessionOptions: Map[String, String]): SessionOptions = {
+  private def mapToSessionOptionsObject(
+      sessionOptions: Map[String, String]): (SessionOptions, Boolean) = {
     val providers = OrtEnvironment.getAvailableProviders
     if (providers.toArray.map(x => x.toString).contains("CUDA")) {
-      mapToCUDASessionConfig(sessionOptions)
-    } else mapToCPUSessionConfig(sessionOptions)
+      (mapToCUDASessionConfig(sessionOptions), false)
+    } else (mapToCPUSessionConfig(sessionOptions), true)
   }
 
   private def mapToCUDASessionConfig(sessionOptionsMap: Map[String, String]): SessionOptions = {
