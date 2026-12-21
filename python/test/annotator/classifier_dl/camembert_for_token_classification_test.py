@@ -32,6 +32,9 @@ class CamemBertForTokenClassificationTestSpec(unittest.TestCase):
             .setInputCols(["document", "token"]) \
             .setOutputCol("ner")
 
+    @pytest.mark.tensorflow
+    @pytest.mark.extraction
+    @pytest.mark.text
     def test_run(self):
         document_assembler = DocumentAssembler() \
             .setInputCol("text") \

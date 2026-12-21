@@ -17,6 +17,7 @@ import unittest
 import pytest
 
 from sparknlp.pretrained import PretrainedPipeline
+from test.util import SparkContextForTest
 
 
 @pytest.mark.slow
@@ -25,6 +26,9 @@ class PretrainedPipelineTextInputTest(unittest.TestCase):
     def setUp(self):
         self.pipeline = PretrainedPipeline("onto_recognize_entities_bert_tiny", "en")
 
+    @pytest.mark.tensorflow
+    @pytest.mark.pipeline_infrastructure
+    @pytest.mark.text
     def runTest(self):
         text = "John Snow Labs is based in Delaware and builds AI for healthcare"
         annotations_result = self.pipeline.fullAnnotate(text)
@@ -53,6 +57,9 @@ class PretrainedPipelineImageInputTest(PretrainedPipelineImageSetUp, unittest.Te
     def setUp(self):
         super(PretrainedPipelineImageInputTest, self).setUp()
 
+    @pytest.mark.tensorflow
+    @pytest.mark.pipeline_infrastructure
+    @pytest.mark.vision
     def runTest(self):
         image = self.images_path + "chihuahua.jpg"
 
@@ -77,6 +84,9 @@ class PretrainedPipelineImagesInputTest(PretrainedPipelineImageSetUp, unittest.T
     def setUp(self):
         super(PretrainedPipelineImagesInputTest, self).setUp()
 
+    @pytest.mark.tensorflow
+    @pytest.mark.pipeline_infrastructure
+    @pytest.mark.vision
     def runTest(self):
         image = self.images_path + "chihuahua.jpg"
 
@@ -109,6 +119,9 @@ class PretrainedPipelineAudioInputTest(unittest.TestCase):
 
         self.pipeline = PretrainedPipeline('pipeline_asr_wav2vec2_bilal_2022', lang='en')
 
+    @pytest.mark.tensorflow
+    @pytest.mark.pipeline_infrastructure
+    @pytest.mark.audio
     def runTest(self):
         annotations_result = self.pipeline.fullAnnotate(self.audio_data)
 
@@ -130,6 +143,9 @@ class PretrainedPipelineWithFinisherTest(unittest.TestCase):
     def setUp(self):
         self.pipeline = PretrainedPipeline("distilbert_base_token_classifier_masakhaner_pipeline", "xx")
 
+    @pytest.mark.tensorflow
+    @pytest.mark.pipeline_infrastructure
+    @pytest.mark.text
     def runTest(self):
         text = "Hello from John Snow Labs ! "
         annotations_result = self.pipeline.fullAnnotate(text)

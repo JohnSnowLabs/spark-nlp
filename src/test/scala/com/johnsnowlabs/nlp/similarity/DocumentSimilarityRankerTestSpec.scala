@@ -13,7 +13,7 @@ import com.johnsnowlabs.nlp.embeddings.{
 }
 import com.johnsnowlabs.nlp.finisher.DocumentSimilarityRankerFinisher
 import com.johnsnowlabs.nlp.util.io.ResourceHelper
-import com.johnsnowlabs.tags.{ONNX, Ranking, SlowTest, Text}
+import com.johnsnowlabs.tags.{ONNX, Ranking, SlowTest, TensorFlow, Text}
 import org.apache.spark.ml.{Pipeline, PipelineModel}
 import org.apache.spark.sql.SparkSession
 import org.apache.spark.sql.functions.{col, element_at, size}
@@ -307,7 +307,7 @@ class DocumentSimilarityRankerTestSpec extends AnyFlatSpec {
     assert(transformed.columns.contains("nearest_neighbor_distance"))
   }
 
-  it should "work when setting aggregation method" taggedAs SlowTest in {
+  it should "work when setting aggregation method" taggedAs (SlowTest, TensorFlow, Ranking, Text) in {
     val documentAssembler = new DocumentAssembler()
       .setInputCol("text")
       .setOutputCol("document")
