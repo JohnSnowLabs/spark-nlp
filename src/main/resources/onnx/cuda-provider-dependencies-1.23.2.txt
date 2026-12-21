@@ -1,4 +1,4 @@
-# ONNX Runtime GPU 1.23.0 linux-x64 provider dependency preload order.
+# ONNX Runtime GPU 1.23.2 linux-x64 provider dependency preload order.
 # Reconcile this file with libonnxruntime_providers_cuda.so using readelf -d
 # whenever project/Dependencies.scala changes onnxRuntimeVersion.
 libcudart.so.12
