@@ -27,6 +27,9 @@ class SentenceDetectorDLTestSpec(unittest.TestCase):
         self.data = SparkContextForTest.spark.read.option("header", "true") \
             .csv(path="file:///" + os.getcwd() + "/../src/test/resources/embeddings/sentence_embeddings.csv")
 
+    @pytest.mark.tensorflow
+    @pytest.mark.text_processing
+    @pytest.mark.text
     def runTest(self):
         document_assembler = DocumentAssembler() \
             .setInputCol("text") \
@@ -47,6 +50,9 @@ class SentenceDetectorDLTestSpec(unittest.TestCase):
 
 @pytest.mark.slow
 class SentenceDetectorDLExtraParamsTestSpec(unittest.TestCase):
+    @pytest.mark.tensorflow
+    @pytest.mark.text_processing
+    @pytest.mark.text
     def runTest(self):
         sampleText = """
             A dog loves going out on a walk, eating and sleeping in front of the fireplace. 

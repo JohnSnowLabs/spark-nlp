@@ -23,6 +23,7 @@ from test.util import SparkContextForTest
 
 
 @pytest.mark.slow
+@pytest.mark.tensorflow
 class XlmRoBertaEmbeddingsTestSpec(unittest.TestCase, HasMaxSentenceLengthTests):
     def setUp(self):
         self.data = SparkContextForTest.spark.read.option("header", "true") \
@@ -31,6 +32,8 @@ class XlmRoBertaEmbeddingsTestSpec(unittest.TestCase, HasMaxSentenceLengthTests)
             .setInputCols(["token", "document"]) \
             .setOutputCol("XlmRoBerta_embeddings")
 
+    @pytest.mark.embeddings
+    @pytest.mark.text
     def test_run(self):
         document_assembler = DocumentAssembler() \
             .setInputCol("text") \

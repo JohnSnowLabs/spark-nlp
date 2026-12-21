@@ -4,7 +4,7 @@ import com.johnsnowlabs.nlp.annotator.SentenceDetectorDLModel
 import com.johnsnowlabs.nlp.annotators.Tokenizer
 import com.johnsnowlabs.nlp.annotators.common.TokenPieceTestUtils.piece
 import com.johnsnowlabs.nlp.base.DocumentAssembler
-import com.johnsnowlabs.tags.{FastTest, SlowTest}
+import com.johnsnowlabs.tags.{Extraction, FastTest, SlowTest, TensorFlow, Text}
 import org.apache.spark.ml.Pipeline
 import org.apache.spark.sql.SparkSession
 import org.scalatest.flatspec.AnyFlatSpec
@@ -36,7 +36,7 @@ class SpanBertCorefModelSpec extends AnyFlatSpec {
     SpanBertCorefModel.load("./tmp_spanbertcoref")
   }
 
-  "SpanBertCoref" should "process some text" taggedAs SlowTest in {
+  "SpanBertCoref" should "process some text" taggedAs (SlowTest, TensorFlow, Extraction, Text) in {
     val data = Seq("John told Mary he would like to borrow a book from her.")
       .toDF("text")
 
@@ -68,7 +68,7 @@ class SpanBertCorefModelSpec extends AnyFlatSpec {
       .show(8, truncate = false)
   }
 
-  "SpanBertCoref" should "not leave stray spaces around punctuation or contractions in mention text" taggedAs SlowTest in {
+  "SpanBertCoref" should "not leave stray spaces around punctuation or contractions in mention text" taggedAs (SlowTest, TensorFlow, Extraction, Text) in {
     // Regression test: mention/cluster text used to be built with a naive word-start-token join
     // that never undid the extra spaces it introduces around punctuation and contractions (e.g.
     // "Levi ' s Stadium" instead of "Levi's Stadium"). Now cleaned up via

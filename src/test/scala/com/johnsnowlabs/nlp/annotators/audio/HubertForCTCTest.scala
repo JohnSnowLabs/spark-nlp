@@ -4,7 +4,7 @@ import com.johnsnowlabs.nlp.annotator.Tokenizer
 import com.johnsnowlabs.nlp.base.LightPipeline
 import com.johnsnowlabs.nlp.util.io.ResourceHelper
 import com.johnsnowlabs.nlp.{Annotation, AudioAssembler}
-import com.johnsnowlabs.tags.SlowTest
+import com.johnsnowlabs.tags.{Audio, SlowTest, SpeechRecognition, TensorFlow}
 import com.johnsnowlabs.util.Benchmark
 import org.apache.spark.ml.Pipeline
 import org.apache.spark.sql.{Dataset, Row, SparkSession}
@@ -33,7 +33,7 @@ class HubertForCTCTest extends AnyFlatSpec {
 
   behavior of "HubertForCTC"
 
-  it should "load from saved model" taggedAs SlowTest in {
+  it should "load from saved model" taggedAs (SlowTest, TensorFlow, SpeechRecognition, Audio) in {
 
     val hubert: HubertForCTC = HubertForCTC
       .pretrained()
@@ -62,7 +62,7 @@ class HubertForCTCTest extends AnyFlatSpec {
     assert(text == expected)
   }
 
-  it should "correctly transform speech to text from already processed audio files" taggedAs SlowTest in {
+  it should "correctly transform speech to text from already processed audio files" taggedAs (SlowTest, TensorFlow, SpeechRecognition, Audio) in {
 
     val speechToText = HubertForCTC
       .pretrained()
@@ -91,7 +91,7 @@ class HubertForCTCTest extends AnyFlatSpec {
 
   }
 
-  it should "correctly work with Tokenizer" taggedAs SlowTest in {
+  it should "correctly work with Tokenizer" taggedAs (SlowTest, TensorFlow, SpeechRecognition, Audio) in {
 
     val speechToText = HubertForCTC
       .pretrained()

@@ -21,7 +21,7 @@ import com.johnsnowlabs.nlp.annotators.sbd.pragmatic.SentenceDetector
 import com.johnsnowlabs.nlp.annotators.sentence_detector_dl.SentenceDetectorDLModel
 import com.johnsnowlabs.nlp.base.{DocumentAssembler, LightPipeline}
 import com.johnsnowlabs.nlp.util.io.ResourceHelper
-import com.johnsnowlabs.tags.{Classification, ONNX, SlowTest, Text}
+import com.johnsnowlabs.tags.{Classification, ONNX, SlowTest, TensorFlow, Text}
 import org.apache.spark.ml.{Pipeline, PipelineModel}
 import org.json4s._
 import org.json4s.jackson.JsonMethods.parse
@@ -34,7 +34,7 @@ class LanguageDetectorDLTestSpec extends AnyFlatSpec {
   val spark = ResourceHelper.spark
   import spark.implicits._
 
-  "LanguageDetectorDL" should "correctly load pretrained model" taggedAs SlowTest in {
+  "LanguageDetectorDL" should "correctly load pretrained model" taggedAs (SlowTest, TensorFlow, Classification, Text) in {
 
     val smallCorpus = spark.read
       .option("header", true)

@@ -23,6 +23,7 @@ from test.util import SparkContextForTest
 
 
 @pytest.mark.slow
+@pytest.mark.tensorflow
 class BertForSequenceClassificationTestSpec(unittest.TestCase, HasMaxSentenceLengthTests):
     def setUp(self):
         self.data = SparkContextForTest.spark.read.option("header", "true") \
@@ -33,6 +34,8 @@ class BertForSequenceClassificationTestSpec(unittest.TestCase, HasMaxSentenceLen
             .setInputCols(["document", "token"]) \
             .setOutputCol("class")
 
+    @pytest.mark.classification
+    @pytest.mark.text
     def test_run(self):
         document_assembler = DocumentAssembler() \
             .setInputCol("text") \
@@ -51,9 +54,9 @@ class BertForSequenceClassificationTestSpec(unittest.TestCase, HasMaxSentenceLen
         model = pipeline.fit(self.data)
         model.transform(self.data).show()
 
-        print(self.classifier.getClasses())
-        print(self.classifier.getBatchSize())
+        print(self.tested_annotator.getClasses())
+        print(self.tested_annotator.getBatchSize())
 
     def test_maxSentenceLength(self):
         with pytest.raises(ValueError):
-            self.classifier.setMaxSentenceLength(5000)
+            self.tested_annotator.setMaxSentenceLength(5000)

@@ -66,6 +66,9 @@ class BertEmbeddingsLoadSavedModelTestSpec(unittest.TestCase):
         self.data = SparkContextForTest.spark.read.option("header", "true") \
             .csv(path="file:///" + os.getcwd() + "/../src/test/resources/embeddings/sentence_embeddings.csv")
 
+    @pytest.mark.tensorflow
+    @pytest.mark.embeddings
+    @pytest.mark.text
     def runTest(self):
         document_assembler = DocumentAssembler() \
             .setInputCol("text") \

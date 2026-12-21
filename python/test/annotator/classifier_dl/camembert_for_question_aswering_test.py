@@ -21,6 +21,7 @@ from test.util import SparkContextForTest
 
 
 @pytest.mark.slow
+@pytest.mark.tensorflow
 class CamemBertForQuestionAnsweringTestSpec(unittest.TestCase, HasMaxSentenceLengthTests):
     def setUp(self):
         self.spark = SparkContextForTest.spark
@@ -35,6 +36,8 @@ class CamemBertForQuestionAnsweringTestSpec(unittest.TestCase, HasMaxSentenceLen
             .setCaseSensitive(True) \
             .setMaxSentenceLength(512)
 
+    @pytest.mark.extraction
+    @pytest.mark.text
     def test_run(self):
         document_assembler = MultiDocumentAssembler() \
             .setInputCols("question", "context") \

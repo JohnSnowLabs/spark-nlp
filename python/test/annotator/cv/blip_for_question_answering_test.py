@@ -53,6 +53,9 @@ class BLIPForQuestionAnsweringTest(BLIPForQuestionAnsweringTestSetup, unittest.T
    def setUp(self):
        super().setUp()
 
+   @pytest.mark.tensorflow
+   @pytest.mark.generation
+   @pytest.mark.mixed
    def runTest(self):
        result = self.model.transform(self.test_df).collect()
 
