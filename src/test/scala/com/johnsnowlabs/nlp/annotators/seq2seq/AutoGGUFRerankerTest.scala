@@ -4,15 +4,13 @@ import com.johnsnowlabs.nlp.Annotation
 import com.johnsnowlabs.nlp.base.DocumentAssembler
 import com.johnsnowlabs.nlp.finisher.GGUFRankingFinisher
 import com.johnsnowlabs.nlp.util.io.ResourceHelper
-import com.johnsnowlabs.tags.SlowTest
+import com.johnsnowlabs.tags.{LlamaCpp, Ranking, SlowTest, Text}
 import com.johnsnowlabs.util.TestUtils.measureRAMChange
 import org.apache.spark.ml.Pipeline
 import org.apache.spark.sql.{DataFrame, Dataset, Row}
 import org.scalatest.flatspec.AnyFlatSpec
 
 class AutoGGUFRerankerTest extends AnyFlatSpec {
-
-  import ResourceHelper.spark.implicits._
 
   behavior of "AutoGGUFRerankerTest"
 
@@ -29,13 +27,16 @@ class AutoGGUFRerankerTest extends AnyFlatSpec {
     .setBatchSize(4)
     .setQuery(query)
 
-  lazy val data: Dataset[Row] = Seq(
-    "A man is eating food.",
-    "A man is eating a piece of bread.",
-    "一个中国男人在吃面条",
-    "The girl is carrying a baby.",
-    "A man is riding a horse.",
-    "A young girl is playing violin.").toDF("text").repartition(1)
+  lazy val data: Dataset[Row] = {
+    import ResourceHelper.spark.implicits._
+    Seq(
+      "A man is eating food.",
+      "A man is eating a piece of bread.",
+      "一个中国男人在吃面条",
+      "The girl is carrying a baby.",
+      "A man is riding a horse.",
+      "A young girl is playing violin.").toDF("text").repartition(1)
+  }
 
   lazy val finisher: GGUFRankingFinisher = new GGUFRankingFinisher()
     .setInputCols("reranked_documents")
@@ -56,13 +57,14 @@ class AutoGGUFRerankerTest extends AnyFlatSpec {
       })
   }
 
-  it should "create batch completions" taggedAs SlowTest in {
+  it should "create batch completions" taggedAs (SlowTest, LlamaCpp, Ranking, Text) in {
     val pipeline = new Pipeline().setStages(Array(documentAssembler, model))
     val result = pipeline.fit(data).transform(data)
     assertAnnotationsNonEmpty(result)
   }
 
   it should "be serializable" taggedAs SlowTest in {
+    import ResourceHelper.spark.implicits._
     lazy val data: Dataset[Row] = Seq(
       "A man is eating food.",
       "A man is eating a piece of bread.",
@@ -101,7 +103,7 @@ class AutoGGUFRerankerTest extends AnyFlatSpec {
     assert(metadataMap.nonEmpty)
   }
 
-  it should "be able to also load pretrained AutoGGUFReranker" taggedAs SlowTest in {
+  it should "be able to also load pretrained AutoGGUFReranker" taggedAs (SlowTest, LlamaCpp, Ranking, Text) in {
     val model = AutoGGUFReranker
       .pretrained()
       .setInputCols("document")
@@ -112,7 +114,7 @@ class AutoGGUFRerankerTest extends AnyFlatSpec {
       new Pipeline().setStages(Array(documentAssembler, model))
     val result = pipeline.fit(data).transform(data)
 
-    result.show()
+    assertAnnotationsNonEmpty(result)
   }
   it should "throw an error if the query is not set" taggedAs SlowTest in {
     val model: AutoGGUFReranker = AutoGGUFReranker
@@ -127,16 +129,17 @@ class AutoGGUFRerankerTest extends AnyFlatSpec {
     }
   }
 
-  it should "be able to finisher the reranked documents" taggedAs SlowTest in {
+  it should "be able to finisher the reranked documents" taggedAs (SlowTest, LlamaCpp, Ranking, Text) in {
     model.setQuery(query)
     val pipeline = new Pipeline().setStages(Array(documentAssembler, model, finisher))
     val result = pipeline.fit(data).transform(data)
 
-//    assertAnnotationsNonEmpty(result)
-    result.select("ranked_documents").show(truncate = false)
+    val ranked = Annotation.collect(result, "ranked_documents").flatten
+    assert(ranked.nonEmpty)
+    assert(ranked.forall(_.metadata.contains("rank")))
   }
 
-  it should "load models with deprecated parameters" taggedAs SlowTest in {
+  it should "load models with deprecated parameters" taggedAs (SlowTest, LlamaCpp) in {
     // testing only, should be able to load
     AutoGGUFReranker.pretrained("Nomic_Embed_Text_v1.5.Q8_0.gguf")
   }

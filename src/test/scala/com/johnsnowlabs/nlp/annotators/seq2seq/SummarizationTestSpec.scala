@@ -19,7 +19,7 @@ import com.johnsnowlabs.nlp.Annotation
 import com.johnsnowlabs.nlp.annotators.Tokenizer
 import com.johnsnowlabs.nlp.base.DocumentAssembler
 import com.johnsnowlabs.nlp.util.io.ResourceHelper
-import com.johnsnowlabs.tags.{FastTest, Generation, ONNX, SlowTest, Text}
+import com.johnsnowlabs.tags.{FastTest, Generation, LlamaCpp, ONNX, SlowTest, Text}
 import org.apache.spark.ml.{Pipeline, PipelineModel}
 import org.apache.spark.sql.{DataFrame, Row}
 import org.scalatest.flatspec.AnyFlatSpec
@@ -259,7 +259,7 @@ class SummarizationTestSpec extends AnyFlatSpec {
     assert(annotations.head.result.nonEmpty)
   }
 
-  "Summarization llm" should "summarize with the default GGUF model" taggedAs SlowTest in {
+  "Summarization llm" should "summarize with the default GGUF model" taggedAs (SlowTest, LlamaCpp, Generation, Text) in {
     val data = Seq(shortText).toDF("text")
 
     val summarizer = new Summarization()

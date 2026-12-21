@@ -62,6 +62,9 @@ class AutoGGUFVisionModelTestSpec(unittest.TestCase):
     def setUp(self):
         self.spark = SparkSessionForTest.spark
 
+    @pytest.mark.llama_cpp
+    @pytest.mark.generation
+    @pytest.mark.mixed
     def runTest(self):
         pipeline, data, _ = setup_context(self.spark)
 
@@ -116,6 +119,9 @@ class AutoGGUFVisionModelCloseTest(unittest.TestCase):
     def setUp(self):
         self.spark = SparkSessionForTest.spark
 
+    @pytest.mark.llama_cpp
+    @pytest.mark.generation
+    @pytest.mark.mixed
     def runTest(self):
         pipeline, data, model = setup_context(self.spark)
 
