@@ -31,6 +31,11 @@ class DocumentTranslatorHtmlTestSpec(unittest.TestCase):
     def setUp(self):
         self.spark = SparkContextForTest.spark
 
+    @pytest.mark.llama_cpp
+    @pytest.mark.onnx
+    @pytest.mark.generation
+    @pytest.mark.text
+    @pytest.mark.resource_intensive
     def test_html(self):
         document_translator = (
             DocumentTranslator.pretrained()
@@ -59,6 +64,11 @@ class DocumentTranslatorHtmlTestSpec(unittest.TestCase):
 
 
 
+    @pytest.mark.llama_cpp
+    @pytest.mark.onnx
+    @pytest.mark.generation
+    @pytest.mark.text
+    @pytest.mark.resource_intensive
     def test_pdf(self):
         document_translator = (
             DocumentTranslator.pretrained()
@@ -87,6 +97,11 @@ class DocumentTranslatorHtmlTestSpec(unittest.TestCase):
 
 
 
+    @pytest.mark.llama_cpp
+    @pytest.mark.onnx
+    @pytest.mark.generation
+    @pytest.mark.text
+    @pytest.mark.resource_intensive
     def test_txt(self):
         document_translator = (
             DocumentTranslator.pretrained()
@@ -114,6 +129,11 @@ class DocumentTranslatorHtmlTestSpec(unittest.TestCase):
         self.assertTrue(len(translations) > 0)
 
 
+    @pytest.mark.llama_cpp
+    @pytest.mark.onnx
+    @pytest.mark.generation
+    @pytest.mark.text
+    @pytest.mark.resource_intensive
     def test_multiple_documents(self):
         document_translator = (
             DocumentTranslator.pretrained()

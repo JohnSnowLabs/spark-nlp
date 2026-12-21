@@ -3,7 +3,7 @@ package com.johnsnowlabs.nlp.annotators.seq2seq
 import com.johnsnowlabs.nlp.base.DocumentAssembler
 import com.johnsnowlabs.nlp.util.io.ResourceHelper
 import com.johnsnowlabs.nlp.{Annotation, AnnotationImage, ImageAssembler}
-import com.johnsnowlabs.tags.SlowTest
+import com.johnsnowlabs.tags.{Generation, LlamaCpp, Mixed, SlowTest}
 import com.johnsnowlabs.util.TestUtils.measureRAMChange
 import org.apache.spark.ml.Pipeline
 import org.apache.spark.sql.functions.lit
@@ -80,7 +80,7 @@ class AutoGGUFVisionModelTestSpec extends AnyFlatSpec {
     checkBinaryContents()
   }
 
-  it should "caption the images correctly" taggedAs SlowTest in {
+  it should "caption the images correctly" taggedAs (SlowTest, LlamaCpp, Generation, Mixed) in {
     import java.lang.management.ManagementFactory
     val pid = ManagementFactory.getRuntimeMXBean.getName.split("@")(0)
     println(s"Current PID: $pid")
@@ -138,7 +138,7 @@ class AutoGGUFVisionModelTestSpec extends AnyFlatSpec {
     AutoGGUFVisionModel.load(savePath)
   }
 
-  it should "load models with deprecated parameters" taggedAs SlowTest in {
+  it should "load models with deprecated parameters" taggedAs (SlowTest, LlamaCpp) in {
     AutoGGUFVisionModel.pretrained("llava_v1.5_7b_Q4_0_gguf")
   }
 

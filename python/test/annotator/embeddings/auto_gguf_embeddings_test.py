@@ -40,6 +40,9 @@ class AutoGGUFModelTestSpec(unittest.TestCase):
             DocumentAssembler().setInputCol("text").setOutputCol("document")
         )
 
+    @pytest.mark.llama_cpp
+    @pytest.mark.embeddings
+    @pytest.mark.text
     def runTest(self):
         model = (
             AutoGGUFEmbeddings.pretrained()
@@ -58,7 +61,7 @@ class AutoGGUFModelTestSpec(unittest.TestCase):
             embds = row["embeddings"][0]
             assert embds is not None
             assert (
-                sum(embds) > 0
+                sum(abs(e) for e in embds) > 0
             ), "Embeddings should not be zero. Was there an error on llama.cpp side?"
 
 
@@ -82,6 +85,9 @@ class AutoGGUFEmbeddingsPoolingTypeTestSpec(unittest.TestCase):
             DocumentAssembler().setInputCol("text").setOutputCol("document")
         )
 
+    @pytest.mark.llama_cpp
+    @pytest.mark.embeddings
+    @pytest.mark.text
     def runTest(self):
         model = (
             AutoGGUFEmbeddings.pretrained()
@@ -100,7 +106,7 @@ class AutoGGUFEmbeddingsPoolingTypeTestSpec(unittest.TestCase):
             embds = row["embeddings"][0]
             assert embds is not None
             assert (
-                sum(embds) > 0
+                sum(abs(e) for e in embds) > 0
             ), "Embeddings should not be zero. Was there an error on llama.cpp side?"
 
 
@@ -121,6 +127,9 @@ class AutoGGUFEmbeddingsErrorHandlingTestSpec(unittest.TestCase):
             .repartition(4)
         )
 
+    @pytest.mark.llama_cpp
+    @pytest.mark.embeddings
+    @pytest.mark.text
     def runTest(self):
         model = (
             AutoGGUFEmbeddings.pretrained()
@@ -157,6 +166,9 @@ class AutoGGUFEmbeddingsLongTextTestSpec(unittest.TestCase):
             .repartition(4)
         )
 
+    @pytest.mark.llama_cpp
+    @pytest.mark.embeddings
+    @pytest.mark.text
     def runTest(self):
         model = (
             AutoGGUFEmbeddings.pretrained()
@@ -177,7 +189,7 @@ class AutoGGUFEmbeddingsLongTextTestSpec(unittest.TestCase):
             embds = row[0][0]["embeddings"]
             assert embds is not None
             assert (
-                sum(embds) > 0
+                sum(abs(e) for e in embds) > 0
             ), "Embeddings should not be zero. Was there an error on llama.cpp side?"
 
 
@@ -217,6 +229,9 @@ class AutoGGUFEmbeddingsCloseTest(unittest.TestCase):
             DocumentAssembler().setInputCol("text").setOutputCol("document")
         )
 
+    @pytest.mark.llama_cpp
+    @pytest.mark.embeddings
+    @pytest.mark.text
     def runTest(self):
         model = (
             AutoGGUFEmbeddings.pretrained()
