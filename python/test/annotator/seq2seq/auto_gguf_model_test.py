@@ -25,6 +25,9 @@ class AutoGGUFModelTestSpec(unittest.TestCase):
     def setUp(self):
         self.spark = SparkContextForTest.spark
 
+    @pytest.mark.llama_cpp
+    @pytest.mark.generation
+    @pytest.mark.text
     def runTest(self):
         data = (
             self.spark.createDataFrame(
@@ -59,7 +62,10 @@ class AutoGGUFModelTestSpec(unittest.TestCase):
         pipeline = Pipeline().setStages([document_assembler, model])
         results = pipeline.fit(data).transform(data)
 
-        results.select("completions").show(truncate=False)
+        completions = [row[0] for row in results.select("completions.result").collect()]
+        self.assertEqual(len(completions), 4)
+        for completion in completions:
+            self.assertTrue(completion and completion[0])
 
 
 @pytest.mark.slow
@@ -67,6 +73,9 @@ class AutoGGUFModelParametersTestSpec(unittest.TestCase):
     def setUp(self):
         self.spark = SparkContextForTest.spark
 
+    @pytest.mark.llama_cpp
+    @pytest.mark.generation
+    @pytest.mark.text
     def runTest(self):
         data = (
             self.spark.createDataFrame([["The moons of Jupiter are "]])
@@ -181,6 +190,7 @@ class AutoGGUFModelMetadataTestSpec(unittest.TestCase):
     def setUp(self):
         self.spark = SparkContextForTest.spark
 
+    @pytest.mark.llama_cpp
     def runTest(self):
         model = (
             AutoGGUFModel.pretrained()
@@ -214,6 +224,9 @@ class AutoGGUFModelErrorMessagesTestSpec(unittest.TestCase):
             DocumentAssembler().setInputCol("text").setOutputCol("document")
         )
 
+    @pytest.mark.llama_cpp
+    @pytest.mark.generation
+    @pytest.mark.text
     def runTest(self):
         model = (
             AutoGGUFModel.pretrained()
@@ -279,6 +292,9 @@ class AutoGGUFModelCloseTest(unittest.TestCase):
             DocumentAssembler().setInputCol("text").setOutputCol("document")
         )
 
+    @pytest.mark.llama_cpp
+    @pytest.mark.generation
+    @pytest.mark.text
     def runTest(self):
         model = (
             AutoGGUFModel.pretrained()
