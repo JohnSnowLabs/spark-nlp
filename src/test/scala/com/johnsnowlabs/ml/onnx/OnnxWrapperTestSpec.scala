@@ -18,6 +18,7 @@ package com.johnsnowlabs.ml.onnx
 
 import com.johnsnowlabs.nlp.util.io.ResourceHelper
 import com.johnsnowlabs.tags.FastTest
+import ai.onnxruntime.OrtEnvironment
 import org.scalatest.flatspec.AnyFlatSpec
 
 import java.nio.file.{Files, Path, Paths}
@@ -85,6 +86,36 @@ class OnnxWrapperTestSpec extends AnyFlatSpec with BeforeAndAfter {
     try {
       assert(session != null)
       assert(environment != null)
+    } finally session.close()
+  }
+
+  it should "report CPU-only only for an explicitly constructed CPU session" taggedAs FastTest in {
+    val absoluteModelPath = Paths.get(modelPath).toAbsolutePath.toString
+    val expectCpuOnly = !OrtEnvironment.getAvailableProviders.toString.contains("CUDA")
+    val (cpuSession, _, cpuOnly) =
+      OnnxWrapper.withSafeOnnxModelLoaderAndProvider(onnxSessionOptions, Some(absoluteModelPath))
+    try assert(cpuOnly == expectCpuOnly)
+    finally cpuSession.close()
+
+    val (defaultSession, _, defaultIsCpuOnly) =
+      OnnxWrapper.withSafeOnnxModelLoaderAndProvider(Map.empty, Some(absoluteModelPath))
+    try assert(!defaultIsCpuOnly)
+    finally defaultSession.close()
+  }
+
+  it should "report the cached session provider rather than later caller options" taggedAs FastTest in {
+    val expectCpuOnly = !OrtEnvironment.getAvailableProviders.toString.contains("CUDA")
+    ResourceHelper.spark.sparkContext.addFile(modelPath)
+    val wrapper = new OnnxWrapper(Some(new File(modelPath).getName), None)
+    val (session, _) = wrapper.getSession(onnxSessionOptions)
+    try {
+      val state = wrapper.getSessionWithInferenceGuard(Map.empty)
+      assert(state.session eq session)
+      assert(state.cpuOnlyConfigured == expectCpuOnly)
+      assert(
+        state.inferenceLock eq wrapper
+          .getSessionWithInferenceGuard(onnxSessionOptions)
+          .inferenceLock)
     } finally session.close()
   }
 
