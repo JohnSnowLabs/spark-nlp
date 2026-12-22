@@ -54,14 +54,21 @@ lazy val utilDependencies = Seq(
     exclude ("com.fasterxml.jackson.core", "jackson-core")
     exclude ("com.fasterxml.jackson.dataformat", "jackson-dataformat-cbor")
     exclude ("commons-configuration", "commons-configuration"),
+  gcpStorage
+    exclude ("com.fasterxml.jackson.core", "jackson-annotations")
+    exclude ("com.fasterxml.jackson.core", "jackson-databind")
+    exclude ("com.fasterxml.jackson.core", "jackson-core")
+    exclude ("com.fasterxml.jackson.dataformat", "jackson-dataformat-cbor")
+    exclude ("com.fasterxml.jackson.dataformat", "jackson-dataformat-xml")
+    exclude ("com.fasterxml.jackson.datatype", "jackson-datatype-jsr310")
+    exclude ("org.slf4j", "slf4j-api"),
   liblevenshtein
     exclude ("com.google.guava", "guava")
     exclude ("org.apache.commons", "commons-lang3")
     exclude ("com.google.code.findbugs", "annotations")
-    exclude ("org.slf4j", "slf4j-api"),
-  gcpStorage
-    exclude ("com.fasterxml.jackson.core", "jackson-core")
-    exclude ("com.fasterxml.jackson.dataformat", "jackson-dataformat-cbor"),
+    exclude ("org.slf4j", "slf4j-api")
+    exclude ("com.google.protobuf", "protobuf-java")
+    exclude ("com.google.protobuf", "protobuf-java-util"),
   greex,
   azureIdentity,
   azureStorage,
@@ -77,6 +84,7 @@ lazy val utilDependencies = Seq(
   pdfBox,
   flexmark,
   tagSoup,
+  commonsLang3,
   json4sNative)
 
 lazy val typedDependencyParserDependencies = Seq(junit)
@@ -121,16 +129,6 @@ val openVinoDependencies: Seq[sbt.ModuleID] =
 
 lazy val mavenProps = settingKey[Unit]("workaround for Maven properties")
 
-lazy val vectorStoreDependencies = Seq(
-  pineconeScalaClient
-    exclude ("com.fasterxml.jackson.core", "jackson-annotations")
-    exclude ("com.fasterxml.jackson.core", "jackson-databind")
-    exclude ("com.fasterxml.jackson.core", "jackson-core")
-    exclude ("ch.qos.logback", "logback-classic")
-    exclude ("ch.qos.logback", "logback-core")
-)
-
-
 lazy val root = (project in file("."))
   .settings(
     crossScalaVersions := supportedScalaVersions,
@@ -141,7 +139,6 @@ lazy val root = (project in file("."))
         tensorflowDependencies ++
         onnxDependencies ++
         llamaCppDependencies ++
-        vectorStoreDependencies ++
         openVinoDependencies ++
         typedDependencyParserDependencies,
     // TODO potentially improve this?
@@ -162,6 +159,20 @@ lazy val root = (project in file("."))
 (assembly / assemblyOption) := (assembly / assemblyOption).value.withIncludeScala(includeScala =
   false)
 
+lazy val highestOpenTelemetryVersion: MergeStrategy = new MergeStrategy {
+  val name = "highestOpenTelemetryVersion"
+  private val versionPattern = """sdk\.version=(\d+)\.(\d+)\.(\d+)""".r
+
+  private def parseVersion(file: File): (Int, Int, Int) =
+    versionPattern
+      .findFirstMatchIn(IO.read(file))
+      .map(m => (m.group(1).toInt, m.group(2).toInt, m.group(3).toInt))
+      .getOrElse((0, 0, 0))
+
+  def apply(tempDir: File, path: String, files: Seq[File]): Either[String, Seq[(File, String)]] =
+    Right(Seq(files.maxBy(parseVersion) -> path))
+}
+
 (assembly / assemblyMergeStrategy) := {
   case PathList("META-INF", "versions", "9", "module-info.class") => MergeStrategy.discard
   case PathList("module-info.class") =>
@@ -171,6 +182,8 @@ lazy val root = (project in file("."))
   case PathList("com.amazonaws", _ @_*) => MergeStrategy.last
   case PathList("com.fasterxml.jackson") => MergeStrategy.first
   case PathList("META-INF", "io.netty.versions.properties") => MergeStrategy.first
+  case PathList("io", "opentelemetry", "common", "version.properties") =>
+    highestOpenTelemetryVersion
   case PathList("org", "tensorflow", _ @_*) => MergeStrategy.first
   case PathList("META-INF", "mailcap.default") => MergeStrategy.first
   case PathList("META-INF", "mimetypes.default") => MergeStrategy.first
