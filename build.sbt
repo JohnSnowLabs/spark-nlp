@@ -85,7 +85,8 @@ lazy val utilDependencies = Seq(
   flexmark,
   tagSoup,
   commonsLang3,
-  json4sNative)
+  guava,
+  json4sNative) ++ openTelemetryDependencies
 
 lazy val typedDependencyParserDependencies = Seq(junit)
 

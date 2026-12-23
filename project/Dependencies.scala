@@ -125,7 +125,7 @@ object Dependencies {
   val openVinoGPU = "com.johnsnowlabs.nlp" %% "jsl-openvino-gpu" % openVinoGPURuntimeVersion
   val openVinoSilicon = "com.johnsnowlabs.nlp" %% "jsl-openvino-silicon" % openVinoRuntimeVersion
 
-  val gcpStorageVersion = "2.82.0"
+  val gcpStorageVersion = "2.70.0"
   val gcpStorage = "com.google.cloud" % "google-cloud-storage" % gcpStorageVersion
   val azureIdentityVersion = "1.12.2"
   val azureStorageVersion = "12.26.0"
@@ -163,6 +163,21 @@ object Dependencies {
 
   val commonsLang3Version = "3.18.0"
   val commonsLang3 = "org.apache.commons" % "commons-lang3" % commonsLang3Version
+
+  val guavaVersion = "33.8.0-jre"
+  val guava = "com.google.guava" % "guava" % guavaVersion
+
+  val openTelemetryVersion = "1.68.0"
+  val openTelemetryDependencies = Seq(
+    "io.opentelemetry" % "opentelemetry-api" % openTelemetryVersion,
+    "io.opentelemetry" % "opentelemetry-common" % openTelemetryVersion,
+    "io.opentelemetry" % "opentelemetry-context" % openTelemetryVersion,
+    "io.opentelemetry" % "opentelemetry-sdk" % openTelemetryVersion,
+    "io.opentelemetry" % "opentelemetry-sdk-common" % openTelemetryVersion,
+    "io.opentelemetry" % "opentelemetry-sdk-trace" % openTelemetryVersion,
+    "io.opentelemetry" % "opentelemetry-sdk-metrics" % openTelemetryVersion,
+    "io.opentelemetry" % "opentelemetry-sdk-logs" % openTelemetryVersion,
+    "io.opentelemetry" % "opentelemetry-sdk-extension-autoconfigure-spi" % openTelemetryVersion)
 
   val json4sVersion = "3.7.0-M11"
   val json4sNative = "org.json4s" %% "json4s-native" % json4sVersion
