@@ -228,6 +228,7 @@ Test / javaOptions ++= Seq(
   "--add-opens=java.base/java.nio=ALL-UNNAMED",
   "--add-opens=java.base/java.lang.invoke=ALL-UNNAMED",
   "--add-opens=java.base/java.util=ALL-UNNAMED",
+  "--add-opens=java.base/java.util.concurrent.atomic=ALL-UNNAMED",
   "--add-opens=java.base/java.io=ALL-UNNAMED",
   "--add-opens=java.base/sun.security=ALL-UNNAMED", // gives warning: might not be needed
   "--add-opens=java.base/sun.security.action=ALL-UNNAMED" // gives warning: might not be needed

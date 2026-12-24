@@ -27,6 +27,19 @@ class E5VEmbeddingsTestSpec(unittest.TestCase):
         self.spark = SparkContextForTest.spark
         self.images_path = "file://"+os.getcwd() + "/../src/test/resources/image/"
 
+    def assert_embeddings(self, results, expected_rows):
+        rows = results.select("e5v.embeddings").collect()
+        self.assertGreater(expected_rows, 0)
+        self.assertEqual(len(rows), expected_rows)
+        for row in rows:
+            self.assertGreater(len(row.embeddings), 0)
+            for vector in row.embeddings:
+                self.assertTrue(any(vector), "empty or all-zero embeddings")
+
+    @pytest.mark.openvino
+    @pytest.mark.embeddings
+    @pytest.mark.mixed
+    @pytest.mark.resource_intensive
     def test_image_and_text_embedding(self):
         # Simulate image+text embedding (requires actual image files for full test)
         image_folder = os.environ.get("E5V_IMAGE_TEST_FOLDER", self.images_path)
@@ -42,8 +55,11 @@ class E5VEmbeddingsTestSpec(unittest.TestCase):
             .setOutputCol("e5v")
         pipeline = Pipeline().setStages([imageAssembler, e5v])
         results = pipeline.fit(test_df).transform(test_df)
-        results.select("e5v.embeddings").show(truncate=True)
+        self.assert_embeddings(results, image_df.count())
 
+    @pytest.mark.openvino
+    @pytest.mark.embeddings
+    @pytest.mark.text
     def test_text_only_embedding(self):
         # Simulate text-only embedding using emptyImageRow and imageSchema
         from sparknlp.util import EmbeddingsDataFrameUtils
@@ -61,4 +77,4 @@ class E5VEmbeddingsTestSpec(unittest.TestCase):
             .setOutputCol("e5v")
         pipeline = Pipeline().setStages([imageAssembler, e5v])
         results = pipeline.fit(textDF).transform(textDF)
-        results.select("e5v.embeddings").show(truncate=True)
+        self.assert_embeddings(results, 1)

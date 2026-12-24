@@ -18,7 +18,14 @@ package com.johnsnowlabs.nlp.embeddings
 
 import com.johnsnowlabs.nlp.{AssertAnnotations, ImageAssembler}
 import com.johnsnowlabs.nlp.util.io.ResourceHelper
-import com.johnsnowlabs.tags.{FastTest, SlowTest}
+import com.johnsnowlabs.tags.{
+  Embeddings,
+  FastTest,
+  Mixed,
+  OpenVINO,
+  ResourceIntensiveTest,
+  SlowTest
+}
 import org.apache.spark.ml.Pipeline
 import org.apache.spark.sql.{DataFrame, Encoder, Encoders}
 import org.apache.spark.sql.functions.{col, lit, size}
@@ -33,16 +40,21 @@ class E5VEmbeddingsTestSpec extends AnyFlatSpec {
   val imagePrompt =
     "<|start_header_id|>user<|end_header_id|>\n\n<image>\\nSummary above image in one word: <|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n \n"
 
-  "E5V Embeddings" should "correctly embed sentences" taggedAs SlowTest in {
-    val testDF = getTestDF
-    val result = model.transform(testDF)
+  "E5V Embeddings" should "correctly embed sentences" taggedAs (SlowTest, OpenVINO, Embeddings, Mixed, ResourceIntensiveTest) in {
+    val rows = model.transform(getTestDF).select("text", "e5v.embeddings").collect()
+    val (imageRows, textRows) = rows.partition(_.getString(0) == imagePrompt)
 
-    result.select("e5v.embeddings").show(true)
-
+    assert(imageRows.nonEmpty, "no image rows were read")
+    assert(textRows.length == 1)
+    rows.foreach { row =>
+      val embeddings = row.getSeq[scala.collection.Seq[Float]](1)
+      assert(embeddings.nonEmpty)
+      assert(embeddings.forall(_.exists(_ != 0.0f)), "empty or all-zero embeddings")
+    }
   }
 
   private def getTestDF: DataFrame = {
-    val imageFolder = "src/test/resources/image1/"
+    val imageFolder = "src/test/resources/image/"
     val imageDF: DataFrame = ResourceHelper.spark.read
       .format("image")
       .option("dropInvalid", value = true)
@@ -76,12 +88,6 @@ class E5VEmbeddingsTestSpec extends AnyFlatSpec {
     val newPipeline: Pipeline =
       new Pipeline().setStages(Array(imageAssembler, loadModel))
 
-    val pipelineModel = newPipeline.fit(testDF)
-
-    pipelineModel
-      .transform(testDF)
-      .show(truncate = true)
-
-    pipelineModel
+    newPipeline.fit(testDF)
   }
 }

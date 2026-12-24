@@ -31,6 +31,9 @@ class NomicEmbeddingsTestSpec(unittest.TestCase):
             .setInputCols(["documents"]) \
             .setOutputCol("nomic")
 
+    @pytest.mark.openvino
+    @pytest.mark.embeddings
+    @pytest.mark.text
     def runTest(self):
         data = self.spark.createDataFrame([
             [1, "query: how much protein should a female eat"],

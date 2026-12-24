@@ -25,6 +25,9 @@ class NLLBTransformerTextTranslationTestSpec(unittest.TestCase):
     def setUp(self):
         self.spark = SparkContextForTest.spark
 
+    @pytest.mark.openvino
+    @pytest.mark.generation
+    @pytest.mark.text
     def runTest(self):
         data = self.spark.createDataFrame([
             [1, """生活就像一盒巧克力。""".strip().replace("\n", " ")]]).toDF("id", "text")
