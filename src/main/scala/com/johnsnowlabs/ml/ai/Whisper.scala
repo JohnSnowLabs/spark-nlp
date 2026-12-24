@@ -24,7 +24,7 @@ import com.johnsnowlabs.ml.ai.util.Generation.Logit.LogitProcess.{
   SuppressLogitProcessor
 }
 import com.johnsnowlabs.ml.ai.util.Generation.Logit.LogitProcessorList
-import com.johnsnowlabs.ml.onnx.OnnxSession
+import com.johnsnowlabs.ml.onnx.{OnnxSession, OnnxWrapper}
 import com.johnsnowlabs.ml.onnx.OnnxWrapper.EncoderDecoderWrappers
 import com.johnsnowlabs.ml.onnx.TensorResources.implicits._
 import com.johnsnowlabs.ml.openvino.OpenvinoWrapper.{
@@ -383,6 +383,12 @@ private[johnsnowlabs] class Whisper(
 
           tokenIds
         case ONNX.name =>
+          OnnxWrapper.openSessions(
+            Seq(
+              onnxWrappers.get.encoder,
+              onnxWrappers.get.decoder,
+              onnxWrappers.get.decoderWithPast),
+            onnxSessionOptions)
           val (encoderSession, env) = onnxWrappers.get.encoder.getSession(onnxSessionOptions)
           val decoderSession = onnxWrappers.get.decoder.getSession(onnxSessionOptions)._1
           val decoderWithPastSession =

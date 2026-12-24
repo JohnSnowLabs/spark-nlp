@@ -29,6 +29,10 @@ import org.slf4j.{Logger, LoggerFactory}
 import java.io._
 import java.nio.file.{Files, Paths}
 import java.util.UUID
+import scala.concurrent.ExecutionContext.Implicits.global
+import scala.concurrent.duration.Duration
+import scala.concurrent.{Await, Future}
+import scala.jdk.CollectionConverters._
 import scala.util.{Failure, Success, Try}
 
 class OnnxWrapper(var modelFileName: Option[String] = None, var dataFileDirectory: Option[String])
@@ -41,6 +45,8 @@ class OnnxWrapper(var modelFileName: Option[String] = None, var dataFileDirector
 
   // Important for serialization on none-kyro serializers
   @transient private var cachedSession: OnnxWrapper.SessionState = _
+
+  private[onnx] def isOpen: Boolean = cachedSession != null
 
   def getSession(onnxSessionOptions: Map[String, String]): (OrtSession, OrtEnvironment) = {
     val state = getSessionWithInferenceGuard(onnxSessionOptions)
@@ -93,13 +99,33 @@ class OnnxWrapper(var modelFileName: Option[String] = None, var dataFileDirector
 object OnnxWrapper {
   private[OnnxWrapper] val logger: Logger = LoggerFactory.getLogger("OnnxWrapper")
 
+  OnnxNativeLibraries.ensure()
+
+  /** In local mode there are no executors to send the file to, so a hard link does the job of
+    * `addFile` without copying the model. Not possible across file systems.
+    *
+    * @param link
+    *   whether the file is never modified in place
+    */
+  private def addFile(sparkSession: SparkSession, path: String, link: Boolean): Unit = {
+    val sc = sparkSession.sparkContext
+    if (!(link && sc.isLocal && linkToSparkFiles(path))) sc.addFile(path)
+  }
+
+  private def linkToSparkFiles(path: String): Boolean =
+    Try {
+      val file = new File(path).toPath
+      val target = Paths.get(SparkFiles.getRootDirectory(), file.getFileName.toString)
+      // already linked when the same model is loaded again
+      if (!(Files.exists(target) && Files.isSameFile(target, file))) Files.createLink(target, file)
+    }.isSuccess
+
   private[johnsnowlabs] final case class SessionState(
       session: OrtSession,
       environment: OrtEnvironment,
       cpuOnlyConfigured: Boolean,
       inferenceLock: Object)
 
-  // TODO: make sure this.synchronized is needed or it's not a bottleneck
   private[onnx] def withSafeOnnxModelLoader(
       sessionOptions: Map[String, String],
       onnxModelPath: Option[String] = None): (OrtSession, OrtEnvironment) = {
@@ -109,11 +135,12 @@ object OnnxWrapper {
 
   private[onnx] def withSafeOnnxModelLoaderAndProvider(
       sessionOptions: Map[String, String],
-      onnxModelPath: Option[String] = None): (OrtSession, OrtEnvironment, Boolean) =
-    this.synchronized {
-      val modelPath = onnxModelPath.getOrElse {
-        throw new UnsupportedOperationException("onnxModelPath not defined")
-      }
+      onnxModelPath: Option[String] = None): (OrtSession, OrtEnvironment, Boolean) = {
+    val modelPath = onnxModelPath.getOrElse {
+      throw new UnsupportedOperationException("onnxModelPath not defined")
+    }
+
+    def createSession(): (OrtSession, OrtEnvironment, Boolean) = {
       val env = OrtEnvironment.getEnvironment()
       val (sessionOptionsObject, cpuOnly) = if (sessionOptions.isEmpty) {
         (new SessionOptions(), false)
@@ -125,6 +152,27 @@ object OnnxWrapper {
       }
       (session, env, cpuOnly)
     }
+
+    // one session at a time outside local mode, and with CUDA, whose provider may load native
+    // libraries
+    if (!OnnxNativeLibraries.isLocalMode ||
+      OrtEnvironment.getAvailableProviders.asScala.exists(_.toString == "CUDA"))
+      this.synchronized(createSession())
+    else createSession()
+  }
+
+  /** Opens the sessions of a model with several graphs at the same time, in local mode. A session
+    * that fails to open is left to the `getSession` call that needs it.
+    */
+  private[johnsnowlabs] def openSessions(
+      wrappers: Seq[OnnxWrapper],
+      onnxSessionOptions: Map[String, String]): Unit = {
+    val closed = wrappers.filterNot(_.isOpen)
+    if (closed.size > 1 && OnnxNativeLibraries.isLocalMode)
+      closed
+        .map(wrapper => Future(wrapper.getSession(onnxSessionOptions)))
+        .foreach(Await.ready(_, Duration.Inf))
+  }
 
   def read(
       sparkSession: SparkSession,
@@ -171,10 +219,10 @@ object OnnxWrapper {
       }
 
       if (onnxDataFileExist) {
-        sparkSession.sparkContext.addFile(onnxDataFile.toString)
+        addFile(sparkSession, onnxDataFile.toString, link = zipped)
       }
 
-      sparkSession.sparkContext.addFile(onnxFile)
+      addFile(sparkSession, onnxFile, link = zipped)
 
       val onnxFileName = Some(new File(onnxFile).getName)
       val dataFileDirectory = if (onnxDataFileExist) Some(onnxDataFile.toString) else None
@@ -190,6 +238,21 @@ object OnnxWrapper {
       }
     }
   }
+
+  /** Reads a model saved on the local disk without copying it, or None if that isn't possible.
+    *
+    * @param dataFile
+    *   the file with the model's weights, if they are not in the graph
+    */
+  private[onnx] def readCached(
+      sparkSession: SparkSession,
+      zipFile: File,
+      dataFile: Option[File]): Option[OnnxWrapper] =
+    OnnxModelCache.get(zipFile).map { graph =>
+      (dataFile.toSeq :+ graph).foreach(file =>
+        addFile(sparkSession, file.getPath, link = true))
+      new OnnxWrapper(Some(graph.getName), dataFile.map(file => SparkFiles.get(file.getName)))
+    }
 
   private def generateRandomSuffix(fileSuffix: Option[String]): Option[String] = {
     val randomSuffix = Some(LoadExternalModel.generateRandomString(10))
