@@ -19,7 +19,7 @@ package com.johnsnowlabs.nlp.util
 import com.johnsnowlabs.nlp.Finisher
 import com.johnsnowlabs.nlp.pretrained.PretrainedPipeline
 import com.johnsnowlabs.nlp.util.io.ResourceHelper
-import com.johnsnowlabs.tags.SlowTest
+import com.johnsnowlabs.tags.{Extraction, SlowTest, TensorFlow, Text}
 import com.johnsnowlabs.util._
 import org.apache.spark.ml.Pipeline
 import org.scalatest.flatspec.AnyFlatSpec
@@ -122,7 +122,7 @@ class CoNLLGeneratorTestSpec extends AnyFlatSpec {
     assert(fileContents == testText)
   }
 
-  "The generator" should "make the right file with ners when appropriate" taggedAs SlowTest in {
+  "The generator" should "make the right file with ners when appropriate" taggedAs (SlowTest, TensorFlow, Extraction, Text) in {
     val preModel = PretrainedPipeline("explain_document_dl", lang = "en").model
 
     val testing = Seq(

@@ -20,7 +20,7 @@ import com.johnsnowlabs.nlp.annotator.Tokenizer
 import com.johnsnowlabs.nlp.base.DocumentAssembler
 import com.johnsnowlabs.nlp.embeddings.XlmRoBertaSentenceEmbeddings
 import com.johnsnowlabs.nlp.util.io.ResourceHelper
-import com.johnsnowlabs.tags.{FastTest, SlowTest}
+import com.johnsnowlabs.tags.{FastTest, Generation, SlowTest, TensorFlow, Text}
 import com.johnsnowlabs.util.Benchmark
 import org.apache.spark.ml.{Pipeline, PipelineModel}
 import org.scalatest.flatspec.AnyFlatSpec
@@ -29,7 +29,7 @@ import scala.collection.mutable
 
 class BartTestSpec extends AnyFlatSpec {
 
-  "bart-large-cnn" should "should handle temperature=0 correctly and not crash when predicting more than 1 element with doSample=True" taggedAs SlowTest in {
+  "bart-large-cnn" should "should handle temperature=0 correctly and not crash when predicting more than 1 element with doSample=True" taggedAs (SlowTest, TensorFlow, Generation, Text) in {
     // Even tough the Paper states temperature in interval [0,1), using temperature=0 will result in division by 0 error.
     // Also DoSample=True may result in infinities being generated and distFiltered.length==0 which results in exception if we don't return 0 instead internally.
     val testData = ResourceHelper.spark
@@ -93,7 +93,7 @@ class BartTestSpec extends AnyFlatSpec {
 
     pipelineModel.transform(ddd).show()
   }
-  "distilbart_xsum_12_6" should "handle text inputs longer than 512 and not crash" taggedAs SlowTest in {
+  "distilbart_xsum_12_6" should "handle text inputs longer than 512 and not crash" taggedAs (SlowTest, TensorFlow, Generation, Text) in {
     // text longer than 512
     val testData = ResourceHelper.spark
       .createDataFrame(
@@ -164,7 +164,7 @@ class BartTestSpec extends AnyFlatSpec {
       .show(truncate = false)
   }
 
-  "bart-large-cnn" should "run SparkNLP pipeline with maxLength=130 and doSample=true" taggedAs SlowTest in {
+  "bart-large-cnn" should "run SparkNLP pipeline with maxLength=130 and doSample=true" taggedAs (SlowTest, TensorFlow, Generation, Text) in {
     val testData = ResourceHelper.spark
       .createDataFrame(
         Seq((
@@ -212,7 +212,7 @@ class BartTestSpec extends AnyFlatSpec {
     //    assert(
     //      result == "a knob of dripping or 2 tablespoons of vegetable oil in a large large pan . cut the kidneys in half and snip out the white core . heat the pan for 1-2 minutes, turning once, until browned .")
   }
-  "bart-large-cnn" should "run SparkNLP pipeline with maxLength=100 " taggedAs SlowTest in {
+  "bart-large-cnn" should "run SparkNLP pipeline with maxLength=100 " taggedAs (SlowTest, TensorFlow, Generation, Text) in {
     val testData = ResourceHelper.spark
       .createDataFrame(
         Seq(
@@ -254,7 +254,7 @@ class BartTestSpec extends AnyFlatSpec {
 //    assert(
 //      result == "a knob of dripping or 2 tablespoons of vegetable oil in a large large pan . cut the kidneys in half and snip out the white core . heat the pan for 1-2 minutes, turning once, until browned .")
   }
-  "bart-large-cnn" should "run SparkNLP pipeline with doSample=true " taggedAs SlowTest in {
+  "bart-large-cnn" should "run SparkNLP pipeline with doSample=true " taggedAs (SlowTest, TensorFlow, Generation, Text) in {
     val testData = ResourceHelper.spark
       .createDataFrame(
         Seq(
@@ -312,7 +312,7 @@ class BartTestSpec extends AnyFlatSpec {
     assert(dataframe1.equals(dataframe2))
   }
 
-  "bart-large-cnn" should "run SparkNLP pipeline with doSample=false and later change to true " taggedAs SlowTest in {
+  "bart-large-cnn" should "run SparkNLP pipeline with doSample=false and later change to true " taggedAs (SlowTest, TensorFlow, Generation, Text) in {
     val testData = ResourceHelper.spark
       .createDataFrame(
         Seq(

@@ -1,9 +1,12 @@
 package com.johnsnowlabs.tags
 
-import org.scalatest.{Args, Filter, Reporter, Tag}
+import org.apache.spark.sql.SparkSession
+import org.scalatest.{Args, DoNotDiscover, Filter, Reporter, Tag}
 import org.scalatest.events.{Event, TestSucceeded}
 import org.scalatest.funsuite.AnyFunSuite
 
+import java.nio.file.Paths
+import java.util.concurrent.TimeUnit
 import scala.collection.mutable.ArrayBuffer
 
 /** Cheap real ScalaTest cases: no Spark session, model or network access. */
@@ -24,10 +27,48 @@ class TaxonomyControlSpec extends AnyFunSuite {
   }
 }
 
+/** Leaves a non-daemon thread behind, as llama.cpp does once it has loaded a model. */
+object LingeringThread {
+  def start(): Unit = {
+    val thread = new Thread(() => Thread.sleep(10 * 60 * 1000L))
+    thread.setDaemon(false)
+    thread.start()
+  }
+}
+
+@DoNotDiscover
+class TaxonomyLingeringPassSpec extends AnyFunSuite {
+  test("lingering pass", FastTest) { LingeringThread.start() }
+}
+
+@DoNotDiscover
+class TaxonomyLingeringFailSpec extends AnyFunSuite {
+  test("lingering fail", FastTest) {
+    LingeringThread.start()
+    fail("expected witness failure")
+  }
+}
+
 class TaxonomySelectionSpec extends AnyFunSuite {
   private val silent = new Reporter { override def apply(event: Event): Unit = () }
   private def selected(expression: String): Set[String] =
     TaxonomyRunner.select(new TaxonomyControlSpec, expression).toSet
+
+  test("building a suite to select from it starts no Spark session") {
+    assume(SparkSession.getDefaultSession.isEmpty, "Spark was already started in this JVM")
+    new com.johnsnowlabs.ml.ai.VectorDBConnectorTest
+    assert(SparkSession.getDefaultSession.isEmpty)
+  test("building the llama.cpp suites starts no Spark session") {
+    assume(SparkSession.getDefaultSession.isEmpty, "Spark was already started in this JVM")
+    new com.johnsnowlabs.nlp.annotators.seq2seq.DocumentTranslatorTestSpec
+    assert(SparkSession.getDefaultSession.isEmpty, "DocumentTranslatorTestSpec started Spark")
+    new com.johnsnowlabs.nlp.annotators.ner.dl.LLMEntityExtractorTestSpec
+    assert(SparkSession.getDefaultSession.isEmpty, "LLMEntityExtractorTestSpec started Spark")
+    new com.johnsnowlabs.nlp.annotators.seq2seq.AutoGGUFRerankerTest
+    assert(SparkSession.getDefaultSession.isEmpty, "AutoGGUFRerankerTest started Spark")
+    new com.johnsnowlabs.nlp.embeddings.AlbertEmbeddingsTestSpec
+    assert(SparkSession.getDefaultSession.isEmpty, "AlbertEmbeddingsTestSpec started Spark")
+  }
 
   test("discover real testNames and tags without requiring taxonomy on every case") {
     val suite = new TaxonomyControlSpec
@@ -104,6 +145,30 @@ class TaxonomySelectionSpec extends AnyFunSuite {
       "untagged control", "fast control", "light embeddings control"))
   }
 
+  test("the runner's JVM exits after its suite even when a non-daemon thread is left behind") {
+    def runner(suite: String): Process =
+      new ProcessBuilder(
+        Paths.get(System.getProperty("java.home"), "bin", "java").toString,
+        "-cp",
+        System.getProperty("java.class.path"),
+        "com.johnsnowlabs.tags.TaxonomyRunner",
+        suite,
+        "FastTest")
+        .redirectErrorStream(true)
+        .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+        .start()
+    Seq(classOf[TaxonomyLingeringPassSpec] -> 0, classOf[TaxonomyLingeringFailSpec] -> 1)
+      .foreach { case (suite, code) =>
+        val process = runner(suite.getName)
+        val exited = process.waitFor(30, TimeUnit.SECONDS)
+        if (!exited) process.destroyForcibly()
+        assert(
+          exited,
+          s"${suite.getSimpleName}: the runner's JVM was still up 30 s after its suite")
+        assert(process.exitValue() == code, s"${suite.getSimpleName}: exit code")
+      }
+  }
+
   test("selected failures and cancellations cannot report success") {
     val failing = new AnyFunSuite { test("failed") { fail("expected witness failure") } }
     intercept[IllegalStateException] {
@@ -129,11 +194,54 @@ class TaxonomySelectionSpec extends AnyFunSuite {
     TaxonomyRunner.execute(nested, Vector("direct"), silent)
   }
 
+  test("the everyday llama.cpp lane leaves out the cases with the largest models") {
+    val everyday = "llama_cpp and not external_service and not resource_intensive"
+
+    val translator = new com.johnsnowlabs.nlp.annotators.seq2seq.DocumentTranslatorTestSpec
+    assert(TaxonomyRunner.select(translator, "llama_cpp and resource_intensive").toSet ==
+      translator.testNames)
+    assert(TaxonomyRunner.select(translator, everyday, allowEmpty = true).isEmpty)
+
+    val extractor = new com.johnsnowlabs.nlp.annotators.ner.dl.LLMEntityExtractorTestSpec
+    assert(
+      TaxonomyRunner.select(extractor, "llama_cpp and resource_intensive") ==
+        Vector("should extract entities"))
+    assert(TaxonomyRunner.select(extractor, everyday, allowEmpty = true).isEmpty)
+
+    val reranker = new com.johnsnowlabs.nlp.annotators.seq2seq.AutoGGUFRerankerTest
+    assert(
+      TaxonomyRunner.select(reranker, everyday) == TaxonomyRunner.select(reranker, "llama_cpp"))
+  }
+
   test("python-style lowercase expressions select the same IDs") {
     assert(selected("tensorflow and embeddings and not resource_intensive") ==
       Set("light embeddings control"))
     assert(selected("TensorFlow AND Embeddings AND NOT ResourceIntensiveTest") ==
       Set("light embeddings control"))
+  }
+
+  test("the everyday TensorFlow lane leaves out the Pinecone writes and the memory-heavy cases") {
+    val everyday = "tensorflow and not external_service and not resource_intensive"
+
+    val vectorDb = new com.johnsnowlabs.ml.ai.VectorDBConnectorTest
+    assert(TaxonomyRunner.select(vectorDb, "tensorflow and external_service").toSet ==
+      vectorDb.testNames)
+    assert(TaxonomyRunner.select(vectorDb, everyday, allowEmpty = true).isEmpty)
+
+    val zeroShot =
+      new com.johnsnowlabs.nlp.annotators.classifier.dl.XlmRoBertaForZeroShotClassificationTestSpec
+    assert(
+      TaxonomyRunner.select(zeroShot, "tensorflow and resource_intensive") == Vector(
+        "XlmRoBertaForZeroShotClassification should correctly load custom model with extracted signatures"))
+    assert(TaxonomyRunner.select(zeroShot, everyday, allowEmpty = true).isEmpty)
+
+    val marian = new com.johnsnowlabs.nlp.annotators.seq2seq.MarianTransformerTestSpec
+    assert(
+      TaxonomyRunner.select(marian, "tensorflow and resource_intensive") ==
+        Vector("MarianTransformer should correctly load pretrained model"))
+    assert(
+      TaxonomyRunner.select(marian, everyday) ==
+        Vector("MarianTransformer should ignore bad token ids"))
   }
 
   test("ALBERT classifies its two ONNX cases and is not resource-intensive") {

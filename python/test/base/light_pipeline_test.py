@@ -210,6 +210,9 @@ class LightPipelineAudioBase(unittest.TestCase):
 @pytest.mark.slow
 class LightPipelineAudioInputTest(LightPipelineAudioBase):
 
+    @pytest.mark.tensorflow
+    @pytest.mark.pipeline_infrastructure
+    @pytest.mark.audio
     def runTest(self):
         light_pipeline = LightPipeline(self.model)
 
@@ -245,6 +248,9 @@ class LightPipelineTapasInputTest(unittest.TestCase):
             [self.table, self.question2]
         ]).toDF("table_json", "questions")
 
+    @pytest.mark.tensorflow
+    @pytest.mark.pipeline_infrastructure
+    @pytest.mark.text
     def runTest(self):
         document_assembler = MultiDocumentAssembler() \
             .setInputCols("table_json", "questions") \
@@ -413,6 +419,9 @@ class LightPipelineWithEntitiesTest(unittest.TestCase):
         ]
         self.ids = [1001, 1002]
 
+    @pytest.mark.tensorflow
+    @pytest.mark.pipeline_infrastructure
+    @pytest.mark.text
     def runTest(self):
         light_pipeline = LightPipeline(self.pipeline.model, parse_embeddings=True)
 
@@ -793,6 +802,9 @@ class LightPipelineFullAnnotateQuestionAnsweringInputTest(LightPipelineQuestionA
 @pytest.mark.slow
 class LightPipelineAudioInputTest(LightPipelineAudioBase):
 
+    @pytest.mark.tensorflow
+    @pytest.mark.pipeline_infrastructure
+    @pytest.mark.audio
     def runTest(self):
         light_pipeline = LightPipeline(self.model)
 

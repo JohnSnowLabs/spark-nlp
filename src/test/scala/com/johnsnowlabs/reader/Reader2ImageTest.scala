@@ -668,7 +668,7 @@ class Reader2ImageTest extends AnyFlatSpec with SparkSessionTest {
     assert(!resultDf.isEmpty)
   }
 
-  it should "work with AutoGGUFVisionModel using a prompt output column" taggedAs SlowTest in {
+  it should "work with AutoGGUFVisionModel using a prompt output column" taggedAs (SlowTest, LlamaCpp, Ingestion, Mixed) in {
 
     val sourceFile = "pdf-with-2images.pdf"
     val reader2Image = new Reader2Image()
@@ -700,10 +700,12 @@ class Reader2ImageTest extends AnyFlatSpec with SparkSessionTest {
     val pipelineModel = pipeline.fit(emptyDataSet)
     val completionDf = pipelineModel.transform(emptyDataSet)
 
-    completionDf.select("fileName", "completions.result").show(truncate = false)
+    val captions = Annotation.collect(completionDf, "completions").flatten
+    assert(captions.nonEmpty)
+    assert(captions.forall(_.result.nonEmpty))
   }
 
-  it should "work with AutoGGUFVisionModel using a prompt output column and PDF files" taggedAs SlowTest in {
+  it should "work with AutoGGUFVisionModel using a prompt output column and PDF files" taggedAs (SlowTest, LlamaCpp, Ingestion, Mixed) in {
 
     val imageFile = "SwitzerlandAlps.jpg"
     val imagePath = s"$imageDirectory/$imageFile"
@@ -736,7 +738,9 @@ class Reader2ImageTest extends AnyFlatSpec with SparkSessionTest {
     val pipelineModel = pipeline.fit(emptyDataSet)
     val completionDf = pipelineModel.transform(emptyDataSet)
 
-    completionDf.select("fileName", "completions.result").show(truncate = false)
+    val captions = Annotation.collect(completionDf, "completions").flatten
+    assert(captions.nonEmpty)
+    assert(captions.forall(_.result.nonEmpty))
   }
 
   def getSupportedFiles(dirPath: String): Seq[String] = {

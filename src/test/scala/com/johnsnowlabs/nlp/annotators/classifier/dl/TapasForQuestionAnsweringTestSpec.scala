@@ -21,7 +21,7 @@ import com.johnsnowlabs.nlp.annotators.common.TableData
 import com.johnsnowlabs.nlp.annotators.sentence_detector_dl.SentenceDetectorDLModel
 import com.johnsnowlabs.nlp.base.MultiDocumentAssembler
 import com.johnsnowlabs.nlp.util.io.ResourceHelper
-import com.johnsnowlabs.tags.SlowTest
+import com.johnsnowlabs.tags.{Extraction, SlowTest, TensorFlow, Text}
 import org.apache.spark.ml.Pipeline
 import org.scalatest.flatspec.AnyFlatSpec
 
@@ -66,7 +66,7 @@ class TapasForQuestionAnsweringTestSpec extends AnyFlatSpec {
     }
   }
 
-  "TapasForQuestionAnswering" should "answer questions" taggedAs SlowTest in {
+  "TapasForQuestionAnswering" should "answer questions" taggedAs (SlowTest, TensorFlow, Extraction, Text) in {
     val sourceFile = Source.fromFile("src/test/resources/tapas/rich_people.json")
     val jsonTableData = sourceFile.getLines().mkString("\n")
     sourceFile.close()

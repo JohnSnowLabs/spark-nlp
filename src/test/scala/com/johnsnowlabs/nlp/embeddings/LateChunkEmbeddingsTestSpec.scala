@@ -22,7 +22,7 @@ import com.johnsnowlabs.nlp.base.{Doc2Chunk, DocumentAssembler}
 import com.johnsnowlabs.nlp.util.io.ResourceHelper
 import com.johnsnowlabs.nlp.{Annotation, AnnotatorBuilder, EmbeddingsFinisher}
 import com.johnsnowlabs.nlp.AnnotationUtils._
-import com.johnsnowlabs.tags.{FastTest, SlowTest}
+import com.johnsnowlabs.tags.{Embeddings, FastTest, SlowTest, TensorFlow, Text}
 import org.apache.spark.ml.Pipeline
 import org.apache.spark.sql.Row
 import org.scalatest.flatspec.AnyFlatSpec
@@ -345,7 +345,7 @@ class LateChunkEmbeddingsTestSpec extends AnyFlatSpec {
   }
 
   "LateChunkEmbeddings" should
-    "produce correct SENTENCE_EMBEDDINGS end-to-end with LongformerEmbeddings" taggedAs SlowTest in {
+    "produce correct SENTENCE_EMBEDDINGS end-to-end with LongformerEmbeddings" taggedAs (SlowTest, TensorFlow, Embeddings, Text) in {
 
       import ResourceHelper.spark.implicits._
 
@@ -434,7 +434,7 @@ class LateChunkEmbeddingsTestSpec extends AnyFlatSpec {
     }
 
   "LateChunkEmbeddings" should
-    "be usable downstream by EmbeddingsFinisher when fed by LongformerEmbeddings" taggedAs SlowTest in {
+    "be usable downstream by EmbeddingsFinisher when fed by LongformerEmbeddings" taggedAs (SlowTest, TensorFlow, Embeddings, Text) in {
 
       import ResourceHelper.spark.implicits._
 

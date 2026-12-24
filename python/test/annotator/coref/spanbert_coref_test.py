@@ -22,6 +22,7 @@ from test.util import SparkSessionForTest
 
 
 @pytest.mark.slow
+@pytest.mark.tensorflow
 class SpanBertCorefTestSpec(unittest.TestCase, HasMaxSentenceLengthTests):
 
     def setUp(self):
@@ -40,6 +41,8 @@ class SpanBertCorefTestSpec(unittest.TestCase, HasMaxSentenceLengthTests):
             .setInputCols(["sentences", "tokens"]) \
             .setOutputCol("corefs")
 
+    @pytest.mark.extraction
+    @pytest.mark.text
     def test_run(self):
         document_assembler = DocumentAssembler() \
             .setInputCol("text") \

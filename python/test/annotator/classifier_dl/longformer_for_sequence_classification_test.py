@@ -23,6 +23,7 @@ from test.util import SparkContextForTest
 
 
 @pytest.mark.slow
+@pytest.mark.tensorflow
 class LongformerForSequenceClassificationTestSpec(unittest.TestCase, HasMaxSentenceLengthTests):
     valid_max_length = 4096
 
@@ -35,6 +36,8 @@ class LongformerForSequenceClassificationTestSpec(unittest.TestCase, HasMaxSente
             .setInputCols(["document", "token"]) \
             .setOutputCol("class")
 
+    @pytest.mark.classification
+    @pytest.mark.text
     def test_run(self):
         document_assembler = DocumentAssembler() \
             .setInputCol("text") \
@@ -53,5 +56,5 @@ class LongformerForSequenceClassificationTestSpec(unittest.TestCase, HasMaxSente
         model = pipeline.fit(self.data)
         model.transform(self.data).show()
 
-        print(self.classifier.getClasses())
-        print(self.classifier.getBatchSize())
+        print(self.tested_annotator.getClasses())
+        print(self.tested_annotator.getBatchSize())

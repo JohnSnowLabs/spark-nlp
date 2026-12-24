@@ -23,7 +23,7 @@ import com.johnsnowlabs.nlp.annotators.common.{PrefixedToken, SuffixedToken}
 import com.johnsnowlabs.nlp.annotators.sbd.pragmatic.SentenceDetector
 import com.johnsnowlabs.nlp.annotators.spell.context.parser._
 import com.johnsnowlabs.nlp.{Annotation, DocumentAssembler, LightPipeline, SparkAccessor}
-import com.johnsnowlabs.tags.{FastTest, SlowTest}
+import com.johnsnowlabs.tags.{FastTest, SlowTest, TensorFlow, Text, TextProcessing}
 import org.apache.commons.io.FileUtils
 import org.apache.spark.ml.{Pipeline, PipelineModel}
 import org.apache.spark.sql.DataFrame
@@ -45,7 +45,7 @@ class ContextSpellCheckerTestSpec extends AnyFlatSpec {
     val weights: Map[String, Map[String, Float]] = loadWeights("src/test/resources/dist.psv")
   }
   // This test fails in GitHub Actions
-  "Spell Checker" should "provide appropriate scores - sentence level" taggedAs SlowTest in {
+  "Spell Checker" should "provide appropriate scores - sentence level" taggedAs (SlowTest, TensorFlow, TextProcessing, Text) in {
 
     def time[R](block: => R): R = {
       val t0 = System.nanoTime()
@@ -89,7 +89,7 @@ class ContextSpellCheckerTestSpec extends AnyFlatSpec {
     assert(results(0) < results(1))
 
   }
-  "ContextSpellchker" should "return correct order" taggedAs SlowTest in new distFile {
+  "ContextSpellchker" should "return correct order" taggedAs (SlowTest, TensorFlow, TextProcessing, Text) in new distFile {
     val data: DataFrame = Seq("It was a cold. The country was white withh snow .").toDF("text")
     val documentAssembler: DocumentAssembler =
       new DocumentAssembler().setInputCol("text").setOutputCol("document")
@@ -261,7 +261,7 @@ class ContextSpellCheckerTestSpec extends AnyFlatSpec {
 
   }
 
-  "a Spell Checker" should "work in a pipeline with Tokenizer" taggedAs SlowTest in {
+  "a Spell Checker" should "work in a pipeline with Tokenizer" taggedAs (SlowTest, TensorFlow, TextProcessing, Text) in {
     val data = Seq(
       "It was a cold , dreary day and the country was white with smow .",
       "He wos re1uctant to clange .",
@@ -313,7 +313,7 @@ class ContextSpellCheckerTestSpec extends AnyFlatSpec {
     lp.annotate(data ++ data ++ data)
   }
 
-  "a Spell Checker" should "correctly handle paragraphs defined by newlines" taggedAs SlowTest in {
+  "a Spell Checker" should "correctly handle paragraphs defined by newlines" taggedAs (SlowTest, TensorFlow, TextProcessing, Text) in {
     import SparkAccessor.spark
     import spark.implicits._
 
@@ -342,7 +342,7 @@ class ContextSpellCheckerTestSpec extends AnyFlatSpec {
 
   }
 
-  "a Spell Checker" should "correctly handle multiple sentences" taggedAs SlowTest in {
+  "a Spell Checker" should "correctly handle multiple sentences" taggedAs (SlowTest, TensorFlow, TextProcessing, Text) in {
 
     import SparkAccessor.spark
     import spark.implicits._
@@ -382,7 +382,7 @@ class ContextSpellCheckerTestSpec extends AnyFlatSpec {
     assert(secondSent.contains("swept"))
   }
 
-  "a model" should "correctly update word classes" taggedAs SlowTest in {
+  "a model" should "correctly update word classes" taggedAs (SlowTest, TensorFlow, TextProcessing, Text) in {
 
     import SparkAccessor.spark
     import spark.implicits._
@@ -477,6 +477,24 @@ class ContextSpellCheckerTestSpec extends AnyFlatSpec {
     assert(date.separate("10/25/1982").equals(date.label))
   }
 
+  "a Spell Checker" should "return its annotations in sentence order" taggedAs FastTest in {
+    // stands in for the language model: every token is its own correction
+    val checker = new ContextSpellCheckerModel {
+      override def computeMask(annotations: Seq[Annotation]): Array[Boolean] =
+        annotations.map(_ => false).toArray
+      override def computeTrellis(annotations: Seq[Annotation], mask: Seq[Boolean]) =
+        annotations.map(token => Array((token.result, 0.0, token.result))).toArray
+      override def decodeViterbi(trellis: Array[Array[(String, Double, String)]]) =
+        (trellis.map(_.head._1), 0.0)
+    }
+    val words = (0 until 12).map(i => s"word$i")
+    val tokens = words.zipWithIndex.map { case (word, i) =>
+      Annotation("token", 10 * i, 10 * i + word.length - 1, word, Map("sentence" -> i.toString))
+    }
+
+    assert(checker.annotate(tokens).map(_.result) == words)
+  }
+
   "suffixes and prefixes" should "recognized and handled properly" taggedAs FastTest in {
     val suffixedToken = SuffixedToken(Array(")", ","))
     val prefixedToken = PrefixedToken(Array("("))
@@ -488,7 +506,7 @@ class ContextSpellCheckerTestSpec extends AnyFlatSpec {
     assert(tmp.equals("( 08/10/1982 )"))
   }
 
-  "when using ContextSpellchecker" should "Adding Multiple values for updateVocabClass when append=true should not crash" taggedAs SlowTest in {
+  "when using ContextSpellchecker" should "Adding Multiple values for updateVocabClass when append=true should not crash" taggedAs (SlowTest, TensorFlow, TextProcessing, Text) in {
 
     import SparkAccessor.spark
     import spark.implicits._

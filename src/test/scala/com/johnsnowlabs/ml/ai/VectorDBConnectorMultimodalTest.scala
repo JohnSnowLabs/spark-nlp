@@ -17,7 +17,7 @@
 package com.johnsnowlabs.ml.ai
 
 import com.johnsnowlabs.nlp.AnnotatorType.{DOCUMENT, IMAGE, SENTENCE_EMBEDDINGS}
-import com.johnsnowlabs.tags.{Embeddings, ExternalServiceTest, FastTest, Mixed, OpenVINO, SlowTest}
+import com.johnsnowlabs.tags.{Embeddings, ExternalServiceTest, FastTest, SlowTest, TensorFlow, Text}
 import org.apache.spark.ml.Pipeline
 import org.apache.spark.sql.SparkSession
 import org.apache.spark.sql.types._
@@ -177,7 +177,7 @@ class VectorDBConnectorMultimodalTest extends AnyFlatSpec {
       "Output annotation should carry vectordb_status=upserted")
   }
 
-  "VectorDBConnector in text mode" should "still upsert text embeddings with modality metadata" taggedAs SlowTest in {
+  "VectorDBConnector in text mode" should "still upsert text embeddings with modality metadata" taggedAs (SlowTest, TensorFlow, Embeddings, Text, ExternalServiceTest) in {
     import spark.implicits._
     import com.johnsnowlabs.nlp.base.DocumentAssembler
     import com.johnsnowlabs.nlp.annotator.Tokenizer

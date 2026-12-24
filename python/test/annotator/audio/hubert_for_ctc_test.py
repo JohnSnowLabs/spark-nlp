@@ -50,6 +50,9 @@ class HubertForCTCTestSpec(HubertTestSetUp, unittest.TestCase):
     def setUp(self):
         super().setUp()
 
+    @pytest.mark.tensorflow
+    @pytest.mark.speech_recognition
+    @pytest.mark.audio
     def runTest(self):
         self.data.show()
 

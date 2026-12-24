@@ -30,6 +30,9 @@ class LanguageDetectorDLTestSpec(unittest.TestCase):
             .option("header", "true") \
             .csv(path="file:///" + os.getcwd() + "/../src/test/resources/language-detector/multilingual_sample.txt")
 
+    @pytest.mark.tensorflow
+    @pytest.mark.classification
+    @pytest.mark.text
     def runTest(self):
         document_assembler = DocumentAssembler() \
             .setInputCol("text") \

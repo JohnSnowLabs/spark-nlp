@@ -53,4 +53,4 @@ def measureRAMChange(func, *args, **kwargs):
     func(*args, **kwargs)
     time.sleep(0.5)
     ramAfter = getFreeRAM()
-    return ramAfter - ramBefore
+    return ramBefore - ramAfter

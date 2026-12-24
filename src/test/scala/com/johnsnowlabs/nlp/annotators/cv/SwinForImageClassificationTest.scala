@@ -1,6 +1,7 @@
 package com.johnsnowlabs.nlp.annotators.cv
 
 import com.johnsnowlabs.nlp.util.io.ResourceHelper
+import com.johnsnowlabs.tags.{Classification, TensorFlow, Vision}
 import org.scalatest.flatspec.AnyFlatSpec
 
 class SwinForImageClassificationTest extends AnyFlatSpec with ViTForImageClassificationBehaviors {
@@ -25,5 +26,6 @@ class SwinForImageClassificationTest extends AnyFlatSpec with ViTForImageClassif
     behaviorsViTForImageClassification[SwinForImageClassification](
       SwinForImageClassification.load,
       model,
-      goldStandards)
+      goldStandards,
+      Seq(TensorFlow, Classification, Vision))
 }

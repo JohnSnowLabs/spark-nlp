@@ -20,7 +20,7 @@ import com.johnsnowlabs.nlp.annotators.Tokenizer
 import com.johnsnowlabs.nlp.base.DocumentAssembler
 import com.johnsnowlabs.nlp.training.CoNLL
 import com.johnsnowlabs.nlp.util.io.ResourceHelper
-import com.johnsnowlabs.tags.SlowTest
+import com.johnsnowlabs.tags.{Extraction, SlowTest, TensorFlow, Text}
 import com.johnsnowlabs.util.Benchmark
 import org.apache.spark.ml.{Pipeline, PipelineModel}
 import org.apache.spark.sql.DataFrame
@@ -50,7 +50,7 @@ class CamemBertForTokenClassificationTestSpec extends AnyFlatSpec {
     .setInputCols(Array("document"))
     .setOutputCol("token")
 
-  "CamemBertForTokenClassification" should "correctly load custom model with extracted signatures" taggedAs SlowTest in {
+  "CamemBertForTokenClassification" should "correctly load custom model with extracted signatures" taggedAs (SlowTest, TensorFlow, Extraction, Text) in {
 
     val tokenClassifier: CamemBertForTokenClassification = CamemBertForTokenClassification
       .pretrained()
@@ -158,7 +158,7 @@ class CamemBertForTokenClassificationTestSpec extends AnyFlatSpec {
     assert(totalTokens == totalTags)
   }
 
-  "CamemBertForTokenClassification" should "work with tensorflow models" taggedAs SlowTest in {
+  "CamemBertForTokenClassification" should "work with tensorflow models" taggedAs (SlowTest, TensorFlow, Extraction, Text) in {
 
     val tokenClassifier: CamemBertForTokenClassification = CamemBertForTokenClassification
       .pretrained("camembert_classifier_base_wikipedia_4gb_finetuned_job_ner")

@@ -1,6 +1,7 @@
 package com.johnsnowlabs.nlp.annotators.cv
 
 import com.johnsnowlabs.nlp.util.io.ResourceHelper
+import com.johnsnowlabs.tags.{Classification, TensorFlow, Vision}
 import org.scalatest.flatspec.AnyFlatSpec
 
 class ConvNextForImageClassificationTestSpec
@@ -28,5 +29,6 @@ class ConvNextForImageClassificationTestSpec
     behaviorsViTForImageClassification[ConvNextForImageClassification](
       ConvNextForImageClassification.load,
       model,
-      goldStandards)
+      goldStandards,
+      Seq(TensorFlow, Classification, Vision))
 }

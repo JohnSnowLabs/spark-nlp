@@ -198,6 +198,49 @@ class FunctionsTestSpec extends AnyFlatSpec {
         Seq("Metadata must survive"))
   }
 
+  "A mapAnnotationsCol" should "write an Option as a nullable value" taggedAs FastTest in {
+    import SparkAccessor.spark.implicits._
+    import functions._
+
+    val input = new DocumentAssembler()
+      .setInputCol("text")
+      .setOutputCol("document")
+      .transform(Seq("keep", "drop").toDF("text"))
+
+    val mapped = input.mapAnnotationsCol[Option[String]](
+      "document",
+      "kept",
+      AnnotatorType.DOCUMENT,
+      (annotations: Seq[Annotation]) => annotations.map(_.result).find(_ == "keep"))
+
+    assert(
+      mapped.select("text", "kept").as[(String, String)].collect().toMap ==
+        Map("keep" -> "keep", "drop" -> null))
+  }
+
+  "A mapAnnotationsCol" should "write an Option of annotations as annotations" taggedAs FastTest in {
+    import SparkAccessor.spark.implicits._
+    import functions._
+
+    val input = new DocumentAssembler()
+      .setInputCol("text")
+      .setOutputCol("document")
+      .transform(Seq("keep", "drop").toDF("text"))
+
+    val mapped = input.mapAnnotationsCol[Option[Seq[Annotation]]](
+      "document",
+      "kept",
+      AnnotatorType.DOCUMENT,
+      (annotations: Seq[Annotation]) =>
+        Some(annotations.filter(_.result == "keep")).filter(_.nonEmpty))
+
+    assert(mapped.schema("kept").dataType == Annotation.arrayType)
+    assert(
+      Annotation.collect(mapped, "kept").map(_.map(_.result).toSeq).toSeq == Seq(
+        Seq("keep"),
+        Seq()))
+  }
+
   "A filterByAnnotationsCol" should "preserve schema metadata" in {
     import SparkAccessor.spark.implicits._
     import functions._
