@@ -20,7 +20,6 @@ import com.johnsnowlabs.nlp.util.regex.{RuleFactory, TransformStrategy}
 
 import java.io._
 import java.lang.invoke.SerializedLambda
-import java.lang.reflect.Modifier
 import scala.collection.immutable.ArraySeq
 import scala.reflect.ClassTag
 import scala.util.{Failure, Success, Try}
@@ -44,13 +43,6 @@ class LegacyObjectInputStream(
     val serializedClassName: String,
     resolveCustomDescriptor: ObjectStreamClass => ObjectStreamClass)
     extends ObjectInputStream(in) {
-
-  /** Scala 2.12 data reads objects such as `None` as new instances, which Scala 2.13 doesn't
-    * resolve to the object itself, so this does. Enabled once the stream names an object class.
-    */
-  override protected def resolveObject(obj: AnyRef): AnyRef =
-    if (obj == null) obj
-    else LegacyObjectInputStream.moduleInstances.get(obj.getClass).getOrElse(obj)
 
   private def hasField(classDescriptor: ObjectStreamClass, fieldName: String): Boolean =
     classDescriptor.getFields.exists(_.getName == fieldName)
@@ -114,7 +106,6 @@ class LegacyObjectInputStream(
   @throws[ClassNotFoundException]("class of a serialized object could not be found")
   override protected def readClassDescriptor: ObjectStreamClass = {
     var resultClassDescriptor = super.readClassDescriptor // initially streams descriptor
-    if (resultClassDescriptor.getName.endsWith("$")) enableResolveObject(true)
 
     // Ignore all serialVersionUIDs, if they are not array
     if (!resultClassDescriptor.getName.startsWith("[")) {
@@ -166,13 +157,6 @@ class LegacyObjectInputStream(
 }
 
 object LegacyObjectInputStream {
-
-  private val moduleInstances = new ClassValue[Option[AnyRef]] {
-    override def computeValue(c: Class[_]): Option[AnyRef] =
-      Try(c.getField("MODULE$")).toOption
-        .filter(field => Modifier.isStatic(field.getModifiers) && field.getType == c)
-        .map(_.get(null))
-  }
 
   /** Deserialize this class using a custom object input stream, handling serialVersionUID
     * mismatches and loads a replacement class instead. This assumes that the objects were

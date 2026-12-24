@@ -21,37 +21,20 @@ import com.johnsnowlabs.nlp.HasFeatures
 import com.johnsnowlabs.nlp.annotators.spell.context.parser.VocabParser
 import com.johnsnowlabs.nlp.util.io.ResourceHelper
 import com.johnsnowlabs.util.{ConfigHelper, ConfigLoader}
-import org.apache.hadoop.fs.{FileSystem, LocalFileSystem, Path}
-import org.apache.hadoop.io.{BytesWritable, NullWritable, SequenceFile}
+import org.apache.hadoop.fs.{FileSystem, Path}
+import org.apache.hadoop.io.{BytesWritable, NullWritable}
 import org.apache.spark.broadcast.Broadcast
 import org.apache.spark.rdd.RDD
 import org.apache.spark.sql.{Encoder, Encoders, SparkSession}
 import org.slf4j.{Logger, LoggerFactory}
 
 import java.io.ObjectStreamClass
-import scala.collection.mutable.ArrayBuffer
 import scala.reflect.ClassTag
 import scala.util.{Failure, Success, Using}
 
 private[serialization] object Feature {
   val NoOpLegacyClassResolver: ObjectStreamClass => ObjectStreamClass =
     (_: ObjectStreamClass) => null
-
-  private lazy val sparkUtils = Class.forName("org.apache.spark.util.Utils")
-  private lazy val getLoader = sparkUtils.getMethod("getContextOrSparkClassLoader")
-  private lazy val deserializeMethod =
-    sparkUtils.getMethod("deserialize", classOf[Array[Byte]], classOf[ClassLoader])
-
-  /** One record of an object file: the serialized array of one partition. */
-  def deserializePartition[ObjectType: ClassTag](bytes: Array[Byte]): Array[ObjectType] =
-    try {
-      val loader = getLoader.invoke(null).asInstanceOf[ClassLoader]
-      deserializeMethod.invoke(null, bytes, loader).asInstanceOf[Array[ObjectType]]
-    } catch {
-      case _: java.lang.reflect.InvocationTargetException =>
-        LegacyObjectInputStream
-          .deserializeArray[ObjectType](bytes, resolveCustomDescriptor = NoOpLegacyClassResolver)
-    }
 }
 
 abstract class Feature[Serializable1, Serializable2, TComplete: ClassTag](
@@ -195,37 +178,6 @@ abstract class Feature[Serializable1, Serializable2, TComplete: ClassTag](
     */
   protected def resolveCustomLegacyClasses(osc: ObjectStreamClass): ObjectStreamClass = null
 
-  /** Reads an object file written by `saveAsObjectFile`. In local mode, on the local disk, it is
-    * read on the driver without a Spark job, part by part so arrays keep the order they were
-    * written in.
-    */
-  protected def readObjectFile[ObjectType: ClassTag](
-      spark: SparkSession,
-      path: String): Array[ObjectType] = {
-    val conf = spark.sparkContext.hadoopConfiguration
-    val dir = new Path(path)
-    dir.getFileSystem(conf) match {
-      case fs: LocalFileSystem if spark.sparkContext.isLocal =>
-        val parts = fs
-          .listStatus(dir)
-          .map(_.getPath)
-          .filter(_.getName.startsWith("part-"))
-          .sortBy(_.getName)
-        val result = ArrayBuffer.empty[ObjectType]
-        parts.foreach { part =>
-          val reader = new SequenceFile.Reader(conf, SequenceFile.Reader.file(part))
-          try {
-            val key = NullWritable.get()
-            val value = new BytesWritable()
-            while (reader.next(key, value))
-              result ++= Feature.deserializePartition[ObjectType](value.copyBytes())
-          } finally reader.close()
-        }
-        result.toArray
-      case _ => deserializeWithFallback[ObjectType](spark, path).collect()
-    }
-  }
-
   /** Loads an object from a SequenceFile containing serialized objects. It tries to load the
     * tuple across Scala version, handling serialVersionUID mismatches.
     *
@@ -293,7 +245,7 @@ class StructFeature[TValue: ClassTag](model: HasFeatures, override val name: Str
     val fs: FileSystem = FileSystem.get(uri, spark.sparkContext.hadoopConfiguration)
     val dataPath = getFieldPath(path, field)
     if (fs.exists(dataPath)) {
-      Some(readObjectFile[TValue](spark, dataPath.toString).head)
+      Some(deserializeWithFallback[TValue](spark, dataPath.toString).first)
     } else {
       None
     }
@@ -347,7 +299,7 @@ class MapFeature[TKey: ClassTag, TValue: ClassTag](model: HasFeatures, override 
     val fs: FileSystem = FileSystem.get(uri, spark.sparkContext.hadoopConfiguration)
     val dataPath = getFieldPath(path, field)
     if (fs.exists(dataPath)) {
-      Some(readObjectFile[(TKey, TValue)](spark, dataPath.toString).toMap)
+      Some(deserializeWithFallback[(TKey, TValue)](spark, dataPath.toString).collect.toMap)
     } else {
       None
     }
@@ -401,7 +353,7 @@ class ArrayFeature[TValue: ClassTag](model: HasFeatures, override val name: Stri
     val fs: FileSystem = FileSystem.get(uri, spark.sparkContext.hadoopConfiguration)
     val dataPath = getFieldPath(path, field)
     if (fs.exists(dataPath)) {
-      Some(readObjectFile[TValue](spark, dataPath.toString))
+      Some(deserializeWithFallback[TValue](spark, dataPath.toString).collect())
     } else {
       None
     }
@@ -454,7 +406,7 @@ class SetFeature[TValue: ClassTag](model: HasFeatures, override val name: String
     val fs: FileSystem = FileSystem.get(uri, spark.sparkContext.hadoopConfiguration)
     val dataPath = getFieldPath(path, field)
     if (fs.exists(dataPath)) {
-      Some(readObjectFile[TValue](spark, dataPath.toString).toSet)
+      Some(deserializeWithFallback[TValue](spark, dataPath.toString).collect.toSet)
     } else {
       None
     }
@@ -507,7 +459,7 @@ class TransducerFeature(model: HasFeatures, override val name: String)
     val fs: FileSystem = FileSystem.get(uri, spark.sparkContext.hadoopConfiguration)
     val dataPath = getFieldPath(path, field)
     if (fs.exists(dataPath)) {
-      Some(readObjectFile[VocabParser](spark, dataPath.toString).head)
+      Some(deserializeWithFallback[VocabParser](spark, dataPath.toString).collect().head)
     } else {
       None
     }

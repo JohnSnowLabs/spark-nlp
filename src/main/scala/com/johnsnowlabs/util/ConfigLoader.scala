@@ -17,7 +17,7 @@
 package com.johnsnowlabs.util
 
 import com.johnsnowlabs.nlp.util.io.OutputHelper
-import org.apache.hadoop.fs.{FileSystem, Path}
+import org.apache.hadoop.fs.FileSystem
 
 import java.util.UUID
 import scala.util.{Failure, Success, Try}
@@ -30,16 +30,6 @@ object ConfigLoader {
     else fileSystem.getHomeDirectory.toString
   }
   private lazy val hadoopTmpDir: String = ConfigHelper.getHadoopTmpDir
-  private lazy val defaultOnnxCacheFolder: String = {
-    val pretrainedCache = ConfigHelper.getConfigValueOrElse(
-      ConfigHelper.pretrainedCacheFolder,
-      homeDirectory + "/cache_pretrained")
-    // ONNX Runtime opens files, so this folder has to be on the local disk
-    Option(new Path(pretrainedCache).toUri.getScheme) match {
-      case None | Some("file") => pretrainedCache + "/.onnx_cache"
-      case _ => ""
-    }
-  }
 
   private lazy val configData: Map[String, String] = {
 
@@ -71,8 +61,7 @@ object ConfigLoader {
       getConfigInfo(ConfigHelper.onnxGpuDeviceId, "0") ++
       getConfigInfo(ConfigHelper.onnxIntraOpNumThreads, "6") ++
       getConfigInfo(ConfigHelper.onnxOptimizationLevel, "ALL_OPT") ++
-      getConfigInfo(ConfigHelper.onnxExecutionMode, "SEQUENTIAL") ++
-      getConfigInfo(ConfigHelper.onnxCacheFolder, defaultOnnxCacheFolder)
+      getConfigInfo(ConfigHelper.onnxExecutionMode, "SEQUENTIAL")
   }
 
   private def getConfigInfo(property: String, defaultValue: String): Map[String, String] = {

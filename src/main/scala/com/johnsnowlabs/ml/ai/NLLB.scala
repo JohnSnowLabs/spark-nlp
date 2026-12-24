@@ -18,7 +18,7 @@ package com.johnsnowlabs.ml.ai
 
 import ai.onnxruntime.{OnnxTensor, OrtEnvironment, OrtSession}
 import com.johnsnowlabs.ml.ai.util.Generation.{Generate, GenerationConfig}
-import com.johnsnowlabs.ml.onnx.{OnnxSession, OnnxWrapper}
+import com.johnsnowlabs.ml.onnx.OnnxSession
 import com.johnsnowlabs.ml.onnx.OnnxWrapper.EncoderDecoderWithoutPastWrappers
 import com.johnsnowlabs.ml.openvino.OpenvinoWrapper.{
   EncoderDecoderWithoutPastWrappers => OpenvinoEncoderDecoderWithoutPastWrappers
@@ -190,9 +190,6 @@ private[johnsnowlabs] class NLLB(
       // not implemented yet
       return Array()
     } else if (detectedEngine == ONNX.name) {
-      OnnxWrapper.openSessions(
-        Seq(onnxWrappers.get.encoder, onnxWrappers.get.decoder),
-        onnxSessionOptions)
       val (_encoderSession, _encoderEnv) = onnxWrappers.get.encoder.getSession(onnxSessionOptions)
       val (_decoderSession, _decoderEnv) = onnxWrappers.get.decoder.getSession(onnxSessionOptions)
 

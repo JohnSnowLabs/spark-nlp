@@ -18,7 +18,7 @@ package com.johnsnowlabs.ml.ai
 
 import ai.onnxruntime.{OnnxTensor, OrtEnvironment, OrtSession}
 import com.johnsnowlabs.ml.ai.util.Generation.{Generate, GenerationConfig}
-import com.johnsnowlabs.ml.onnx.{OnnxSession, OnnxWrapper}
+import com.johnsnowlabs.ml.onnx.OnnxSession
 import com.johnsnowlabs.ml.onnx.OnnxWrapper.EncoderDecoderWithoutPastWrappers
 import com.johnsnowlabs.ml.onnx.TensorResources.implicits._
 import com.johnsnowlabs.ml.tensorflow.sign.{ModelSignatureConstants, ModelSignatureManager}
@@ -306,9 +306,6 @@ private[johnsnowlabs] class VisionEncoderDecoder(
                 Array.empty,
                 Left(session))
             case ONNX.name =>
-              OnnxWrapper.openSessions(
-                Seq(onnxWrappers.get.encoder, onnxWrappers.get.decoder),
-                onnxSessionOptions)
               val (encoderSession, encoderEnv) =
                 onnxWrappers.get.encoder.getSession(onnxSessionOptions)
               val (decoderSession, decoderEnv) =
