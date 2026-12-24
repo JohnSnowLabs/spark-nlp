@@ -55,6 +55,9 @@ class JanusForMultiModalTest(JanusForMultiModalTestSetup, unittest.TestCase):
     def setUp(self):
         super().setUp()
 
+    @pytest.mark.openvino
+    @pytest.mark.generation
+    @pytest.mark.mixed
     def runTest(self):
         result = self.model.transform(self.test_df).collect()
 

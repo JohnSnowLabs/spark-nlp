@@ -54,6 +54,9 @@ class PaliGemmaForMultiModalTest(PaliGemmaForMultiModalTestSetup, unittest.TestC
     def setUp(self):
         super().setUp()
 
+    @pytest.mark.openvino
+    @pytest.mark.generation
+    @pytest.mark.mixed
     def runTest(self):
         result = self.model.transform(self.test_df).collect()
 

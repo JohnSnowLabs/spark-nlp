@@ -132,7 +132,7 @@ class VectorDBConnectorMultimodalTest extends AnyFlatSpec {
     assert(connector.getIndexName === "my-multimodal-index")
   }
 
-  "VectorDBConnector in image mode" should "index image embeddings from E5VEmbeddings end-to-end" taggedAs SlowTest in {
+  "VectorDBConnector in image mode" should "index image embeddings from E5VEmbeddings end-to-end" taggedAs (SlowTest, OpenVINO, Embeddings, Mixed, ExternalServiceTest) in {
     import com.johnsnowlabs.nlp.base.ImageAssembler
     import com.johnsnowlabs.nlp.embeddings.E5VEmbeddings
 
