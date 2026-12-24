@@ -20,16 +20,19 @@ import com.amazonaws.services.s3.model.ObjectMetadata
 import com.johnsnowlabs.client.CloudResources
 import com.johnsnowlabs.client.aws.AWSGateway
 import com.johnsnowlabs.client.util.CloudHelper
-import com.johnsnowlabs.util.FileHelper
-import org.apache.hadoop.fs.Path
+import com.johnsnowlabs.ml.onnx.OnnxModelCache
+import com.johnsnowlabs.util.{FileHelper, ZipArchiveUtil}
+import org.apache.commons.io.FileUtils
+import org.apache.hadoop.fs.{LocalFileSystem, Path}
 import org.slf4j.{Logger, LoggerFactory}
 
 import java.io.{EOFException, File, FileInputStream, IOException}
-import java.nio.file.Files
+import java.nio.file.{Files, StandardCopyOption}
 import java.util.UUID
-import java.util.concurrent.TimeUnit
-import java.util.zip.{ZipException, ZipInputStream}
+import java.util.concurrent.{Callable, ExecutionException, Executors, TimeUnit}
+import java.util.zip.{ZipException, ZipFile, ZipInputStream}
 import scala.collection.mutable
+import scala.jdk.CollectionConverters._
 import scala.util.Try
 import scala.util.control.NonFatal
 
@@ -68,6 +71,62 @@ class S3ResourceDownloader(
 
   lazy val awsGateway = new AWSGateway(region = region, credentialsType = credentialsType)
 
+  private case class IndexLookup(resources: List[ResourceMetadata], time: Long) {
+    def isRecent: Boolean =
+      System.currentTimeMillis() - time < S3ResourceDownloader.RecentLookupMillis
+  }
+
+  private val lookups: mutable.Map[(String, String), IndexLookup] = mutable.Map.empty
+
+  /** `path` as a file, if the cache folder is on the local disk. */
+  private def localFile(path: Path): Option[File] = fileSystem match {
+    case local: LocalFileSystem if isNotCloudPath => Try(local.pathToFile(path)).toOption
+    case _ => None
+  }
+
+  private def localIndex(metadataFilePath: String): Option[File] =
+    localFile(new Path(cachePath, s".metadata/$bucket/$metadataFilePath"))
+
+  /** Reads the index `indexMetadata` describes, downloading it only when the local cache doesn't
+    * have that version.
+    */
+  private def readIndex[T](metadataFilePath: String, indexMetadata: ObjectMetadata)(
+      read: File => T): T = {
+    val lastModified = indexMetadata.getLastModified.getTime
+    val cached = localIndex(metadataFilePath).filter(file =>
+      file.canRead &&
+        file.length() == indexMetadata.getContentLength &&
+        file.lastModified() == lastModified)
+
+    cached.map(read).getOrElse {
+      val tmpFile = Files.createTempFile("sparknlp_metadata", ".json").toFile
+      try {
+        awsGateway.getS3Object(
+          bucket,
+          metadataFilePath,
+          tmpFile,
+          Some(indexMetadata),
+          showProgress = false)
+        localIndex(metadataFilePath).foreach(keepIndex(tmpFile, _, lastModified))
+        read(tmpFile)
+      } finally {
+        tmpFile.delete()
+      }
+    }
+  }
+
+  private def keepIndex(downloaded: File, target: File, lastModified: Long): Unit = {
+    val part = new File(target.getParentFile, s"${target.getName}.part-${UUID.randomUUID()}")
+    try {
+      // the temp file is readable by its owner only, a cache folder can be shared
+      FileUtils.copyInputStreamToFile(new FileInputStream(downloaded), part)
+      part.setLastModified(lastModified)
+      Files.move(part.toPath, target.toPath, StandardCopyOption.REPLACE_EXISTING)
+    } catch {
+      case NonFatal(e) => logger.info(s"Could not keep the models index in $target: $e")
+    } finally part.delete()
+  }
+
   def downloadMetadataIfNeed(folder: String): List[ResourceMetadata] = {
     val lastMetadataState = repoFolder2Metadata.get(folder)
     val metadataFilePath = awsGateway.getS3File(s3Path, folder, "metadata.json")
@@ -85,21 +144,11 @@ class S3ResourceDownloader(
     if (!needToRefresh) {
       lastMetadataState.get.metadata
     } else {
-      val tmpFile = Files.createTempFile("sparknlp_metadata", ".json").toFile
-      val metadata =
-        try {
-          awsGateway.getS3Object(
-            bucket,
-            metadataFilePath,
-            tmpFile,
-            Some(indexMetadata),
-            showProgress = false)
-          val stream = new FileInputStream(tmpFile)
-          try ResourceMetadata.readResources(stream)
-          finally stream.close()
-        } finally {
-          tmpFile.delete()
-        }
+      val metadata = readIndex(metadataFilePath, indexMetadata) { file =>
+        val stream = new FileInputStream(file)
+        try ResourceMetadata.readResources(stream)
+        finally stream.close()
+      }
       repoFolder2Metadata(folder) = RepositoryMetadata(
         folder,
         lastModifiedTimeInS3,
@@ -109,10 +158,48 @@ class S3ResourceDownloader(
     }
   }
 
-  def resolveLink(request: ResourceRequest): Option[ResourceMetadata] = {
-    val metadata = downloadMetadataIfNeed(request.folder)
-    ResourceMetadata.resolveResource(metadata, request)
+  def resolveLink(request: ResourceRequest): Option[ResourceMetadata] =
+    if (localFile(cachePath).isEmpty)
+      ResourceMetadata.resolveResource(downloadMetadataIfNeed(request.folder), request)
+    else
+      synchronized {
+        // one pretrained() call resolves its model several times
+        lookups
+          .get((request.folder, request.name))
+          .filter(_.isRecent)
+          .flatMap(lookup => ResourceMetadata.resolveResource(lookup.resources, request))
+          .orElse {
+            val resources = lookUp(request)
+            lookups((request.folder, request.name)) =
+              IndexLookup(resources, System.currentTimeMillis())
+            ResourceMetadata.resolveResource(resources, request)
+          }
+      }
+
+  /** The index entries for the requested name. Without a connection, they come from the index an
+    * earlier run left in the cache.
+    */
+  private def lookUp(request: ResourceRequest): List[ResourceMetadata] = {
+    val metadataFilePath = awsGateway.getS3File(s3Path, request.folder, "metadata.json")
+    def read(index: File) = ResourceMetadata.readResources(index.getPath, request.name)
+
+    try {
+      val indexMetadata = awsGateway
+        .getS3ObjectMetadata(bucket, metadataFilePath)
+        .getOrElse(throw new Exception(s"Metadata file not found in S3: $metadataFilePath"))
+      readIndex(metadataFilePath, indexMetadata)(read)
+    } catch {
+      case NonFatal(e) if localIndex(metadataFilePath).exists(_.canRead) =>
+        logger.warn(s"Could not check the models index, using the one in the cache: $e")
+        read(localIndex(metadataFilePath).get)
+    }
   }
+
+  /** The model or its zip in the local cache. */
+  private def installedFile(resource: ResourceMetadata): Option[File] =
+    Seq(resource.fileName.stripSuffix(".zip"), resource.fileName)
+      .flatMap(name => localFile(new Path(cachePath, name)))
+      .find(_.exists())
 
   /** Download resource to local file
     *
@@ -125,8 +212,11 @@ class S3ResourceDownloader(
     val link = resolveLink(request)
     link.flatMap { resource =>
       val s3FilePath = awsGateway.getS3File(s3Path, request.folder, resource.fileName)
-      val objectMetadata = awsGateway.getS3ObjectMetadata(bucket, s3FilePath)
-      if (objectMetadata.isEmpty) {
+      lazy val objectMetadata = awsGateway.getS3ObjectMetadata(bucket, s3FilePath)
+      if (installedFile(resource).isDefined) {
+        val destinationFile = new Path(cachePath.toString, resource.fileName)
+        downloadAndUnzipFile(destinationFile, resource, s3FilePath, None)
+      } else if (objectMetadata.isEmpty) {
         logger.info("Resource not found in S3")
         None
       } else {
@@ -162,15 +252,14 @@ class S3ResourceDownloader(
     val splitPath = destinationFile.toString.substring(0, destinationFile.toString.length - 4)
     if (!(fileSystem.exists(destinationFile) || fileSystem.exists(new Path(splitPath)))) {
       // 1. Create tmp file
-      val tmpFileName = Files.createTempFile(resource.fileName, "").toString
-      val tmpFile = new File(tmpFileName)
+      val tmpFile = downloadTarget(destinationFile)
       try {
         // 2. Download content to tmp file
         awsGateway.getS3Object(bucket, s3FilePath, tmpFile, objectMetadata)
         // 3. validate checksum
         if (!resource.checksum.equals("")) {
           require(
-            FileHelper.generateChecksum(tmpFileName).equals(resource.checksum),
+            FileHelper.generateChecksum(tmpFile.getPath).equals(resource.checksum),
             "Checksum validation failed!")
           logger.info(s"Checksum verified for ${resource.fileName}")
         }
@@ -213,8 +302,7 @@ class S3ResourceDownloader(
 
     if (!(fileSystem.exists(destinationFile) || fileSystem.exists(new Path(splitPath)))) {
       // 1. Create tmp file
-      val tmpFileName = Files.createTempFile(s3File, "").toString
-      val tmpFile = new File(tmpFileName)
+      val tmpFile = downloadTarget(destinationFile)
       try {
         // 2. Download content to tmp file
         // Shown: this serves Python's downloadModelDirectly, which draws the progress.
@@ -230,21 +318,34 @@ class S3ResourceDownloader(
 
   }
 
+  /** The file to download to. In a local cache it's a part file next to `destination`, so moving
+    * it there doesn't copy it.
+    */
+  private def downloadTarget(destination: Path): File =
+    localFile(new Path(s"$destination.part-${UUID.randomUUID()}"))
+      .getOrElse(Files.createTempFile(destination.getName, "").toFile)
+
   /** Puts a downloaded file into the cache under its final name with one rename, so the cache
     * never holds a half-copied zip. Each install copies into a part file of its own, so two
     * installers of one model never write the same file.
     */
-  private def moveIntoCache(localFile: File, destination: Path): Unit = {
+  private def moveIntoCache(downloaded: File, destination: Path): Unit = {
     reclaimStaleParts(destination)
-    val part = new Path(s"$destination.part-${UUID.randomUUID()}")
-    try {
-      fileSystem.moveFromLocalFile(new Path(localFile.toString), part)
-      // Losing the rename to another installer of the same model is a success: only a rename
-      // ever puts a file at `destination`, so whatever is there is a complete copy.
-      if (!fileSystem.rename(part, destination) && !fileSystem.exists(destination))
-        throw new IOException(s"Could not move $part to $destination")
-    } finally {
-      if (fileSystem.exists(part)) fileSystem.delete(part, false)
+    // Losing the rename to another installer of the same model is a success: only a rename
+    // ever puts a file at `destination`, so whatever is there is a complete copy.
+    localFile(destination) match {
+      case Some(target) if target.getParentFile == downloaded.getParentFile =>
+        if (!downloaded.renameTo(target) && !target.exists())
+          throw new IOException(s"Could not move $downloaded to $destination")
+      case _ =>
+        val part = new Path(s"$destination.part-${UUID.randomUUID()}")
+        try {
+          fileSystem.moveFromLocalFile(new Path(downloaded.toString), part)
+          if (!fileSystem.rename(part, destination) && !fileSystem.exists(destination))
+            throw new IOException(s"Could not move $part to $destination")
+        } finally {
+          if (fileSystem.exists(part)) fileSystem.delete(part, false)
+        }
     }
   }
 
@@ -268,34 +369,22 @@ class S3ResourceDownloader(
     else if (fileSystem.exists(zipFile)) fileSystem.delete(zipFile, false)
 
   /** Unzips into a sibling staging directory and renames it into place, so a directory at
-    * `splitPath` is always a whole model. An archive that ZipInputStream rejects (a bad entry
-    * CRC, data that ends mid-entry) takes the zip with it, so the next request downloads again
-    * instead of loading half a model.
+    * `splitPath` is always a whole model. An archive that is rejected (a bad entry CRC, data that
+    * ends mid-entry) takes the zip with it, so the next request downloads again instead of
+    * loading half a model.
     */
   private def unzipIntoCache(zipFile: Path, splitPath: String): Unit = {
     require(zipFile.getName.endsWith(".zip"), "Not a zip file.")
     val staging = new Path(s"$splitPath.tmp-${UUID.randomUUID()}")
     try {
       fileSystem.mkdirs(staging)
-      val zis = new ZipInputStream(fileSystem.open(zipFile))
-      try {
-        val buf = Array.ofDim[Byte](UnzipBufferSize)
-        var entry = zis.getNextEntry
-        while (entry != null) {
-          if (!entry.isDirectory) {
-            val outputStream = fileSystem.create(new Path(staging, entry.getName))
-            try {
-              var bytesRead = zis.read(buf, 0, UnzipBufferSize)
-              while (bytesRead > -1) {
-                outputStream.write(buf, 0, bytesRead)
-                bytesRead = zis.read(buf, 0, UnzipBufferSize)
-              }
-            } finally outputStream.close()
-          }
-          zis.closeEntry()
-          entry = zis.getNextEntry
-        }
-      } finally zis.close()
+      // ZipFile is stricter than ZipInputStream about the archives it opens
+      localFile(zipFile).flatMap(file => Try(new ZipFile(file)).toOption) match {
+        case Some(zip) =>
+          try unzipInParallel(zip, localFile(staging).get)
+          finally zip.close()
+        case None => unzipSequentially(zipFile, staging)
+      }
       // Another process may have finished the same model meanwhile; theirs is as good as ours.
       val target = new Path(splitPath)
       if (!fileSystem.exists(target) && !fileSystem.rename(staging, target))
@@ -315,18 +404,70 @@ class S3ResourceDownloader(
     fileSystem.delete(zipFile, true)
   }
 
+  private def unzipSequentially(zipFile: Path, target: Path): Unit = {
+    val zis = new ZipInputStream(fileSystem.open(zipFile))
+    try {
+      val buf = Array.ofDim[Byte](UnzipBufferSize)
+      var entry = zis.getNextEntry
+      while (entry != null) {
+        if (!entry.isDirectory) {
+          val outputStream = fileSystem.create(new Path(target, entry.getName))
+          try {
+            var bytesRead = zis.read(buf, 0, UnzipBufferSize)
+            while (bytesRead > -1) {
+              outputStream.write(buf, 0, bytesRead)
+              bytesRead = zis.read(buf, 0, UnzipBufferSize)
+            }
+          } finally outputStream.close()
+        }
+        zis.closeEntry()
+        entry = zis.getNextEntry
+      }
+    } finally zis.close()
+  }
+
+  /** Unzips the files of a model side by side, the largest first. Hadoop's checksum files are
+    * left out: it reads a file without one just the same.
+    */
+  private def unzipInParallel(zip: ZipFile, target: File): Unit = {
+    val entries = zip
+      .entries()
+      .asScala
+      .filterNot(entry =>
+        entry.isDirectory || new File(entry.getName).getName.matches("\\..*\\.crc"))
+      .toSeq
+      .sortBy(-_.getSize)
+    val threads = Seq(entries.size, Runtime.getRuntime.availableProcessors(), 8).min
+    val pool = Executors.newFixedThreadPool(math.max(threads, 1))
+    try {
+      val extractions = entries.map { entry =>
+        pool.submit(new Callable[Unit] {
+          override def call(): Unit = {
+            val file = new File(target, entry.getName)
+            Files.createDirectories(file.getParentFile.toPath)
+            ZipArchiveUtil.extract(zip, entry, file)
+          }
+        })
+      }
+      try extractions.foreach(_.get())
+      catch { case e: ExecutionException => throw e.getCause }
+    } finally {
+      pool.shutdownNow()
+      pool.awaitTermination(1, TimeUnit.MINUTES)
+    }
+  }
+
   override def getDownloadSize(request: ResourceRequest): Option[Long] = {
     val link = resolveLink(request)
     link.flatMap { resource =>
-      awsGateway.getS3DownloadSize(s3Path, request.folder, resource.fileName, bucket)
+      installedFile(resource)
+        .map(FileUtils.sizeOf)
+        .orElse(awsGateway.getS3DownloadSize(s3Path, request.folder, resource.fileName, bucket))
     }
   }
 
   override def clearCache(request: ResourceRequest): Unit = {
-    val metadata = downloadMetadataIfNeed(request.folder)
-
-    val resources = ResourceMetadata.resolveResource(metadata, request)
-    for (resource <- resources) {
+    for (resource <- resolveLink(request)) {
       val fileName = new Path(cachePath.toString, resource.fileName)
       if (fileSystem.exists(fileName))
         fileSystem.delete(fileName, true)
@@ -335,6 +476,7 @@ class S3ResourceDownloader(
         require(fileName.toString.substring(fileName.toString.length - 4) == ".zip")
         val unzipped = fileName.toString.substring(0, fileName.toString.length - 4)
         val unzippedFile = new Path(unzipped)
+        localFile(unzippedFile).foreach(OnnxModelCache.evict)
         if (fileSystem.exists(unzippedFile))
           fileSystem.delete(unzippedFile, true)
       }
@@ -347,6 +489,9 @@ object S3ResourceDownloader {
 
   /** A part file untouched this long belongs to a run that died mid-copy. */
   private[pretrained] val StalePartAgeMillis: Long = TimeUnit.HOURS.toMillis(1)
+
+  /** How long a name found in the models index isn't looked up again. */
+  private val RecentLookupMillis: Long = TimeUnit.MINUTES.toMillis(5)
 
   /** Whether a repository's cached index must be fetched from S3 again. */
   private[pretrained] def needToRefresh(

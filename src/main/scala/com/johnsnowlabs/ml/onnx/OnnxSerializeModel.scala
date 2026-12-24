@@ -17,12 +17,14 @@
 package com.johnsnowlabs.ml.onnx
 
 import org.apache.commons.io.FileUtils
-import org.apache.hadoop.fs.{FileSystem, Path}
+import org.apache.hadoop.fs.{FileSystem, LocalFileSystem, Path}
 import org.apache.spark.sql.SparkSession
+import org.slf4j.{Logger, LoggerFactory}
 
 import java.io.File
 import java.nio.file.{Files, Paths}
 import java.util.UUID
+import scala.util.control.NonFatal
 
 trait WriteOnnxModel {
 
@@ -77,6 +79,8 @@ trait WriteOnnxModel {
 trait ReadOnnxModel {
   val onnxFile: String
 
+  private def logger: Logger = LoggerFactory.getLogger("ReadOnnxModel")
+
   def readOnnxModel(
       path: String,
       spark: SparkSession,
@@ -91,22 +95,29 @@ trait ReadOnnxModel {
     val localModelFile = if (modelName.isDefined) modelName.get else onnxFile
     val srcPath = new Path(path, localModelFile)
     val fileSystem = getFileSystem(path, spark)
+
+    // 2. Find the onnx_data file
+    val onnxDataFile: Option[String] = if (modelName.isDefined && dataFilePostfix.isDefined) {
+      val modelNameWithoutSuffix = modelName.get.replace(".onnx", "")
+      Some(
+        srcPath.toString.replaceAll(
+          modelName.get,
+          s"${suffix}_${modelNameWithoutSuffix}${dataFilePostfix.get}"))
+    } else None
+
+    if (zipped && !useBundle) {
+      readFromLocalDisk(spark, fileSystem, srcPath, onnxDataFile) match {
+        case Some(onnxWrapper) => return onnxWrapper
+        case None =>
+      }
+    }
+
     val localTmpFolder = if (tmpFolder.isDefined) tmpFolder.get else createTmpDirectory(suffix)
 
     try { // make sure to delete tmp folder
       fileSystem.copyToLocalFile(srcPath, new Path(localTmpFolder))
 
-      // 2. Copy onnx_data file if exists
-      val fsPath = new Path(path, localModelFile).toString
-
-      val onnxDataFile: Option[String] = if (modelName.isDefined && dataFilePostfix.isDefined) {
-        var modelNameWithoutSuffix = modelName.get.replace(".onnx", "")
-        Some(
-          fsPath.replaceAll(
-            modelName.get,
-            s"${suffix}_${modelNameWithoutSuffix}${dataFilePostfix.get}"))
-      } else None
-
+      // 3. Copy onnx_data file if exists
       if (onnxDataFile.isDefined) {
         val onnxDataFilePath = new Path(onnxDataFile.get)
         if (fileSystem.exists(onnxDataFilePath)) {
@@ -114,7 +125,7 @@ trait ReadOnnxModel {
         }
       }
 
-      // 3. Read ONNX state
+      // 4. Read ONNX state
       val onnxFileTmpPath = new Path(localTmpFolder, localModelFile).toString
 
       OnnxWrapper.read(
@@ -139,6 +150,28 @@ trait ReadOnnxModel {
       case e: Exception => // ignore
     }
   }
+
+  /** Reads a model on the local disk through [[OnnxModelCache]]. None when it isn't on the local
+    * disk or can't be read this way, which leaves it to be copied and unzipped.
+    */
+  private def readFromLocalDisk(
+      spark: SparkSession,
+      fileSystem: FileSystem,
+      srcPath: Path,
+      onnxDataFile: Option[String]): Option[OnnxWrapper] =
+    fileSystem match {
+      case localFileSystem: LocalFileSystem =>
+        try {
+          val dataFile =
+            onnxDataFile.map(f => localFileSystem.pathToFile(new Path(f))).filter(_.exists())
+          OnnxWrapper.readCached(spark, localFileSystem.pathToFile(srcPath), dataFile)
+        } catch {
+          case NonFatal(e) =>
+            logger.warn(s"Could not read $srcPath in place, copying it instead", e)
+            None
+        }
+      case _ => None
+    }
 
   private def getFileSystem(path: String, sparkSession: SparkSession): FileSystem = {
     val uri = new java.net.URI(path.replaceAllLiterally("\\", "/"))
