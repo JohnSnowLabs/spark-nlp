@@ -368,6 +368,9 @@ private[johnsnowlabs] class Bart(
         var (encoderSession, encoderEnv): (OrtSession, OrtEnvironment) = (null, null)
         var (decoderSession, decoderEnv): (OrtSession, OrtEnvironment) = (null, null)
 
+        OnnxWrapper.openSessions(
+          Seq(onnxWrapper.get.encoder, onnxWrapper.get.decoder),
+          onnxSessionOptions)
         val (_encoderSession, _encoderEnv) =
           onnxWrapper.get.encoder.getSession(onnxSessionOptions)
         val (_decoderSession, _decoderEnv) =
