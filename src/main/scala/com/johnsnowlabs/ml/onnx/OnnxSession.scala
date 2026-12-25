@@ -27,6 +27,7 @@ class OnnxSession extends Serializable {
   @transient val logger: Logger = LoggerFactory.getLogger("OnnxSession")
 
   def getSessionOptions: Map[String, String] = {
+    OnnxNativeLibraries.ensure()
     val providers = OrtEnvironment.getAvailableProviders
     if (providers.toArray.map(x => x.toString).contains("CUDA")) {
       getCUDASessionConfig
