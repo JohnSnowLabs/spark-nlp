@@ -18,7 +18,7 @@ package com.johnsnowlabs.ml.ai
 
 import ai.onnxruntime.{OnnxTensor, OrtSession}
 import com.johnsnowlabs.ml.ai.util.Generation.GenerationConfig
-import com.johnsnowlabs.ml.onnx.OnnxSession
+import com.johnsnowlabs.ml.onnx.{OnnxSession, OnnxWrapper}
 import com.johnsnowlabs.ml.onnx.OnnxWrapper.EncoderDecoderWrappers
 import com.johnsnowlabs.ml.onnx.TensorResources.implicits._
 import com.johnsnowlabs.nlp.annotators.cv.feature_extractor.Preprocessor
@@ -147,6 +147,9 @@ private[johnsnowlabs] class Dolphin(
     val budget = math.min(maxNewTokens, Dolphin.MaxPositions - promptLength)
     require(budget > 0, s"a $promptLength-token prompt leaves no room in the decoder window")
 
+    OnnxWrapper.openSessions(
+      Seq(onnxWrappers.encoder, onnxWrappers.decoder, onnxWrappers.decoderWithPast),
+      onnxSessionOptions)
     val (encoderSession, encoderEnv) = onnxWrappers.encoder.getSession(onnxSessionOptions)
     val (decoderSession, decoderEnv) = onnxWrappers.decoder.getSession(onnxSessionOptions)
     val (pastSession, pastEnv) = onnxWrappers.decoderWithPast.getSession(onnxSessionOptions)

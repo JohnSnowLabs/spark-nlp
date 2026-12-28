@@ -16,6 +16,7 @@ class OnnxT5EncoderDecoder(
 
   protected val logger: Logger = LoggerFactory.getLogger("T5EncoderDecoder")
   private val onnxSessionOptions: Map[String, String] = new OnnxSession().getSessionOptions
+  OnnxWrapper.openSessions(Seq(onnxEncoder, onnxDecoder), onnxSessionOptions)
 
   protected val numLayers: Int = {
     ((onnxDecoder.getSession(onnxSessionOptions)._1.getNumOutputs - 1) / 4).toInt

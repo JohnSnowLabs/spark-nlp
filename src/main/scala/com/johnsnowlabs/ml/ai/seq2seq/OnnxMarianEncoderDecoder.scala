@@ -14,6 +14,7 @@ private[johnsnowlabs] class OnnxMarianEncoderDecoder(
     extends MarianEncoderDecoder(sppSrc, sppTrg) {
 
   private val onnxSessionOptions: Map[String, String] = new OnnxSession().getSessionOptions
+  OnnxWrapper.openSessions(Seq(onnxEncoder, onnxDecoder), onnxSessionOptions)
   sessionWarmup()
 
   protected val numLayers: Int = {
