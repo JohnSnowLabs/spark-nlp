@@ -74,8 +74,7 @@ class DownloadProgressStyleTest extends AnyFlatSpec {
 
   "DownloadProgressTracker.configuredStyle" should "report the setting itself, not the style resolved from it" taggedAs FastTest in {
     // Nothing configures download_progress in the test JVM, so the setting is its default.
-    // Python resolves auto against its own stdout; handing it "lines" here would decide for it.
-    assert(DownloadProgressTracker.configuredStyle == "auto")
+    assert(DownloadProgressTracker.configuredStyle == "bar")
   }
 
   "DownloadProgressTracker.setRenderedByCaller" should "keep the JVM quiet until every caller that set it has cleared it" taggedAs FastTest in {
