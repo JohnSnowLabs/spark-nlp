@@ -42,6 +42,14 @@ class OnnxWrapper(var modelFileName: Option[String] = None, var dataFileDirector
   // Important for serialization on none-kyro serializers
   @transient private var cachedSession: OnnxWrapper.SessionState = _
 
+  /** Reports whether this wrapper has populated its cached ONNX session. This reflects cache
+    * presence rather than native handle liveness, and synchronizes on the wrapper monitor so it
+    * waits for any in-flight initialization on this instance.
+    */
+  private[johnsnowlabs] def hasSession: Boolean = this.synchronized {
+    cachedSession != null
+  }
+
   def getSession(onnxSessionOptions: Map[String, String]): (OrtSession, OrtEnvironment) = {
     val state = getSessionWithInferenceGuard(onnxSessionOptions)
     (state.session, state.environment)
