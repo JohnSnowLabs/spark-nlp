@@ -19,7 +19,7 @@ package com.johnsnowlabs.util
 import org.apache.commons.io.FileUtils
 
 import java.io._
-import java.util.zip.{ZipEntry, ZipFile, ZipOutputStream}
+import java.util.zip.{CRC32, ZipEntry, ZipException, ZipFile, ZipOutputStream}
 import scala.collection.JavaConverters._
 
 object ZipArchiveUtil {
@@ -167,6 +167,27 @@ object ZipArchiveUtil {
       catch { case _: Throwable => }
     }
     destDir.getPath
+  }
+
+  /** Writes one entry to `target`, checking its CRC, which ZipFile's streams don't do. */
+  private[johnsnowlabs] def extract(zip: ZipFile, entry: ZipEntry, target: File): Unit = {
+    val crc = new CRC32()
+    val buffer = new Array[Byte](1 << 18)
+    val in = zip.getInputStream(entry)
+    try {
+      val out = new FileOutputStream(target)
+      try {
+        var read = in.read(buffer)
+        while (read != -1) {
+          if (Thread.interrupted()) throw new InterruptedIOException(entry.getName)
+          crc.update(buffer, 0, read)
+          out.write(buffer, 0, read)
+          read = in.read(buffer)
+        }
+      } finally out.close()
+    } finally in.close()
+    if (entry.getCrc != -1 && entry.getCrc != crc.getValue)
+      throw new ZipException(s"invalid entry CRC for ${entry.getName}")
   }
 
   private def buildEntryName(entry: ZipEntry, suffix: Option[String]): String = {

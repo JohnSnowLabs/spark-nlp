@@ -83,6 +83,8 @@ object ConfigHelper {
   val onnxExecutionMode = "spark.jsl.settings.onnx.executionMode"
   val onnxCudaPreloadMode = "spark.jsl.settings.onnx.cuda.preload.mode"
   val onnxCudaPreloadPaths = "spark.jsl.settings.onnx.cuda.preload.paths"
+  // Where unzipped ONNX models are kept between loads, empty to turn it off
+  val onnxCacheFolder = "spark.jsl.settings.onnx.cacheFolder"
 
   def getConfigValueOrElse(property: String, defaultValue: String): String = {
     sparkSession.conf.get(property, defaultValue)

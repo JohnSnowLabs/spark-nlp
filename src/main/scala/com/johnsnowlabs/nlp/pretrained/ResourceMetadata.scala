@@ -181,6 +181,21 @@ object ResourceMetadata {
       .toList
   }
 
+  /** The resources called `name`. Only the lines that mention it are parsed, since the public
+    * index has more than 100k of them.
+    */
+  def readResources(file: String, name: String): List[ResourceMetadata] = {
+    val source = Source.fromFile(file, "UTF-8")
+    try
+      source
+        .getLines()
+        .filter(_.contains(name))
+        .map(parseJson)
+        .filter(_.name == name)
+        .toList
+    finally source.close()
+  }
+
   def addMetadataToFile(fileName: String, metadata: ResourceMetadata): Unit = {
     val fw = new FileWriter(fileName, true)
     try {

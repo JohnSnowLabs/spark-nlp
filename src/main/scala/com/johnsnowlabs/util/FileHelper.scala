@@ -61,9 +61,17 @@ object FileHelper {
   }
 
   def generateChecksum(path: String): String = {
-    val arr = Files readAllBytes (Paths get path)
-    val checksum = MessageDigest.getInstance("MD5") digest arr
-    checksum.map("%02X" format _).mkString
+    val digest = MessageDigest.getInstance("MD5")
+    val buffer = new Array[Byte](1 << 20)
+    val in = Files.newInputStream(Paths.get(path))
+    try {
+      var read = in.read(buffer)
+      while (read != -1) {
+        digest.update(buffer, 0, read)
+        read = in.read(buffer)
+      }
+    } finally in.close()
+    digest.digest().map("%02X" format _).mkString
   }
 
   def getHumanReadableFileSize(size: Long): String = {
