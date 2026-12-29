@@ -22,7 +22,13 @@ import ai.onnxruntime.OrtEnvironment
 import org.scalatest.flatspec.AnyFlatSpec
 
 import java.nio.file.{Files, Path, Paths}
-import java.io.File
+import java.io.{
+  ByteArrayInputStream,
+  ByteArrayOutputStream,
+  File,
+  ObjectInputStream,
+  ObjectOutputStream
+}
 import com.johnsnowlabs.util.FileHelper
 import org.scalatest.BeforeAndAfter
 
@@ -117,6 +123,44 @@ class OnnxWrapperTestSpec extends AnyFlatSpec with BeforeAndAfter {
           .getSessionWithInferenceGuard(onnxSessionOptions)
           .inferenceLock)
     } finally session.close()
+  }
+
+  "OnnxWrapper.hasSession" should "report false before initialization, true after getSession, and false after serialization" taggedAs FastTest in {
+    ResourceHelper.spark.sparkContext.addFile(modelPath)
+    val wrapper = new OnnxWrapper(Some(new File(modelPath).getName), None)
+    assert(!wrapper.hasSession)
+
+    val (session, _) = wrapper.getSession(Map.empty)
+    try {
+      assert(wrapper.hasSession)
+
+      val bytes = new ByteArrayOutputStream()
+      val out = new ObjectOutputStream(bytes)
+      try out.writeObject(wrapper)
+      finally out.close()
+
+      val in = new ObjectInputStream(new ByteArrayInputStream(bytes.toByteArray))
+      val deserialized =
+        try in.readObject().asInstanceOf[OnnxWrapper]
+        finally in.close()
+
+      assert(!deserialized.hasSession)
+
+      val (restoredSession, _) = deserialized.getSession(Map.empty)
+      try {
+        assert(deserialized.hasSession)
+        assert(!(restoredSession eq session))
+      } finally restoredSession.close()
+    } finally session.close()
+  }
+
+  it should "remain false when session initialization fails" taggedAs FastTest in {
+    val wrapper = new OnnxWrapper(None, None)
+    assert(!wrapper.hasSession)
+    intercept[UnsupportedOperationException] {
+      wrapper.getSession(Map.empty)
+    }
+    assert(!wrapper.hasSession)
   }
 
   "a dummy onnx wrapper" should "saveToFile correctly" taggedAs FastTest in {
