@@ -207,15 +207,15 @@ private[nlp] abstract class BpeTokenizer(
     val result: ListBuffer[String] = ListBuffer()
     val tok = specialToken.content
 
-    val splitText = StringUtils.splitByWholeSeparator(text, tok)
+    val splitText = StringUtils.splitByWholeSeparatorPreserveAllTokens(text, tok)
     var fullWord = ""
 
     for ((subText, i) <- splitText.zipWithIndex) {
       var done = false
       // Try to avoid splitting on token
       if (specialToken.singleWord) {
-        if ((i < (splitText.length - 1)) && !isEndOfWord(subText) && !isStartOfWord(
-            splitText(i + 1))) fullWord += subText + tok
+        if ((i < (splitText.length - 1)) && subText.nonEmpty && splitText(i + 1).nonEmpty &&
+          !isEndOfWord(subText) && !isStartOfWord(splitText(i + 1))) fullWord += subText + tok
         else if (fullWord.nonEmpty) {
           fullWord += subText
           result += fullWord

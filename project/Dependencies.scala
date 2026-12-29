@@ -161,8 +161,14 @@ object Dependencies {
   val tagSoupVersion = "1.2.1"
   val tagSoup = "org.ccil.cowan.tagsoup" % "tagsoup" % tagSoupVersion
 
-  val commonsLang3Version = "3.18.0"
+  val commonsLang3Version = "3.22.0"
   val commonsLang3 = "org.apache.commons" % "commons-lang3" % commonsLang3Version
+
+  val commonsCodecVersion = "1.23.0"
+  val commonsCodec = "commons-codec" % "commons-codec" % commonsCodecVersion
+
+  val conscryptVersion = "2.10.0"
+  val conscrypt = "org.conscrypt" % "conscrypt-openjdk-uber" % conscryptVersion
 
   val guavaVersion = "33.8.0-jre"
   val guava = "com.google.guava" % "guava" % guavaVersion
