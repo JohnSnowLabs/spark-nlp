@@ -208,4 +208,37 @@ class MPNetEmbeddingsTestSpec extends AnyFlatSpec {
     assert(sizesArray.forall(_ > 0))
   }
 
+  it should "give the same embeddings at any batch size" taggedAs SlowTest in {
+    import ResourceHelper.spark.implicits._
+    val testDf = Seq(
+      "I like music",
+      "The disparate impact theory is especially controversial under the Fair Housing Act",
+      "Each sentence is converted",
+      "Capitalism has been dominant in the Western world since the end of feudalism")
+      .toDF("text")
+      .coalesce(1)
+
+    val document = new DocumentAssembler()
+      .setInputCol("text")
+      .setOutputCol("document")
+
+    val embeddings = MPNetEmbeddings
+      .pretrained()
+      .setInputCols("document")
+      .setOutputCol("mpnet")
+
+    def embed(batchSize: Int): Array[Array[Float]] =
+      new Pipeline()
+        .setStages(Array(document, embeddings.setBatchSize(batchSize)))
+        .fit(testDf)
+        .transform(testDf)
+        .selectExpr("mpnet[0].embeddings")
+        .as[Array[Float]]
+        .collect()
+
+    embed(1).zip(embed(4)).foreach { case (single, batched) =>
+      single.zip(batched).foreach { case (a, b) => assert(math.abs(a - b) < 1e-4) }
+    }
+  }
+
 }

@@ -140,7 +140,7 @@ object LinAlg {
 
     val transposedMask = attentionMask.t
     val expectedEmbeddingSize = transposedMask.rows
-    embeddings.map { embedding =>
+    embeddings.zipWithIndex.map { case (embedding, sentence) =>
       require(
         embedding.rows == expectedEmbeddingSize,
         s"Embedding dimension mismatch: expected $expectedEmbeddingSize, but found ${embedding.rows}")
@@ -149,7 +149,7 @@ object LinAlg {
       val expandedMask = DenseMatrix.zeros[Float](transposedMask.rows, embeddingSize)
       for (i <- 0 until transposedMask.rows; j <- 0 until embeddingSize) {
         expandedMask(i, j) =
-          transposedMask(i, 0) // Replicate the mask value across the embedding dimension
+          transposedMask(i, sentence) // Replicate the mask value across the embedding dimension
       }
 
       expandedMask
