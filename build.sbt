@@ -67,6 +67,7 @@ lazy val utilDependencies = Seq(
     exclude ("org.apache.commons", "commons-lang3")
     exclude ("com.google.code.findbugs", "annotations")
     exclude ("org.slf4j", "slf4j-api")
+    exclude ("org.projectlombok", "lombok")
     exclude ("com.google.protobuf", "protobuf-java")
     exclude ("com.google.protobuf", "protobuf-java-util"),
   greex,
