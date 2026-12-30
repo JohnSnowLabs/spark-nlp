@@ -71,6 +71,23 @@ class DocumentTokenSplitterTest extends AnyFlatSpec {
     }
   }
 
+  it should "keep the position of repeated text" taggedAs FastTest in {
+    val repeated = "The pain is worse. Signed by Dr. Alan Whitcombe.\n" * 5
+
+    Seq(0, 1).foreach { overlap =>
+      val result = new DocumentTokenSplitter()
+        .setNumTokens(3)
+        .setTokenOverlap(overlap)
+        .annotate(Seq(Annotation(repeated)))
+
+      result.foreach(a => assert(repeated.slice(a.begin, a.end) == a.result))
+      assert(result.map(_.begin) == result.map(_.begin).distinct.sorted)
+
+      val covered = result.flatMap(a => a.begin until a.end).toSet
+      assert(repeated.indices.forall(i => repeated(i).isWhitespace || covered(i)))
+    }
+  }
+
   it should "be serializable" taggedAs FastTest in {
     val numTokens = 3
     val textSplitter = new DocumentTokenSplitter()
