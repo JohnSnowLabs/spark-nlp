@@ -24,11 +24,16 @@ class TextSplitter(
     trimWhitespace: Boolean,
     lengthFunction: String => Int = _.length) {
 
-  def joinDocs(currentDoc: Seq[String], separator: String): String = {
+  /** Joins splits to a chunk. Returns it with its begin index, adjusted for trimmed whitespace.
+    */
+  private def joinDocs(currentDoc: Seq[(String, Int)], separator: String): (String, Int) = {
     val joinSeparator = if (patternsAreRegex && !keepSeparators) "" else separator
-    val joined = String.join(joinSeparator, currentDoc: _*)
+    val joined = currentDoc.map(_._1).mkString(joinSeparator)
+    val begin = currentDoc.head._2
 
-    if (trimWhitespace) joined.trim else joined
+    // Same definition of whitespace as String.trim
+    if (trimWhitespace) (joined.trim, begin + joined.takeWhile(_ <= ' ').length)
+    else (joined, begin)
   }
 
   /** Splits the given text with the separator.
@@ -40,33 +45,40 @@ class TextSplitter(
     * @param separator
     *   Regex as String
     * @return
+    *   Non-empty splits with their begin index in the text
     */
-  def splitTextWithRegex(text: String, separator: String): Seq[String] = {
-    val splits: Seq[String] = if (separator.nonEmpty) {
+  private def splitTextWithRegex(text: String, separator: String): Seq[(String, Int)] = {
+    val separatorSpans = if (separator.nonEmpty) {
       val pattern = if (keepSeparators) f"(?=$separator)" else separator
-      text.split(pattern)
-    } else Seq(text)
+      pattern.r.findAllMatchIn(text).map(m => (m.start, m.end)).toVector
+    } else Vector.empty
 
-    splits.filter(_.nonEmpty)
+    val begins = 0 +: separatorSpans.map(_._2)
+    val ends = separatorSpans.map(_._1) :+ text.length
+
+    begins.zip(ends).collect {
+      case (begin, end) if begin < end => (text.substring(begin, end), begin)
+    }
   }
 
   /** Combines smaller text chunks into one that has about the size of chunk size.
     *
     * @param splits
-    *   Splits from the previous separator
+    *   Splits from the previous separator with their begin index
     * @param separator
     *   The current separator
     * @return
+    *   Merged chunks with their begin index
     */
-  def mergeSplits(splits: Seq[String], separator: String): Seq[String] = {
+  private def mergeSplits(splits: Seq[(String, Int)], separator: String): Seq[(String, Int)] = {
     val separatorLen = lengthFunction(separator)
 
-    var docs: mutable.Seq[String] = mutable.Seq()
-    var currentDoc: mutable.Seq[String] = mutable.Seq()
+    var docs: mutable.Seq[(String, Int)] = mutable.Seq()
+    var currentDoc: mutable.Seq[(String, Int)] = mutable.Seq()
     var total: Int = 0
 
-    splits.foreach { d =>
-      val len = lengthFunction(d)
+    splits.foreach { split =>
+      val len = lengthFunction(split._1)
 
       def separatorLenNonEmpty = if (currentDoc.nonEmpty) separatorLen else 0
 
@@ -77,7 +89,7 @@ class TextSplitter(
       if (total + len + separatorLenNonEmpty > chunkSize) {
         if (currentDoc.nonEmpty) {
           val doc = joinDocs(currentDoc.toSeq, separator)
-          if (doc.nonEmpty) {
+          if (doc._1.nonEmpty) {
             docs = docs :+ doc
           }
 
@@ -85,18 +97,18 @@ class TextSplitter(
             total + len + separatorLenNonEmpty > chunkSize && total > 0
 
           while (total > chunkOverlap || mergeLargerThanChunkSize) {
-            total -= lengthFunction(currentDoc.head) + separatorLenActualText
+            total -= lengthFunction(currentDoc.head._1) + separatorLenActualText
             currentDoc = currentDoc.drop(1)
           }
         }
       }
 
-      currentDoc = currentDoc :+ d
+      currentDoc = currentDoc :+ split
       total += len + separatorLenActualText
     }
 
     val doc = joinDocs(currentDoc.toSeq, separator)
-    if (doc.nonEmpty) {
+    if (doc._1.nonEmpty) {
       docs = docs :+ doc
     }
 
@@ -119,7 +131,20 @@ class TextSplitter(
     *   List of separators in decreasing priority
     * @return
     */
-  def splitText(text: String, separators: Seq[String]): Seq[String] = {
+  def splitText(text: String, separators: Seq[String]): Seq[String] =
+    splitRecursively(text, separators).map(_._1)
+
+  /** Same as [[splitText]], but also returns the index in the text where each chunk was cut.
+    *
+    * The index is -1 if the chunk does not occur literally in the text, because separators within
+    * it were removed.
+    */
+  def splitTextWithBegin(text: String, separators: Seq[String]): Seq[(String, Int)] =
+    splitRecursively(text, separators).map { case (chunk, begin) =>
+      (chunk, if (text.startsWith(chunk, begin)) begin else -1)
+    }
+
+  private def splitRecursively(text: String, separators: Seq[String]): Seq[(String, Int)] = {
     // Get appropriate separator to use
     val (separator: String, nextSeparators: Seq[String]) = separators
       .map(escapeRegexIfNeeded)
@@ -135,13 +160,13 @@ class TextSplitter(
     val splits = splitTextWithRegex(text, separator)
 
     // Now go merging things, recursively splitting longer texts.
-    var finalChunks: mutable.Seq[String] = mutable.Seq()
-    var goodSplits: mutable.Seq[String] = mutable.Seq.empty
+    var finalChunks: mutable.Seq[(String, Int)] = mutable.Seq()
+    var goodSplits: mutable.Seq[(String, Int)] = mutable.Seq.empty
     val separatorStr = if (keepSeparators) "" else separator
 
-    splits.foreach { s =>
+    splits.foreach { case split @ (s, begin) =>
       if (lengthFunction(s) < chunkSize) {
-        goodSplits = goodSplits :+ s
+        goodSplits = goodSplits :+ split
       } else {
         if (goodSplits.nonEmpty) {
           val mergedText = mergeSplits(goodSplits.toSeq, separatorStr)
@@ -149,9 +174,11 @@ class TextSplitter(
           goodSplits = mutable.Seq.empty
         }
         if (nextSeparators.isEmpty) {
-          finalChunks = finalChunks :+ s
+          finalChunks = finalChunks :+ split
         } else {
-          val recursiveChunks = splitText(s, nextSeparators)
+          val recursiveChunks = splitRecursively(s, nextSeparators).map {
+            case (chunk, chunkBegin) => (chunk, begin + chunkBegin)
+          }
           finalChunks = finalChunks ++ recursiveChunks
         }
       }
