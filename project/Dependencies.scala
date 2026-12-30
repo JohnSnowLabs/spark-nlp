@@ -129,7 +129,7 @@ object Dependencies {
   val openVinoGPU = "com.johnsnowlabs.nlp" % "jsl-openvino-gpu_2.12" % openVinoGPURuntimeVersion
   val openVinoSilicon = "com.johnsnowlabs.nlp" % "jsl-openvino-silicon_2.12" % openVinoRuntimeVersion
 
-  val gcpStorageVersion = "2.70.0"
+  val gcpStorageVersion = "2.82.0"
   val gcpStorage = "com.google.cloud" % "google-cloud-storage" % gcpStorageVersion
   val azureIdentityVersion = "1.12.2"
   val azureStorageVersion = "12.26.0"
