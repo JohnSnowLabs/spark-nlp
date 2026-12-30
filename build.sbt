@@ -85,8 +85,8 @@ lazy val utilDependencies = Seq(
     exclude ("org.apache.commons", "commons-lang3")
     exclude ("com.google.code.findbugs", "annotations")
     exclude ("org.slf4j", "slf4j-api")
-    exclude ("org.projectlombok", "lombok") // Java 11 Compatibility
-    exclude ("com.google.protobuf", "protobuf-java") // TODO: Do any annotators depend on this?
+    exclude ("org.projectlombok", "lombok")
+    exclude ("com.google.protobuf", "protobuf-java")
     exclude ("com.google.protobuf", "protobuf-java-util"),
   greex,
   azureIdentity,
@@ -179,7 +179,7 @@ lazy val highestOpenTelemetryVersion: MergeStrategy = new MergeStrategy {
 }
 
 (assembly / assemblyMergeStrategy) := {
-  case PathList("META-INF", "versions", "9", "module-info.class") => MergeStrategy.discard
+  case PathList("META-INF", "versions", _, "module-info.class") => MergeStrategy.discard
   case PathList("module-info.class") =>
     MergeStrategy.discard // Discard any module-info.class globally
   case PathList("apache.commons.lang3", _ @_*) => MergeStrategy.discard
