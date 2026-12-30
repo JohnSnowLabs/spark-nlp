@@ -21,8 +21,6 @@ import org.apache.spark.ml.param.{BooleanParam, IntParam, StringArrayParam}
 import org.apache.spark.ml.util.{DefaultParamsReadable, Identifiable}
 import org.apache.spark.sql.DataFrame
 
-import scala.util.matching.Regex
-
 /** Annotator which splits large documents into chunks of roughly given size.
   *
   * DocumentCharacterTextSplitter takes a list of separators. It takes the separators in order and
@@ -256,13 +254,9 @@ class DocumentCharacterTextSplitter(override val uid: String)
       .flatMap { case (annotation, i) =>
         val text = annotation.result
 
-        val textChunks = textSplitter.splitText(text, getSplitPatterns)
+        val textChunks = textSplitter.splitTextWithBegin(text, getSplitPatterns)
 
-        textChunks.zipWithIndex.map { case (textChunk, index) =>
-          val textChunkBegin = Regex.quote(textChunk).r.findFirstMatchIn(text) match {
-            case Some(m) => m.start
-            case None => -1
-          }
+        textChunks.zipWithIndex.map { case ((textChunk, textChunkBegin), index) =>
           val textChunkEnd = if (textChunkBegin >= 0) textChunkBegin + textChunk.length else -1
 
           (
