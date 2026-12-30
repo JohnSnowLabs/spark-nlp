@@ -237,6 +237,45 @@ class DocumentCharacterTextSplitterTest extends AnyFlatSpec {
     assertResult(sampleText, result, expected)
   }
 
+  it should "keep the position of repeated text" taggedAs FastTest in {
+    val note = "Patient name: Margaret Holloway. The pain is worse. Signed by Dr. Alan Whitcombe.\n"
+    val regexPatterns = Array("\\s+|(?<=\\G.{40})")
+
+    for {
+      repeated <- Seq(note * 5, "a " * 50, "a" * 100 + " " + "a" * 100)
+      overlap <- Seq(0, 10)
+      keepSeparators <- Seq(true, false)
+      (patterns, isRegex) <- Seq((Array("\n", " "), false), (regexPatterns, true))
+      // Removing regex separators changes the text, so these chunks have no position
+      if keepSeparators || !isRegex
+    } {
+      val result = new DocumentCharacterTextSplitter()
+        .setChunkSize(40)
+        .setChunkOverlap(overlap)
+        .setSplitPatterns(patterns)
+        .setPatternsAreRegex(isRegex)
+        .setKeepSeparators(keepSeparators)
+        .annotate(Seq(Annotation(repeated)))
+
+      result.foreach(a => assert(repeated.slice(a.begin, a.end) == a.result))
+      assert(result.map(_.begin) == result.map(_.begin).distinct.sorted)
+
+      val covered = result.flatMap(a => a.begin until a.end).toSet
+      assert(repeated.indices.forall(i => repeated(i).isWhitespace || covered(i)))
+    }
+  }
+
+  it should "not assign a position if removed separators changed the text" taggedAs FastTest in {
+    val result = new DocumentCharacterTextSplitter()
+      .setChunkSize(5)
+      .setSplitPatterns(Array("-"))
+      .setPatternsAreRegex(true)
+      .setKeepSeparators(false)
+      .annotate(Seq(Annotation("a-b-cdef")))
+
+    assert(result.map(a => (a.result, a.begin, a.end)) == Seq(("ab", -1, -1), ("cdef", 4, 8)))
+  }
+
   it should "be serializable" taggedAs SlowTest in {
     val textSplitter = new DocumentCharacterTextSplitter()
       .setInputCols("document")
