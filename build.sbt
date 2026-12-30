@@ -179,7 +179,7 @@ lazy val highestOpenTelemetryVersion: MergeStrategy = new MergeStrategy {
 }
 
 (assembly / assemblyMergeStrategy) := {
-  case PathList("META-INF", "versions", "9", "module-info.class") => MergeStrategy.discard
+  case PathList("META-INF", "versions", _, "module-info.class") => MergeStrategy.discard
   case PathList("module-info.class") =>
     MergeStrategy.discard // Discard any module-info.class globally
   case PathList("apache.commons.lang3", _ @_*) => MergeStrategy.discard
