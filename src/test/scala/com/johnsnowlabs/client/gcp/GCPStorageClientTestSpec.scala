@@ -51,7 +51,7 @@ class GCPStorageClientTestSpec extends AnyFlatSpec with Matchers {
   private val uploadedPayload = "uploaded-via-https"
   private val keystorePassword = "changeit"
 
-  "GCPGateway" should "reject empty or null projectId when initializing the storage client" taggedAs FastTest in {
+  "GCPGateway" should "reject empty or null projectId on write paths while allowing project-less bucket checks" taggedAs FastTest in {
     val emptyGateway = new GCPGateway("")
     val nullGateway = new GCPGateway(null)
     val payload = new ByteArrayInputStream(Array.emptyByteArray)
@@ -63,6 +63,42 @@ class GCPStorageClientTestSpec extends AnyFlatSpec with Matchers {
     assertThrows[UnsupportedOperationException] {
       nullGateway.copyFileToBucket(testBucket, fixtureObjectName, payload)
     }
+
+    GCPGateway
+      .buildStorageOptionsBuilder("")
+      .setCredentials(NoCredentials.getInstance())
+      .build() should not be null
+    GCPGateway
+      .buildStorageOptionsBuilder(null)
+      .setCredentials(NoCredentials.getInstance())
+      .build() should not be null
+  }
+
+  it should "detect incompatible Conscrypt automatically and switch to JDK TLS transport only when needed" taggedAs FastTest in {
+    GCPGateway.isIncompatibleConscryptLoaded() shouldBe false
+
+    val missingConscryptLoader = new ClassLoader(null) {}
+    GCPGateway.isIncompatibleConscryptLoaded(missingConscryptLoader) shouldBe false
+
+    val defaultOptions =
+      GCPGateway
+        .buildStorageOptionsBuilder("test-project")
+        .setCredentials(NoCredentials.getInstance())
+        .build()
+    val (defaultFactory, defaultUsesConscrypt) =
+      LoopbackHttpsGcsProbe.inspectDefaultTransportSslFactory(defaultOptions)
+    defaultFactory shouldBe "com.google.api.client.http.javanet.ConfigurableSSLSocketFactory"
+    defaultUsesConscrypt shouldBe true
+
+    val fallbackOptions =
+      GCPGateway
+        .buildStorageOptionsBuilder("test-project", useJdkTlsFallback = true)
+        .setCredentials(NoCredentials.getInstance())
+        .build()
+    val (fallbackFactory, fallbackUsesConscrypt) =
+      LoopbackHttpsGcsProbe.inspectDefaultTransportSslFactory(fallbackOptions)
+    fallbackFactory shouldBe "jdk-default"
+    fallbackUsesConscrypt shouldBe false
   }
 
   "Google Cloud Storage 2.82.0 stack" should "resolve HttpJsonConscryptUtils and Conscrypt.setNamedGroups" taggedAs FastTest in {
@@ -123,6 +159,52 @@ class GCPStorageClientTestSpec extends AnyFlatSpec with Matchers {
       val fallbackFields = parseKeyValueLines(fallbackResult.output)
       fallbackFields.get("CONSCRYPT_PROVIDER") shouldBe Some("none")
       fallbackFields.get("USES_CONSCRYPT_FACTORY") shouldBe Some("false")
+    }
+  }
+
+  it should "auto-select JDK TLS fallback in GCPGateway when loaded Conscrypt lacks setNamedGroups and support empty/null project listing" taggedAs FastTest in {
+    val stubDir = Files.createTempDirectory("incompatible-conscrypt-stub-")
+    try {
+      compileIncompatibleConscryptStub(stubDir)
+
+      val stubLoader = new URLClassLoader(Array(stubDir.toUri.toURL), null)
+      try {
+        GCPGateway.isIncompatibleConscryptLoaded(stubLoader) shouldBe true
+      } finally {
+        stubLoader.close()
+      }
+
+      withLoopbackHttpsServer { (keystorePath, endpoint, mockHandler) =>
+        val fallbackResult = runIsolatedHttpsProbe(
+          keystorePath,
+          keystorePassword,
+          endpoint,
+          testBucket,
+          fixtureObjectName,
+          uploadedObjectName,
+          uploadedPayload,
+          extraJvmProps = Seq("-Dsparknlp.test.useGatewayAutoBuilder=true"),
+          prependClasspath = Seq(stubDir.toAbsolutePath.toString))
+
+        withClue(
+          s"Auto-fallback probe failed (exit=${fallbackResult.exitCode}):\n${fallbackResult.output}\n") {
+          fallbackResult.exitCode shouldBe 0
+        }
+
+        val fields = parseKeyValueLines(fallbackResult.output)
+        fields.get("INCOMPATIBLE_DETECTED") shouldBe Some("true")
+        fields.get("TRANSPORT_SSL_FACTORY") shouldBe Some("jdk-default")
+        fields.get("USES_CONSCRYPT_FACTORY") shouldBe Some("false")
+        fields.get("LIST") shouldBe Some(fixtureObjectName)
+        fields.get("LIST_EMPTY_PROJECT") shouldBe Some(fixtureObjectName)
+        fields.get("LIST_NULL_PROJECT") shouldBe Some(fixtureObjectName)
+        fields.get("READ") shouldBe Some(fixturePayload)
+        fields.get("WRITE") shouldBe Some(uploadedObjectName)
+        mockHandler.lastUploadedName shouldBe Some(uploadedObjectName)
+        mockHandler.lastUploadedPayload shouldBe Some(uploadedPayload)
+      }
+    } finally {
+      deleteRecursively(stubDir)
     }
   }
 
@@ -271,6 +353,41 @@ class GCPStorageClientTestSpec extends AnyFlatSpec with Matchers {
     server
   }
 
+  private def compileIncompatibleConscryptStub(outputDir: Path): Unit = {
+    val srcDir = outputDir.resolve("src/org/conscrypt")
+    Files.createDirectories(srcDir)
+    val srcFile = srcDir.resolve("Conscrypt.java")
+    Files.write(
+      srcFile,
+      "package org.conscrypt;\npublic final class Conscrypt {}\n".getBytes(
+        StandardCharsets.UTF_8))
+
+    val command = Seq(
+      resolveJdkTool("javac"),
+      "-proc:none",
+      "-d",
+      outputDir.toAbsolutePath.toString,
+      srcFile.toAbsolutePath.toString)
+    val result = SubprocessRunner.execute(command, timeoutSeconds = 30)
+    if (result.exitCode != 0) {
+      throw new IllegalStateException(
+        s"javac failed for Conscrypt stub (exit=${result.exitCode}): ${result.output}")
+    }
+  }
+
+  private def deleteRecursively(root: Path): Unit = {
+    if (Files.exists(root)) {
+      val stream = Files.walk(root)
+      val paths =
+        try {
+          stream.iterator().asScala.toVector.reverse
+        } finally {
+          stream.close()
+        }
+      paths.foreach(Files.deleteIfExists)
+    }
+  }
+
   private def runIsolatedHttpsProbe(
       trustStorePath: Path,
       trustStorePassword: String,
@@ -279,7 +396,10 @@ class GCPStorageClientTestSpec extends AnyFlatSpec with Matchers {
       readObjectName: String,
       writeObjectName: String,
       writePayload: String,
-      extraJvmProps: Seq[String]): ProcessResult = {
+      extraJvmProps: Seq[String],
+      prependClasspath: Seq[String] = Seq.empty): ProcessResult = {
+    val fullClasspath =
+      (prependClasspath :+ resolveRuntimeClasspath()).mkString(File.pathSeparator)
     val command = Seq(
       resolveJdkTool("java"),
       s"-Djavax.net.ssl.trustStore=${trustStorePath.toAbsolutePath}",
@@ -288,7 +408,7 @@ class GCPStorageClientTestSpec extends AnyFlatSpec with Matchers {
       extraJvmProps ++
       Seq(
         "-cp",
-        resolveRuntimeClasspath(),
+        fullClasspath,
         LoopbackHttpsGcsProbe.getClass.getName.stripSuffix("$"),
         endpoint,
         bucket,
@@ -525,16 +645,20 @@ object LoopbackHttpsGcsProbe {
     val writeObjectName = args(3)
     val writePayload = args(4)
 
-    val options = StorageOptions
-      .newBuilder()
-      .setProjectId("test-project")
+    val useGatewayAutoBuilder =
+      java.lang.Boolean.getBoolean("sparknlp.test.useGatewayAutoBuilder")
+    val incompatibleDetected = GCPGateway.isIncompatibleConscryptLoaded()
+    val optionsBuilder =
+      if (useGatewayAutoBuilder) {
+        GCPGateway.buildStorageOptionsBuilder("test-project")
+      } else {
+        StorageOptions.newBuilder().setProjectId("test-project")
+      }
+    val options = optionsBuilder
       .setHost(endpoint)
       .setCredentials(NoCredentials.getInstance())
       .build()
 
-    val providerName = Option(HttpJsonConscryptUtils.getConscryptProvider())
-      .map(_.getName)
-      .getOrElse("none")
     val (sslFactoryName, usesConscryptFactory) = inspectDefaultTransportSslFactory(options)
 
     val storage: Storage = options.getService
@@ -552,17 +676,49 @@ object LoopbackHttpsGcsProbe {
       BlobInfo.newBuilder(bucket, writeObjectName).build(),
       writePayload.getBytes(StandardCharsets.UTF_8))
 
-    println(s"CONSCRYPT_PROVIDER=$providerName")
+    println(s"INCOMPATIBLE_DETECTED=$incompatibleDetected")
+    if (!useGatewayAutoBuilder) {
+      val providerName = Option(HttpJsonConscryptUtils.getConscryptProvider())
+        .map(_.getName)
+        .getOrElse("none")
+      println(s"CONSCRYPT_PROVIDER=$providerName")
+      println(s"CONSCRYPT_ORIGIN=${codeOrigin(classOf[Conscrypt])}")
+      println(s"GAX_ORIGIN=${codeOrigin(classOf[HttpJsonConscryptUtils])}")
+    } else {
+      val emptyProjectList = GCPGateway
+        .buildStorageOptionsBuilder("")
+        .setHost(endpoint)
+        .setCredentials(NoCredentials.getInstance())
+        .build()
+        .getService
+        .list(bucket, Storage.BlobListOption.prefix(readObjectName))
+        .iterateAll()
+        .asScala
+        .map(_.getName)
+        .mkString(",")
+      val nullProjectList = GCPGateway
+        .buildStorageOptionsBuilder(null)
+        .setHost(endpoint)
+        .setCredentials(NoCredentials.getInstance())
+        .build()
+        .getService
+        .list(bucket, Storage.BlobListOption.prefix(readObjectName))
+        .iterateAll()
+        .asScala
+        .map(_.getName)
+        .mkString(",")
+      println(s"LIST_EMPTY_PROJECT=$emptyProjectList")
+      println(s"LIST_NULL_PROJECT=$nullProjectList")
+    }
     println(s"TRANSPORT_SSL_FACTORY=$sslFactoryName")
     println(s"USES_CONSCRYPT_FACTORY=$usesConscryptFactory")
-    println(s"CONSCRYPT_ORIGIN=${codeOrigin(classOf[Conscrypt])}")
-    println(s"GAX_ORIGIN=${codeOrigin(classOf[HttpJsonConscryptUtils])}")
     println(s"LIST=$listedNames")
     println(s"READ=$downloadedText")
     println(s"WRITE=${createdBlob.getName}")
   }
 
-  private def inspectDefaultTransportSslFactory(options: StorageOptions): (String, Boolean) = {
+  private[gcp] def inspectDefaultTransportSslFactory(
+      options: StorageOptions): (String, Boolean) = {
     val transportOptions = options.getTransportOptions.asInstanceOf[HttpTransportOptions]
     val transport = transportOptions.getHttpTransportFactory.create()
     transport match {

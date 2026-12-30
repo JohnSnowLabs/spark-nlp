@@ -15,6 +15,10 @@
  */
 package com.johnsnowlabs.client.gcp
 
+import com.google.api.client.http.HttpTransport
+import com.google.api.client.http.javanet.NetHttpTransport
+import com.google.auth.http.HttpTransportFactory
+import com.google.cloud.http.HttpTransportOptions
 import com.google.cloud.storage.{BlobId, BlobInfo, Storage, StorageOptions}
 import com.johnsnowlabs.client.CloudStorage
 import com.johnsnowlabs.nlp.util.io.ResourceHelper
@@ -23,6 +27,7 @@ import org.apache.hadoop.fs.{FileSystem, Path}
 import org.sparkproject.guava.collect.Iterables
 
 import java.io.{File, InputStream}
+import javax.net.ssl.SSLSocket
 import scala.collection.JavaConverters._
 
 class GCPGateway(projectId: String = ConfigLoader.getConfigStringValue(ConfigHelper.gcpProjectId))
@@ -34,11 +39,11 @@ class GCPGateway(projectId: String = ConfigLoader.getConfigStringValue(ConfigHel
         "projectId argument is mandatory to create GCP Storage client.")
     }
 
-    StorageOptions.newBuilder.setProjectId(projectId).build.getService
+    GCPGateway.buildStorageOptionsBuilder(projectId).build().getService
   }
 
   override def doesBucketPathExist(bucketName: String, filePath: String): Boolean = {
-    val storage = StorageOptions.newBuilder.setProjectId(projectId).build.getService
+    val storage = GCPGateway.buildStorageOptionsBuilder(projectId).build().getService
     val blobs = storage.list(
       bucketName,
       Storage.BlobListOption.prefix(filePath),
@@ -97,4 +102,44 @@ class GCPGateway(projectId: String = ConfigLoader.getConfigStringValue(ConfigHel
     }
   }
 
+}
+
+private[gcp] object GCPGateway {
+
+  private val conscryptClassName = "org.conscrypt.Conscrypt"
+  private val setNamedGroupsMethodName = "setNamedGroups"
+
+  private object JdkTlsHttpTransportFactory extends HttpTransportFactory with Serializable {
+    override def create(): HttpTransport = new NetHttpTransport.Builder().build()
+  }
+
+  private[gcp] def isIncompatibleConscryptLoaded(
+      classLoader: ClassLoader = getClass.getClassLoader): Boolean = {
+    try {
+      val conscryptClass = Class.forName(conscryptClassName, false, classLoader)
+      conscryptClass.getMethod(
+        setNamedGroupsMethodName,
+        classOf[SSLSocket],
+        classOf[Array[String]])
+      false
+    } catch {
+      case _: NoSuchMethodException => true
+      case _: ClassNotFoundException => false
+      case _: LinkageError => true
+    }
+  }
+
+  private[gcp] def buildStorageOptionsBuilder(
+      projectId: String,
+      useJdkTlsFallback: Boolean = isIncompatibleConscryptLoaded()): StorageOptions.Builder = {
+    val builder = StorageOptions.newBuilder().setProjectId(projectId)
+    if (useJdkTlsFallback) {
+      val transportOptions = HttpTransportOptions
+        .newBuilder()
+        .setHttpTransportFactory(JdkTlsHttpTransportFactory)
+        .build()
+      builder.setTransportOptions(transportOptions)
+    }
+    builder
+  }
 }
