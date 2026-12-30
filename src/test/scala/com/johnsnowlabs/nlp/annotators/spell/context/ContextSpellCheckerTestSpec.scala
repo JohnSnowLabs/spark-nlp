@@ -488,6 +488,51 @@ class ContextSpellCheckerTestSpec extends AnyFlatSpec {
     assert(tmp.equals("( 08/10/1982 )"))
   }
 
+  "SerializableClass" should "round-trip transducers through Java and Kryo serialization" taggedAs FastTest in {
+    val parsers: Seq[(SpecialClassParser, String, String)] = Seq(
+      (new UnitToken, "tablt", "tablet"),
+      (new AgeToken, "10-year-ol", "10-year-old"),
+      (new LocationClass("./src/test/resources/spell/locations.txt"), "Venic", "Venice"))
+
+    val kryo = new com.esotericsoftware.kryo.Kryo()
+    parsers.foreach { case (parser, query, expectedCandidate) =>
+      val javaBytes = new ByteArrayOutputStream()
+      val oos = new ObjectOutputStream(javaBytes)
+      try oos.writeObject(parser)
+      finally oos.close()
+
+      val ois = new ObjectInputStream(new ByteArrayInputStream(javaBytes.toByteArray))
+      val javaDeserialized =
+        try ois.readObject().asInstanceOf[SpecialClassParser]
+        finally ois.close()
+
+      assert(
+        javaDeserialized.transducer
+          .transduce(query, 2)
+          .asScala
+          .exists(_.term == expectedCandidate),
+        s"Java deserialized ${parser.label} did not return expected candidate '$expectedCandidate'")
+
+      val kryoBytes = new ByteArrayOutputStream()
+      val kryoOut = new com.esotericsoftware.kryo.io.Output(kryoBytes)
+      try parser.asInstanceOf[SerializableClass].write(kryo, kryoOut)
+      finally kryoOut.close()
+
+      val kryoDeserialized = parser.getClass.getDeclaredConstructor().newInstance()
+      val kryoIn =
+        new com.esotericsoftware.kryo.io.Input(new ByteArrayInputStream(kryoBytes.toByteArray))
+      try kryoDeserialized.asInstanceOf[SerializableClass].read(kryo, kryoIn)
+      finally kryoIn.close()
+
+      assert(
+        kryoDeserialized.transducer
+          .transduce(query, 2)
+          .asScala
+          .exists(_.term == expectedCandidate),
+        s"Kryo deserialized ${parser.label} did not return expected candidate '$expectedCandidate'")
+    }
+  }
+
   "when using ContextSpellchecker" should "Adding Multiple values for updateVocabClass when append=true should not crash" taggedAs SlowTest in {
 
     import SparkAccessor.spark
