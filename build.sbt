@@ -230,6 +230,9 @@ taxonomyTest := Def.inputTaskDyn {
   (Test / runMain).toTask(" com.johnsnowlabs.tags.TaxonomyRunner " + quoted)
 }.evaluated
 
+// TaxonomyRunner ends with sys.exit, so it needs its own JVM.
+Test / run / fork := true
+
 /** Enable for debugging */
 (Test / testOptions) += Tests.Argument("-oF")
 

@@ -58,6 +58,8 @@ class TaxonomySelectionSpec extends AnyFunSuite {
     assume(SparkSession.getDefaultSession.isEmpty, "Spark was already started in this JVM")
     new com.johnsnowlabs.ml.ai.VectorDBConnectorTest
     assert(SparkSession.getDefaultSession.isEmpty)
+  }
+
   test("building the llama.cpp suites starts no Spark session") {
     assume(SparkSession.getDefaultSession.isEmpty, "Spark was already started in this JVM")
     new com.johnsnowlabs.nlp.annotators.seq2seq.DocumentTranslatorTestSpec
@@ -145,18 +147,33 @@ class TaxonomySelectionSpec extends AnyFunSuite {
       "untagged control", "fast control", "light embeddings control"))
   }
 
+  // Spark 3 runs the tests inside sbt, where java.class.path holds only sbt's launcher.
+  private def testClasspath: String = {
+    def urls(loader: ClassLoader): Seq[java.net.URL] = loader match {
+      case null => Nil
+      case u: java.net.URLClassLoader => u.getURLs.toSeq ++ urls(u.getParent)
+      case other => urls(other.getParent)
+    }
+    (urls(getClass.getClassLoader).map(u => Paths.get(u.toURI).toString) :+
+      System.getProperty("java.class.path")).distinct.mkString(java.io.File.pathSeparator)
+  }
+
   test("the runner's JVM exits after its suite even when a non-daemon thread is left behind") {
-    def runner(suite: String): Process =
+    def runner(suite: String): Process = {
+      // Redirect.DISCARD needs Java 9, and Spark 3 CI runs on Java 8.
+      val log = java.io.File.createTempFile("taxonomy-runner", ".log")
+      log.deleteOnExit()
       new ProcessBuilder(
         Paths.get(System.getProperty("java.home"), "bin", "java").toString,
         "-cp",
-        System.getProperty("java.class.path"),
+        testClasspath,
         "com.johnsnowlabs.tags.TaxonomyRunner",
         suite,
         "FastTest")
         .redirectErrorStream(true)
-        .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+        .redirectOutput(ProcessBuilder.Redirect.to(log))
         .start()
+    }
     Seq(classOf[TaxonomyLingeringPassSpec] -> 0, classOf[TaxonomyLingeringFailSpec] -> 1)
       .foreach { case (suite, code) =>
         val process = runner(suite.getName)
