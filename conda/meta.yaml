@@ -1,5 +1,5 @@
 {% set name = "spark-nlp" %}
-{% set version = "7.0.2" %}
+{% set version = "7.0.3" %}
 
 package:
   name: {{ name|lower }}
@@ -7,7 +7,7 @@ package:
 
 source:
   url: https://pypi.io/packages/source/{{ name[0] }}/{{ name }}/spark_nlp-{{ version }}.tar.gz
-  sha256: 49e4802ac91fe164ac8b5df81a83440ed27e8a62d3e9a3f453365b61415ed3fb
+  sha256: b42093498a918a4dcfa7ca53b5de211cb4aaf4103c1b1086840f5803c55657da
 
 build:
   noarch: python
