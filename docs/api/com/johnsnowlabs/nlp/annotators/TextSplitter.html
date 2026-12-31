@@ -3,9 +3,9 @@
         <head>
           <meta http-equiv="X-UA-Compatible" content="IE=edge" />
           <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-          <title>Spark NLP 7.0.2 ScalaDoc  - com.johnsnowlabs.nlp.annotators.TextSplitter</title>
-          <meta name="description" content="Spark NLP 7.0.2 ScalaDoc - com.johnsnowlabs.nlp.annotators.TextSplitter" />
-          <meta name="keywords" content="Spark NLP 7.0.2 ScalaDoc com.johnsnowlabs.nlp.annotators.TextSplitter" />
+          <title>Spark NLP 7.0.3 ScalaDoc  - com.johnsnowlabs.nlp.annotators.TextSplitter</title>
+          <meta name="description" content="Spark NLP 7.0.3 ScalaDoc - com.johnsnowlabs.nlp.annotators.TextSplitter" />
+          <meta name="keywords" content="Spark NLP 7.0.3 ScalaDoc com.johnsnowlabs.nlp.annotators.TextSplitter" />
           <meta http-equiv="content-type" content="text/html; charset=UTF-8" />
           
       
@@ -28,7 +28,7 @@
         </head>
         <body>
       <div id="search">
-        <span id="doc-title">Spark NLP 7.0.2 ScalaDoc<span id="doc-version"></span></span>
+        <span id="doc-title">Spark NLP 7.0.3 ScalaDoc<span id="doc-version"></span></span>
         <span class="close-results"><span class="left">&lt;</span> Back</span>
         <div id="textfilter">
           <span class="input">
@@ -1012,41 +1012,6 @@
       </span>
       
       <div class="fullcomment"><dl class="attributes block"> <dt>Definition Classes</dt><dd>Any</dd></dl></div>
-    </li><li name="com.johnsnowlabs.nlp.annotators.TextSplitter#joinDocs" visbl="pub" class="indented0 " data-isabs="false" fullComment="no" group="Ungrouped">
-      <a id="joinDocs(currentDoc:Seq[String],separator:String):String"></a><a id="joinDocs(Seq[String],String):String"></a>
-      <span class="permalink">
-      <a href="../../../../com/johnsnowlabs/nlp/annotators/TextSplitter.html#joinDocs(currentDoc:Seq[String],separator:String):String" title="Permalink">
-        <i class="material-icons"></i>
-      </a>
-    </span>
-      <span class="modifier_kind">
-        <span class="modifier"></span>
-        <span class="kind">def</span>
-      </span>
-      <span class="symbol">
-        <span class="name">joinDocs</span><span class="params">(<span name="currentDoc">currentDoc: <a href="../../../../scala/index.html#Seq[+A]=Seq[A]" class="extmbr" name="scala.Seq">Seq</a>[<span class="extype" name="scala.Predef.String">String</span>]</span>, <span name="separator">separator: <span class="extype" name="scala.Predef.String">String</span></span>)</span><span class="result">: <span class="extype" name="scala.Predef.String">String</span></span>
-      </span>
-      
-      
-    </li><li name="com.johnsnowlabs.nlp.annotators.TextSplitter#mergeSplits" visbl="pub" class="indented0 " data-isabs="false" fullComment="yes" group="Ungrouped">
-      <a id="mergeSplits(splits:Seq[String],separator:String):Seq[String]"></a><a id="mergeSplits(Seq[String],String):Seq[String]"></a>
-      <span class="permalink">
-      <a href="../../../../com/johnsnowlabs/nlp/annotators/TextSplitter.html#mergeSplits(splits:Seq[String],separator:String):Seq[String]" title="Permalink">
-        <i class="material-icons"></i>
-      </a>
-    </span>
-      <span class="modifier_kind">
-        <span class="modifier"></span>
-        <span class="kind">def</span>
-      </span>
-      <span class="symbol">
-        <span class="name">mergeSplits</span><span class="params">(<span name="splits">splits: <a href="../../../../scala/index.html#Seq[+A]=Seq[A]" class="extmbr" name="scala.Seq">Seq</a>[<span class="extype" name="scala.Predef.String">String</span>]</span>, <span name="separator">separator: <span class="extype" name="scala.Predef.String">String</span></span>)</span><span class="result">: <a href="../../../../scala/index.html#Seq[+A]=Seq[A]" class="extmbr" name="scala.Seq">Seq</a>[<span class="extype" name="scala.Predef.String">String</span>]</span>
-      </span>
-      
-      <p class="shortcomment cmt">Combines smaller text chunks into one that has about the size of chunk size.</p><div class="fullcomment"><div class="comment cmt"><p>Combines smaller text chunks into one that has about the size of chunk size.
-</p></div><dl class="paramcmts block"><dt class="param">splits</dt><dd class="cmt"><p>
-  Splits from the previous separator</p></dd><dt class="param">separator</dt><dd class="cmt"><p>
-  The current separator</p></dd></dl></div>
     </li><li name="scala.AnyRef#ne" visbl="pub" class="indented0 " data-isabs="false" fullComment="yes" group="Ungrouped">
       <a id="ne(x$1:AnyRef):Boolean"></a><a id="ne(AnyRef):Boolean"></a>
       <span class="permalink">
@@ -1121,10 +1086,10 @@ and will be used in order.</p><p>Inspired by LangChain's RecursiveCharacterTextS
 </p></div><dl class="paramcmts block"><dt class="param">text</dt><dd class="cmt"><p>
   Text to split</p></dd><dt class="param">separators</dt><dd class="cmt"><p>
   List of separators in decreasing priority</p></dd></dl></div>
-    </li><li name="com.johnsnowlabs.nlp.annotators.TextSplitter#splitTextWithRegex" visbl="pub" class="indented0 " data-isabs="false" fullComment="yes" group="Ungrouped">
-      <a id="splitTextWithRegex(text:String,separator:String):Seq[String]"></a><a id="splitTextWithRegex(String,String):Seq[String]"></a>
+    </li><li name="com.johnsnowlabs.nlp.annotators.TextSplitter#splitTextWithBegin" visbl="pub" class="indented0 " data-isabs="false" fullComment="yes" group="Ungrouped">
+      <a id="splitTextWithBegin(text:String,separators:Seq[String]):Seq[(String,Int)]"></a><a id="splitTextWithBegin(String,Seq[String]):Seq[(String,Int)]"></a>
       <span class="permalink">
-      <a href="../../../../com/johnsnowlabs/nlp/annotators/TextSplitter.html#splitTextWithRegex(text:String,separator:String):Seq[String]" title="Permalink">
+      <a href="../../../../com/johnsnowlabs/nlp/annotators/TextSplitter.html#splitTextWithBegin(text:String,separators:Seq[String]):Seq[(String,Int)]" title="Permalink">
         <i class="material-icons"></i>
       </a>
     </span>
@@ -1133,13 +1098,12 @@ and will be used in order.</p><p>Inspired by LangChain's RecursiveCharacterTextS
         <span class="kind">def</span>
       </span>
       <span class="symbol">
-        <span class="name">splitTextWithRegex</span><span class="params">(<span name="text">text: <span class="extype" name="scala.Predef.String">String</span></span>, <span name="separator">separator: <span class="extype" name="scala.Predef.String">String</span></span>)</span><span class="result">: <a href="../../../../scala/index.html#Seq[+A]=Seq[A]" class="extmbr" name="scala.Seq">Seq</a>[<span class="extype" name="scala.Predef.String">String</span>]</span>
+        <span class="name">splitTextWithBegin</span><span class="params">(<span name="text">text: <span class="extype" name="scala.Predef.String">String</span></span>, <span name="separators">separators: <a href="../../../../scala/index.html#Seq[+A]=Seq[A]" class="extmbr" name="scala.Seq">Seq</a>[<span class="extype" name="scala.Predef.String">String</span>]</span>)</span><span class="result">: <a href="../../../../scala/index.html#Seq[+A]=Seq[A]" class="extmbr" name="scala.Seq">Seq</a>[(<span class="extype" name="scala.Predef.String">String</span>, <span class="extype" name="scala.Int">Int</span>)]</span>
       </span>
       
-      <p class="shortcomment cmt">Splits the given text with the separator.</p><div class="fullcomment"><div class="comment cmt"><p>Splits the given text with the separator.</p><p>The separator is assumed to be regex (which was optionally escaped).
-</p></div><dl class="paramcmts block"><dt class="param">text</dt><dd class="cmt"><p>
-  Text to split</p></dd><dt class="param">separator</dt><dd class="cmt"><p>
-  Regex as String</p></dd></dl></div>
+      <p class="shortcomment cmt">Same as <a href="#splitText(text:String,separators:Seq[String]):Seq[String]" class="extmbr" name="com.johnsnowlabs.nlp.annotators.TextSplitter#splitText">splitText</a>, but also returns the index in the text where each chunk was cut.</p><div class="fullcomment"><div class="comment cmt"><p>Same as <a href="#splitText(text:String,separators:Seq[String]):Seq[String]" class="extmbr" name="com.johnsnowlabs.nlp.annotators.TextSplitter#splitText">splitText</a>, but also returns the index in the text where each chunk was cut.</p><p>The index is -1 if the chunk does not occur literally in the text, because separators within
+it were removed.
+</p></div></div>
     </li><li name="scala.AnyRef#synchronized" visbl="pub" class="indented0 " data-isabs="false" fullComment="yes" group="Ungrouped">
       <a id="synchronized[T0](x$1:=&gt;T0):T0"></a><a id="synchronized[T0](⇒T0):T0"></a>
       <span class="permalink">
