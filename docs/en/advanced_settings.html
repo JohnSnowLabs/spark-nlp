@@ -563,8 +563,8 @@
       </tr>
       <tr>
         <td><code class="language-plaintext highlighter-rouge">spark.jsl.settings.pretrained.download_progress</code></td>
-        <td><code class="language-plaintext highlighter-rouge">auto</code></td>
-        <td>How download progress is reported. <code class="language-plaintext highlighter-rouge">bar</code> repaints one line with carriage returns, which only a terminal renders; <code class="language-plaintext highlighter-rouge">lines</code> prints one update per percent, which notebooks, CI logs and redirected output show; <code class="language-plaintext highlighter-rouge">off</code> disables it. <code class="language-plaintext highlighter-rouge">auto</code> uses <code class="language-plaintext highlighter-rouge">bar</code> on a terminal and <code class="language-plaintext highlighter-rouge">lines</code> everywhere else. In PySpark, Python makes that choice from its own output and draws the progress itself, since the JVM it starts never sees a terminal</td>
+        <td><code class="language-plaintext highlighter-rouge">bar</code></td>
+        <td>How download progress is reported. <code class="language-plaintext highlighter-rouge">bar</code> repaints one line with carriage returns; <code class="language-plaintext highlighter-rouge">lines</code> prints one update per percent, which notebooks, CI logs and redirected output show; <code class="language-plaintext highlighter-rouge">off</code> disables it. <code class="language-plaintext highlighter-rouge">auto</code> remains available as an explicit value and uses <code class="language-plaintext highlighter-rouge">bar</code> on a terminal and <code class="language-plaintext highlighter-rouge">lines</code> everywhere else. In PySpark, Python draws the configured style from its own output, since the JVM it starts never sees a terminal</td>
       </tr>
       <tr>
         <td><code class="language-plaintext highlighter-rouge">spark.jsl.settings.pretrained.s3_socket_timeout</code></td>
@@ -677,9 +677,9 @@
     <span class="p">.</span><span class="n">config</span><span class="p">(</span><span class="s">"spark.kryoserializer.buffer.max"</span><span class="p">,</span> <span class="s">"2000m"</span><span class="p">)</span>
     <span class="p">.</span><span class="n">config</span><span class="p">(</span><span class="s">"spark.jsl.settings.pretrained.cache_folder"</span><span class="p">,</span> <span class="s">"sample_data/pretrained"</span><span class="p">)</span>
     <span class="p">.</span><span class="n">config</span><span class="p">(</span><span class="s">"spark.jsl.settings.storage.cluster_tmp_dir"</span><span class="p">,</span> <span class="s">"sample_data/storage"</span><span class="p">)</span>
-    <span class="p">.</span><span class="n">config</span><span class="p">(</span><span class="s">"spark.jars.packages"</span><span class="p">,</span> <span class="s">"com.johnsnowlabs.nlp:spark-nlp_2.12:7.0.2"</span><span class="p">)</span>
-    <span class="c1"># Apache Spark 4.0.0 (Scala 2.13): com.johnsnowlabs.nlp:spark-nlp-spark400_2.13:7.0.2
-</span>    <span class="c1"># Apache Spark 4.0.1, 4.1.0, 4.1.1, 4.1.2 (Scala 2.13): com.johnsnowlabs.nlp:spark-nlp_2.13:7.0.2
+    <span class="p">.</span><span class="n">config</span><span class="p">(</span><span class="s">"spark.jars.packages"</span><span class="p">,</span> <span class="s">"com.johnsnowlabs.nlp:spark-nlp_2.12:7.0.3"</span><span class="p">)</span>
+    <span class="c1"># Apache Spark 4.0.0 (Scala 2.13): com.johnsnowlabs.nlp:spark-nlp-spark400_2.13:7.0.3
+</span>    <span class="c1"># Apache Spark 4.0.1, 4.1.0, 4.1.1, 4.1.2 (Scala 2.13): com.johnsnowlabs.nlp:spark-nlp_2.13:7.0.3
 </span>    <span class="p">.</span><span class="n">getOrCreate</span><span class="p">()</span>
 </code></pre></div>  </div>
 
@@ -692,11 +692,11 @@
   <span class="nt">--conf</span> spark.kryoserializer.buffer.max<span class="o">=</span>2000M <span class="se">\</span>
   <span class="nt">--conf</span> spark.jsl.settings.pretrained.cache_folder<span class="o">=</span><span class="s2">"sample_data/pretrained"</span> <span class="se">\</span>
   <span class="nt">--conf</span> spark.jsl.settings.storage.cluster_tmp_dir<span class="o">=</span><span class="s2">"sample_data/storage"</span> <span class="se">\</span>
-  <span class="nt">--packages</span> com.johnsnowlabs.nlp:spark-nlp_2.12:7.0.2
+  <span class="nt">--packages</span> com.johnsnowlabs.nlp:spark-nlp_2.12:7.0.3
 </code></pre></div>  </div>
 
-  <p>On Apache Spark 4.0.0, use <code class="language-plaintext highlighter-rouge">com.johnsnowlabs.nlp:spark-nlp-spark400_2.13:7.0.2</code>; on Apache Spark 4.0.1,
-4.1.0, 4.1.1, or 4.1.2, use <code class="language-plaintext highlighter-rouge">com.johnsnowlabs.nlp:spark-nlp_2.13:7.0.2</code>.</p>
+  <p>On Apache Spark 4.0.0, use <code class="language-plaintext highlighter-rouge">com.johnsnowlabs.nlp:spark-nlp-spark400_2.13:7.0.3</code>; on Apache Spark 4.0.1,
+4.1.0, 4.1.1, or 4.1.2, use <code class="language-plaintext highlighter-rouge">com.johnsnowlabs.nlp:spark-nlp_2.13:7.0.3</code>.</p>
 
   <p><strong>pyspark:</strong></p>
 
@@ -707,11 +707,11 @@
   <span class="nt">--conf</span> spark.kryoserializer.buffer.max<span class="o">=</span>2000M <span class="se">\</span>
   <span class="nt">--conf</span> spark.jsl.settings.pretrained.cache_folder<span class="o">=</span><span class="s2">"sample_data/pretrained"</span> <span class="se">\</span>
   <span class="nt">--conf</span> spark.jsl.settings.storage.cluster_tmp_dir<span class="o">=</span><span class="s2">"sample_data/storage"</span> <span class="se">\</span>
-  <span class="nt">--packages</span> com.johnsnowlabs.nlp:spark-nlp_2.12:7.0.2
+  <span class="nt">--packages</span> com.johnsnowlabs.nlp:spark-nlp_2.12:7.0.3
 </code></pre></div>  </div>
 
-  <p>On Apache Spark 4.0.0, use <code class="language-plaintext highlighter-rouge">com.johnsnowlabs.nlp:spark-nlp-spark400_2.13:7.0.2</code>; on Apache Spark 4.0.1,
-4.1.0, 4.1.1, or 4.1.2, use <code class="language-plaintext highlighter-rouge">com.johnsnowlabs.nlp:spark-nlp_2.13:7.0.2</code>.</p>
+  <p>On Apache Spark 4.0.0, use <code class="language-plaintext highlighter-rouge">com.johnsnowlabs.nlp:spark-nlp-spark400_2.13:7.0.3</code>; on Apache Spark 4.0.1,
+4.1.0, 4.1.1, or 4.1.2, use <code class="language-plaintext highlighter-rouge">com.johnsnowlabs.nlp:spark-nlp_2.13:7.0.3</code>.</p>
 
   <p><strong>Databricks:</strong></p>
 
