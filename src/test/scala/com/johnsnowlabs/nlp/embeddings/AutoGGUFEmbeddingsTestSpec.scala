@@ -3,7 +3,7 @@ package com.johnsnowlabs.nlp.embeddings
 import com.johnsnowlabs.nlp.Annotation
 import com.johnsnowlabs.nlp.base.DocumentAssembler
 import com.johnsnowlabs.nlp.util.io.ResourceHelper
-import com.johnsnowlabs.tags.SlowTest
+import com.johnsnowlabs.tags.{Embeddings, LlamaCpp, SlowTest, Text}
 import com.johnsnowlabs.util.TestUtils.measureRAMChange
 import org.apache.spark.ml.Pipeline
 import org.apache.spark.sql.{Dataset, Row}
@@ -141,12 +141,12 @@ class AutoGGUFEmbeddingsTestSpec extends AnyFlatSpec {
     AutoGGUFEmbeddings.load(savePath)
   }
 
-  it should "load models with deprecated parameters" taggedAs SlowTest in {
+  it should "load models with deprecated parameters" taggedAs (SlowTest, LlamaCpp) in {
     AutoGGUFEmbeddings.pretrained("Nomic_Embed_Text_v1.5.Q8_0.gguf")
   }
 
   // This test requires cpu
-  it should "be closeable" taggedAs SlowTest in {
+  it should "be closeable" taggedAs (SlowTest, LlamaCpp, Embeddings, Text) in {
     val model = AutoGGUFEmbeddings
       .pretrained()
       .setInputCols("document")

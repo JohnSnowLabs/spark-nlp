@@ -15,7 +15,7 @@
  */
 package com.johnsnowlabs.nlp.annotators.seq2seq
 
-import com.johnsnowlabs.tags.SlowTest
+import com.johnsnowlabs.tags.{Generation, LlamaCpp, SlowTest, Text}
 import org.apache.spark.ml.PipelineModel
 import org.scalatest.flatspec.AnyFlatSpec
 
@@ -26,7 +26,7 @@ class SummarizationLlmE2ESpec extends AnyFlatSpec with SummarizationE2EBase {
 
   private def llm: Summarization = summarizer("llm").setGpuLayers(0)
 
-  "Summarization llm (e2e)" should "summarize with every prompt-shaping parameter" taggedAs SlowTest in {
+  "Summarization llm (e2e)" should "summarize with every prompt-shaping parameter" taggedAs (SlowTest, LlamaCpp, Generation, Text) in {
     val data = df(shortDoc)
     val fitted = fit(llm.setMaxSummaryLength(80), data)
 
@@ -60,7 +60,7 @@ class SummarizationLlmE2ESpec extends AnyFlatSpec with SummarizationE2EBase {
     model.setMaxSummaryLength(80)
   }
 
-  it should "handle a real long document hierarchically and via truncate" taggedAs SlowTest in {
+  it should "handle a real long document hierarchically and via truncate" taggedAs (SlowTest, LlamaCpp, Generation, Text) in {
     val data = df(swiftDoc)
     val fitted = fit(llm.setMaxSummaryLength(100).setChunkSize(1200), data)
 
@@ -90,7 +90,7 @@ class SummarizationLlmE2ESpec extends AnyFlatSpec with SummarizationE2EBase {
   // Gap #12 — task params are mutable on the fitted model, so minSummaryLength can be pushed
   // above maxSummaryLength after fit (the estimator only rejects it at fit time). The prompt
   // builder must clamp instead of emitting an incoherent "between 400 and 60 words" instruction.
-  it should "tolerate minSummaryLength greater than maxSummaryLength on the fitted model" taggedAs SlowTest in {
+  it should "tolerate minSummaryLength greater than maxSummaryLength on the fitted model" taggedAs (SlowTest, LlamaCpp, Generation, Text) in {
     val fitted = fit(llm.setMaxSummaryLength(60), df(shortDoc))
     val model = summarizationStage(fitted)
     model.setMinSummaryLength(400) // exceeds max; must be clamped in the prompt, not crash

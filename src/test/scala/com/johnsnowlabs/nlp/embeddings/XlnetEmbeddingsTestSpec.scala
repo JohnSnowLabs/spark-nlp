@@ -20,7 +20,7 @@ import com.johnsnowlabs.nlp.annotator._
 import com.johnsnowlabs.nlp.base._
 import com.johnsnowlabs.nlp.training.CoNLL
 import com.johnsnowlabs.nlp.util.io.ResourceHelper
-import com.johnsnowlabs.tags.SlowTest
+import com.johnsnowlabs.tags.{Embeddings, SlowTest, TensorFlow, Text}
 import com.johnsnowlabs.util.Benchmark
 import org.apache.spark.ml.{Pipeline, PipelineModel}
 import org.apache.spark.sql.functions.{col, explode, size}
@@ -28,7 +28,7 @@ import org.scalatest.flatspec.AnyFlatSpec
 
 class XlnetEmbeddingsTestSpec extends AnyFlatSpec {
 
-  "XlnetEmbeddings" should "correctly load pretrained model" taggedAs SlowTest in {
+  "XlnetEmbeddings" should "correctly load pretrained model" taggedAs (SlowTest, TensorFlow, Embeddings, Text) in {
 
     val smallCorpus = ResourceHelper.spark.read
       .option("header", "true")
@@ -128,7 +128,7 @@ class XlnetEmbeddingsTestSpec extends AnyFlatSpec {
     }
   }
 
-  "XlnetEmbeddings" should "be aligned with custom tokens from Tokenizer" taggedAs SlowTest in {
+  "XlnetEmbeddings" should "be aligned with custom tokens from Tokenizer" taggedAs (SlowTest, TensorFlow, Embeddings, Text) in {
 
     import ResourceHelper.spark.implicits._
 

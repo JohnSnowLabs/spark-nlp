@@ -25,14 +25,14 @@ import org.scalatest.{BeforeAndAfterAll, Suite}
 
 trait SparkSessionTest extends BeforeAndAfterAll { this: Suite =>
 
-  val spark: SparkSession = SparkAccessor.spark
+  lazy val spark: SparkSession = SparkAccessor.spark
   val tokenizerPipeline = new Pipeline()
   val tokenizerWithSentencePipeline = new Pipeline()
   val documentAssembler = new DocumentAssembler()
   val sentenceDetector = new SentenceDetector()
   val tokenizer = new Tokenizer()
   val tokenizerWithSentence = new Tokenizer()
-  val emptyDataSet: Dataset[_] = PipelineModels.dummyDataset
+  lazy val emptyDataSet: Dataset[_] = PipelineModels.dummyDataset
   val pipeline = new Pipeline()
 
   override def beforeAll(): Unit = {

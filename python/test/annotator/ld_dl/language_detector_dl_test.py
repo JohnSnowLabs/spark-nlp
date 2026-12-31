@@ -30,6 +30,9 @@ class LanguageDetectorDLTestSpec(unittest.TestCase):
             .option("header", "true") \
             .csv(path="file:///" + os.getcwd() + "/../src/test/resources/language-detector/multilingual_sample.txt")
 
+    @pytest.mark.tensorflow
+    @pytest.mark.classification
+    @pytest.mark.text
     def runTest(self):
         document_assembler = DocumentAssembler() \
             .setInputCol("text") \
@@ -70,6 +73,9 @@ class LanguageDetectorDLGlotLIDTestSpec(unittest.TestCase):
             .setInputCol("text") \
             .setOutputCol("document")
 
+    @pytest.mark.onnx
+    @pytest.mark.classification
+    @pytest.mark.text
     def test_run(self):
         ld = LanguageDetectorDL.pretrained("ld_glotlid_v4", "xx") \
             .setInputCols(["document"]) \
@@ -83,6 +89,9 @@ class LanguageDetectorDLGlotLIDTestSpec(unittest.TestCase):
         labels = [row.result[0] for row in result.select("language.result").collect()]
         self.assertEqual(labels, ["eng_Latn", "cmn_Hani", "spa_Latn", "unk", "yue_Hani"])
 
+    @pytest.mark.onnx
+    @pytest.mark.classification
+    @pytest.mark.text
     def test_params(self):
         ld = LanguageDetectorDL.pretrained("ld_glotlid_v4", "xx") \
             .setInputCols(["document"]) \

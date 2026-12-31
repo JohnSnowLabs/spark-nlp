@@ -129,6 +129,9 @@ class LightPipelineImageTest(LightPipelineImageSetUp, unittest.TestCase):
     def setUp(self):
         super().setUp()
 
+    @pytest.mark.onnx
+    @pytest.mark.pipeline_infrastructure
+    @pytest.mark.vision
     def runTest(self):
         image = self.images_path + "hippopotamus.JPEG"
         light_pipeline = LightPipeline(self.vit_model)
@@ -155,6 +158,9 @@ class LightPipelineImagesInputTest(LightPipelineImageSetUp, unittest.TestCase):
     def setUp(self):
         super().setUp()
 
+    @pytest.mark.onnx
+    @pytest.mark.pipeline_infrastructure
+    @pytest.mark.vision
     def runTest(self):
         images = [self.images_path + "hippopotamus.JPEG", self.images_path + "egyptian_cat.jpeg"]
         light_pipeline = LightPipeline(self.vit_model)
@@ -204,6 +210,9 @@ class LightPipelineAudioBase(unittest.TestCase):
 @pytest.mark.slow
 class LightPipelineAudioInputTest(LightPipelineAudioBase):
 
+    @pytest.mark.tensorflow
+    @pytest.mark.pipeline_infrastructure
+    @pytest.mark.audio
     def runTest(self):
         light_pipeline = LightPipeline(self.model)
 
@@ -239,6 +248,9 @@ class LightPipelineTapasInputTest(unittest.TestCase):
             [self.table, self.question2]
         ]).toDF("table_json", "questions")
 
+    @pytest.mark.tensorflow
+    @pytest.mark.pipeline_infrastructure
+    @pytest.mark.text
     def runTest(self):
         document_assembler = MultiDocumentAssembler() \
             .setInputCols("table_json", "questions") \
@@ -297,6 +309,9 @@ class LightPipelineQAInputTest(unittest.TestCase):
         self.data = SparkContextForTest.spark.createDataFrame([[self.question, self.context]]) \
             .toDF("question", "context")
 
+    @pytest.mark.onnx
+    @pytest.mark.pipeline_infrastructure
+    @pytest.mark.text
     def runTest(self):
         document_assembler = MultiDocumentAssembler() \
             .setInputCols(["question", "context"]) \
@@ -404,6 +419,9 @@ class LightPipelineWithEntitiesTest(unittest.TestCase):
         ]
         self.ids = [1001, 1002]
 
+    @pytest.mark.tensorflow
+    @pytest.mark.pipeline_infrastructure
+    @pytest.mark.text
     def runTest(self):
         light_pipeline = LightPipeline(self.pipeline.model, parse_embeddings=True)
 
@@ -784,6 +802,9 @@ class LightPipelineFullAnnotateQuestionAnsweringInputTest(LightPipelineQuestionA
 @pytest.mark.slow
 class LightPipelineAudioInputTest(LightPipelineAudioBase):
 
+    @pytest.mark.tensorflow
+    @pytest.mark.pipeline_infrastructure
+    @pytest.mark.audio
     def runTest(self):
         light_pipeline = LightPipeline(self.model)
 
@@ -846,6 +867,9 @@ class LightPipelineImageInputTest(LightPipelineImageSetUp):
             for f in os.listdir(self.images_path)[:2]
         ]
 
+    @pytest.mark.onnx
+    @pytest.mark.pipeline_infrastructure
+    @pytest.mark.vision
     def runTest(self):
         light_pipeline = LightPipeline(self.vit_model)
 

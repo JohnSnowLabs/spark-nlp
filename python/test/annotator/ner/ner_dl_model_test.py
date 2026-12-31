@@ -16,10 +16,12 @@ import unittest
 import pytest
 
 from sparknlp.annotator import *
+from test.util import SparkContextForTest
 
 
 @pytest.mark.slow
 class NerDLModelTestSpec(unittest.TestCase):
+    @pytest.mark.tensorflow
     def runTest(self):
         ner_model = NerDLModel.pretrained()
         print(ner_model.getClasses())

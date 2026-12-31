@@ -25,6 +25,9 @@ class T5TransformerQATestSpec(unittest.TestCase):
     def setUp(self):
         self.spark = SparkContextForTest.spark
 
+    @pytest.mark.tensorflow
+    @pytest.mark.generation
+    @pytest.mark.text
     def runTest(self):
         data = self.spark.createDataFrame([
             [1, "Which is the capital of France? Who was the first president of USA?"],
@@ -55,6 +58,9 @@ class T5TransformerSummaryTestSpec(unittest.TestCase):
     def setUp(self):
         self.spark = SparkContextForTest.spark
 
+    @pytest.mark.tensorflow
+    @pytest.mark.generation
+    @pytest.mark.text
     def runTest(self):
         data = self.spark.createDataFrame([
             [1, """
@@ -97,6 +103,9 @@ class T5TransformerSummaryWithRepetitionPenaltyTestSpec(unittest.TestCase):
     def setUp(self):
         self.spark = SparkContextForTest.spark
 
+    @pytest.mark.tensorflow
+    @pytest.mark.generation
+    @pytest.mark.text
     def runTest(self):
         data = self.spark.createDataFrame([
             [1, """Preheat the oven to 220°C/ fan200°C/gas 7. Trim the lamb fillet of fat and cut into slices the thickness
@@ -134,6 +143,9 @@ class T5TransformerSummaryWithSamplingAndDeactivatedTopKTestSpec(unittest.TestCa
     def setUp(self):
         self.spark = SparkContextForTest.spark
 
+    @pytest.mark.tensorflow
+    @pytest.mark.generation
+    @pytest.mark.text
     def runTest(self):
         data = self.spark.createDataFrame([
             [1, """Preheat the oven to 220°C/ fan200°C/gas 7. Trim the lamb fillet of fat and cut into slices the thickness
@@ -172,6 +184,9 @@ class T5TransformerSummaryWithSamplingAndTemperatureTestSpec(unittest.TestCase):
     def setUp(self):
         self.spark = SparkContextForTest.spark
 
+    @pytest.mark.tensorflow
+    @pytest.mark.generation
+    @pytest.mark.text
     def runTest(self):
         data = self.spark.createDataFrame([
             [1, """Preheat the oven to 220°C/ fan200°C/gas 7. Trim the lamb fillet of fat and cut into slices the thickness
@@ -211,6 +226,9 @@ class T5TransformerSummaryWithSamplingAndTopPTestSpec(unittest.TestCase):
     def setUp(self):
         self.spark = SparkContextForTest.spark
 
+    @pytest.mark.tensorflow
+    @pytest.mark.generation
+    @pytest.mark.text
     def runTest(self):
         data = self.spark.createDataFrame([
             [1, """Preheat the oven to 220°C/ fan200°C/gas 7. Trim the lamb fillet of fat and cut into slices the thickness
@@ -250,6 +268,9 @@ class T5TransformerSummaryWithSamplingTestSpec(unittest.TestCase):
     def setUp(self):
         self.spark = SparkContextForTest.spark
 
+    @pytest.mark.tensorflow
+    @pytest.mark.generation
+    @pytest.mark.text
     def runTest(self):
         data = self.spark.createDataFrame([
             [1, """Preheat the oven to 220°C/ fan200°C/gas 7. Trim the lamb fillet of fat and cut into slices the thickness

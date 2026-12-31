@@ -30,6 +30,9 @@ class MultiClassifierDLTestSpec(unittest.TestCase):
             .withColumn("labels", split("mr", ", ")) \
             .drop("mr")
 
+    @pytest.mark.tensorflow
+    @pytest.mark.classification
+    @pytest.mark.text
     def runTest(self):
         document_assembler = DocumentAssembler() \
             .setInputCol("ref") \

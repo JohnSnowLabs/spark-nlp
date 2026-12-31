@@ -23,6 +23,7 @@ from test.util import SparkContextForTest
 
 
 @pytest.mark.slow
+@pytest.mark.tensorflow
 class LongformerForQuestionAnsweringTestSpec(unittest.TestCase, HasMaxSentenceLengthTests):
     valid_max_length = 4096
 
@@ -32,6 +33,8 @@ class LongformerForQuestionAnsweringTestSpec(unittest.TestCase, HasMaxSentenceLe
             .setOutputCol("answer") \
             .setCaseSensitive(False)
 
+    @pytest.mark.extraction
+    @pytest.mark.text
     def test_run(self):
         documentAssembler = MultiDocumentAssembler() \
             .setInputCols(["question", "context"]) \

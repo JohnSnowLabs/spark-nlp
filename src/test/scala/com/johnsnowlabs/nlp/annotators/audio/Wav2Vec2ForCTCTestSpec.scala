@@ -21,7 +21,7 @@ import com.johnsnowlabs.nlp.annotator.Tokenizer
 import com.johnsnowlabs.nlp.base.LightPipeline
 import com.johnsnowlabs.nlp.pretrained.PretrainedPipeline
 import com.johnsnowlabs.nlp.util.io.ResourceHelper
-import com.johnsnowlabs.tags.SlowTest
+import com.johnsnowlabs.tags.{Audio, SlowTest, SpeechRecognition, TensorFlow}
 import com.johnsnowlabs.util.Benchmark
 import org.apache.spark.ml.Pipeline
 import org.apache.spark.sql.{Dataset, Row, SparkSession}
@@ -46,7 +46,7 @@ class Wav2Vec2ForCTCTestSpec extends AnyFlatSpec {
 
   processedAudioFloats.printSchema()
 
-  "Wav2Vec2ForCTC" should "correctly transform speech to text from already processed audio files" taggedAs SlowTest in {
+  "Wav2Vec2ForCTC" should "correctly transform speech to text from already processed audio files" taggedAs (SlowTest, TensorFlow, SpeechRecognition, Audio) in {
 
     val speechToText: Wav2Vec2ForCTC = Wav2Vec2ForCTC
       .pretrained()
@@ -75,7 +75,7 @@ class Wav2Vec2ForCTCTestSpec extends AnyFlatSpec {
 
   }
 
-  "Wav2Vec2ForCTC" should "correctly work with Tokenizer" taggedAs SlowTest in {
+  "Wav2Vec2ForCTC" should "correctly work with Tokenizer" taggedAs (SlowTest, TensorFlow, SpeechRecognition, Audio) in {
 
     val speechToText: Wav2Vec2ForCTC = Wav2Vec2ForCTC
       .pretrained()
@@ -232,7 +232,7 @@ class Wav2Vec2ForCTCTestSpec extends AnyFlatSpec {
     })
   }
 
-  "Wav2Vec2ForCTC" should "pretrained pipeline" taggedAs SlowTest in {
+  "Wav2Vec2ForCTC" should "pretrained pipeline" taggedAs (SlowTest, TensorFlow, SpeechRecognition, Audio) in {
 
     val processedAudioDoubles: Dataset[Row] =
       spark.read

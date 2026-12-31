@@ -17,7 +17,7 @@ package com.johnsnowlabs.nlp.annotators.seq2seq
 
 import com.johnsnowlabs.nlp.LightPipeline
 import com.johnsnowlabs.nlp.annotators.sbd.pragmatic.SentenceDetector
-import com.johnsnowlabs.tags.SlowTest
+import com.johnsnowlabs.tags.{Generation, ONNX, SlowTest, Text}
 import org.apache.spark.ml.{Pipeline, PipelineModel}
 import org.apache.spark.sql.Row
 import org.scalatest.flatspec.AnyFlatSpec
@@ -27,7 +27,7 @@ import org.scalatest.flatspec.AnyFlatSpec
   */
 class SummarizationExtractiveE2ESpec extends AnyFlatSpec with SummarizationE2EBase {
 
-  "Summarization extractive (e2e)" should "handle real documents of every size with correct metadata" taggedAs SlowTest in {
+  "Summarization extractive (e2e)" should "handle real documents of every size with correct metadata" taggedAs (SlowTest, ONNX, Generation, Text) in {
     val data = df(shortDoc, swiftDoc, wikiDoc, darwinDoc)
     val fitted = fit(summarizer("extractive").setMaxSummaryLength(80), data)
 
@@ -77,7 +77,7 @@ class SummarizationExtractiveE2ESpec extends AnyFlatSpec with SummarizationE2EBa
       "smaller budget must produce shorter summary")
   }
 
-  it should "handle empty and whitespace documents without failing" taggedAs SlowTest in {
+  it should "handle empty and whitespace documents without failing" taggedAs (SlowTest, ONNX, Generation, Text) in {
     val data = df("", "   ", shortDoc)
     val fitted = fit(summarizer("extractive"), data)
     val anns = annotations(fitted.transform(data))
@@ -96,7 +96,7 @@ class SummarizationExtractiveE2ESpec extends AnyFlatSpec with SummarizationE2EBa
     assert(before == after, "extractive summarization must be deterministic across save/load")
   }
 
-  it should "accept an explicit model override" taggedAs SlowTest in {
+  it should "accept an explicit model override" taggedAs (SlowTest, ONNX, Generation, Text) in {
     val data = df(shortDoc)
     val fitted = fit(summarizer("extractive").setModel("all_mpnet_base_v2"), data)
     assert(annotations(fitted.transform(data)).head.metadata("model") == "all_mpnet_base_v2")
@@ -104,7 +104,7 @@ class SummarizationExtractiveE2ESpec extends AnyFlatSpec with SummarizationE2EBa
 
   // Gap #1 — a single row can hold several DOCUMENT annotations (e.g. from SentenceDetector);
   // each must get its own summary. Exercises the per-document mapping in the extractive UDF.
-  it should "emit one summary per DOCUMENT annotation when a row holds several" taggedAs SlowTest in {
+  it should "emit one summary per DOCUMENT annotation when a row holds several" taggedAs (SlowTest, ONNX, Generation, Text) in {
     val doc = documentAssembler
     val sentences = new SentenceDetector()
       .setInputCols("document")
@@ -119,7 +119,7 @@ class SummarizationExtractiveE2ESpec extends AnyFlatSpec with SummarizationE2EBa
   }
 
   // Gap #7 — offsets must be consistent for multibyte/emoji text.
-  it should "produce valid offsets for unicode and emoji text" taggedAs SlowTest in {
+  it should "produce valid offsets for unicode and emoji text" taggedAs (SlowTest, ONNX, Generation, Text) in {
     val uni =
       ("日本語の要約テスト。これはユニコード対応の確認です。Café déjà vu, naive facade. 🎉🚀 " * 4).trim
     val fitted = fit(summarizer("extractive").setMaxSummaryLength(40), df(uni))
@@ -151,7 +151,7 @@ class SummarizationExtractiveE2ESpec extends AnyFlatSpec with SummarizationE2EBa
   // Gap #10 — several DOCUMENT annotations in one row that share character offsets (all begin at
   // 0) must not bleed sentences into each other's summary. Guards the per-document isolation of
   // the extractive path.
-  it should "not mix sentences across DOCUMENT annotations that share offsets" taggedAs SlowTest in {
+  it should "not mix sentences across DOCUMENT annotations that share offsets" taggedAs (SlowTest, ONNX, Generation, Text) in {
     val climate =
       "Average surface temperatures keep climbing across every measured region on the planet. " +
         "Coastal areas report shifting precipitation patterns and far more frequent flooding. " +
@@ -186,7 +186,7 @@ class SummarizationExtractiveE2ESpec extends AnyFlatSpec with SummarizationE2EBa
 
   // Gap #11 — a genuinely empty input annotation array must yield an empty output array (empty in
   // -> empty out), while a real document in the same batch is still summarized.
-  it should "return an empty summary array for an empty input annotation array" taggedAs SlowTest in {
+  it should "return an empty summary array for an empty input annotation array" taggedAs (SlowTest, ONNX, Generation, Text) in {
     val model =
       summarizationStage(fit(summarizer("extractive").setMaxSummaryLength(30), df(shortDoc)))
     val data = documentsDF(Seq.empty[String], Seq(shortDoc)) // row 0 empty, row 1 one document

@@ -20,7 +20,7 @@ import com.johnsnowlabs.nlp.annotators.Tokenizer
 import com.johnsnowlabs.nlp.base.DocumentAssembler
 import com.johnsnowlabs.nlp.training.CoNLL
 import com.johnsnowlabs.nlp.util.io.ResourceHelper
-import com.johnsnowlabs.tags.SlowTest
+import com.johnsnowlabs.tags.{Classification, ONNX, SlowTest, Text}
 import com.johnsnowlabs.util.Benchmark
 import org.apache.spark.ml.{Pipeline, PipelineModel}
 import org.apache.spark.sql.functions.{col, explode, size}
@@ -33,7 +33,7 @@ class BartForZeroShotClassificationTestSpec extends AnyFlatSpec {
   val candidateLabels =
     Array("urgent", "mobile", "travel", "movie", "music", "sport", "weather", "technology")
 
-  "BartForZeroShotClassification" should "correctly load custom model with extracted signatures" taggedAs SlowTest in {
+  "BartForZeroShotClassification" should "correctly load custom model with extracted signatures" taggedAs (SlowTest, ONNX, Classification, Text) in {
 
     val ddd = Seq(
       "I have a problem with my iphone that needs to be resolved asap!!",

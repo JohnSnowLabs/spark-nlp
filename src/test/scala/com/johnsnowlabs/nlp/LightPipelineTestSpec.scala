@@ -22,7 +22,7 @@ import com.johnsnowlabs.nlp.annotators.spell.norvig.NorvigSweetingApproach
 import com.johnsnowlabs.nlp.annotators.{Normalizer, Tokenizer}
 import com.johnsnowlabs.nlp.pretrained.PretrainedPipeline
 import com.johnsnowlabs.nlp.util.io.ResourceHelper
-import com.johnsnowlabs.tags.{FastTest, SlowTest}
+import com.johnsnowlabs.tags.{FastTest, PipelineInfrastructure, SlowTest, TensorFlow, Text}
 import com.johnsnowlabs.util.{Benchmark, PipelineModels}
 import org.apache.spark.ml.{Pipeline, PipelineModel}
 import org.apache.spark.sql.functions.when
@@ -229,7 +229,7 @@ class LightPipelineTestSpec extends AnyFlatSpec {
     }
   }
 
-  it should "output embeddings for LightPipeline" taggedAs SlowTest in {
+  it should "output embeddings for LightPipeline" taggedAs (SlowTest, TensorFlow, PipelineInfrastructure, Text) in {
     val pipeline = new PretrainedPipeline("onto_recognize_entities_bert_tiny", "en")
     val lightPipeline = new LightPipeline(pipeline.model, parseEmbeddings = true)
 

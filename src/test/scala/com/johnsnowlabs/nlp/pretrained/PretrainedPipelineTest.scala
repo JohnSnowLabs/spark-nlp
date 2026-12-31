@@ -1,6 +1,6 @@
 package com.johnsnowlabs.nlp.pretrained
 
-import com.johnsnowlabs.tags.SlowTest
+import com.johnsnowlabs.tags.{Audio, PipelineInfrastructure, SlowTest, TensorFlow, Vision}
 import org.scalatest.flatspec.AnyFlatSpec
 
 class PretrainedPipelineTest extends AnyFlatSpec {
@@ -19,7 +19,7 @@ class PretrainedPipelineTest extends AnyFlatSpec {
     assert(annotationsResults.nonEmpty)
   }
 
-  it should "infer for image input" taggedAs SlowTest in {
+  it should "infer for image input" taggedAs (SlowTest, TensorFlow, PipelineInfrastructure, Vision) in {
     val pipeline = PretrainedPipeline("pipeline_image_classifier_vit_dogs")
     val imagesPath = "src/test/resources/image/"
 
@@ -35,7 +35,7 @@ class PretrainedPipelineTest extends AnyFlatSpec {
 
   }
 
-  it should "infer with fullAnnotateImage" taggedAs SlowTest in {
+  it should "infer with fullAnnotateImage" taggedAs (SlowTest, TensorFlow, PipelineInfrastructure, Vision) in {
     val pipeline = PretrainedPipeline("pipeline_image_classifier_vit_dogs")
     val imagesPath = "src/test/resources/image/"
 
@@ -51,7 +51,7 @@ class PretrainedPipelineTest extends AnyFlatSpec {
 
   }
 
-  it should " infer for audio input" taggedAs SlowTest in {
+  it should " infer for audio input" taggedAs (SlowTest, TensorFlow, PipelineInfrastructure, Audio) in {
     val pathToFileWithFloats = "src/test/resources/audio/csv/audio_floats.csv"
     val bufferedSource = scala.io.Source.fromFile(pathToFileWithFloats)
     val rawFloats = bufferedSource

@@ -27,6 +27,9 @@ class ClassifierDLTestSpec(unittest.TestCase):
         self.data = SparkSessionForTest.spark.read.option("header", "true") \
             .csv(path="file:///" + os.getcwd() + "/../src/test/resources/classifier/sentiment.csv")
 
+    @pytest.mark.tensorflow
+    @pytest.mark.classification
+    @pytest.mark.text
     def runTest(self):
         document_assembler = DocumentAssembler() \
             .setInputCol("text") \

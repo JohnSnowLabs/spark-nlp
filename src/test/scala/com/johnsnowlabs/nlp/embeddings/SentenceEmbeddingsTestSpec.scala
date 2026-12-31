@@ -22,7 +22,7 @@ import com.johnsnowlabs.nlp.annotators.{StopWordsCleaner, Tokenizer}
 import com.johnsnowlabs.nlp.base.DocumentAssembler
 import com.johnsnowlabs.nlp.util.io.ResourceHelper
 import com.johnsnowlabs.nlp.{AnnotatorBuilder, EmbeddingsFinisher, Finisher}
-import com.johnsnowlabs.tags.{FastTest, SlowTest}
+import com.johnsnowlabs.tags.{Embeddings, FastTest, ONNX, SlowTest, Text}
 import org.apache.spark.ml.Pipeline
 import org.apache.spark.sql.functions.size
 import org.scalatest.flatspec.AnyFlatSpec
@@ -92,7 +92,7 @@ class SentenceEmbeddingsTestSpec extends AnyFlatSpec {
   }
 
   // too large for Travis
-  "SentenceEmbeddings" should "correctly calculate sentence embeddings in BertEmbeddings" taggedAs SlowTest in {
+  "SentenceEmbeddings" should "correctly calculate sentence embeddings in BertEmbeddings" taggedAs (SlowTest, ONNX, Embeddings, Text) in {
 
     val smallCorpus = ResourceHelper.spark.read
       .option("header", "true")

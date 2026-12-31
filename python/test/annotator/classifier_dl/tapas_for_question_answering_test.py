@@ -37,6 +37,9 @@ class TapasForQuestionAnsweringTestSpec(unittest.TestCase):
             ["", ""]
         ]).toDF("table_json", "questions")
 
+    @pytest.mark.tensorflow
+    @pytest.mark.extraction
+    @pytest.mark.text
     def runTest(self):
         document_assembler = MultiDocumentAssembler() \
             .setInputCols("table_json", "questions") \

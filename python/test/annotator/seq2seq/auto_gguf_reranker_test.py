@@ -100,6 +100,9 @@ class AutoGGUFRerankerPretrainedTestSpec(unittest.TestCase):
             .repartition(1)
         )
 
+    @pytest.mark.llama_cpp
+    @pytest.mark.ranking
+    @pytest.mark.text
     def runTest(self):
         document_assembler = (
             DocumentAssembler().setInputCol("text").setOutputCol("document")
@@ -439,6 +442,9 @@ class AutoGGUFRerankerCloseTest(unittest.TestCase):
             DocumentAssembler().setInputCol("text").setOutputCol("document")
         )
 
+    @pytest.mark.llama_cpp
+    @pytest.mark.ranking
+    @pytest.mark.text
     def runTest(self):
         model = (
             AutoGGUFReranker.pretrained()

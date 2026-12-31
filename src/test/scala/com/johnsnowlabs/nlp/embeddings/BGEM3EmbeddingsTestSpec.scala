@@ -19,7 +19,7 @@ package com.johnsnowlabs.nlp.embeddings
 import com.johnsnowlabs.nlp.Annotation
 import com.johnsnowlabs.nlp.base.DocumentAssembler
 import com.johnsnowlabs.nlp.util.io.ResourceHelper
-import com.johnsnowlabs.tags.SlowTest
+import com.johnsnowlabs.tags.{Embeddings, ONNX, SlowTest, Text}
 import com.johnsnowlabs.util.{Benchmark, JsonParser}
 import org.apache.spark.ml.{Pipeline, PipelineModel}
 import org.apache.spark.sql.functions.{col, size}
@@ -50,7 +50,7 @@ class BGEM3EmbeddingsTestSpec extends AnyFlatSpec {
     }
   }
 
-  "BGE-M3 Embeddings" should "correctly embed multilingual sentences" taggedAs SlowTest in {
+  "BGE-M3 Embeddings" should "correctly embed multilingual sentences" taggedAs (SlowTest, ONNX, Embeddings, Text) in {
 
     import ResourceHelper.spark.implicits._
 
@@ -87,7 +87,7 @@ class BGEM3EmbeddingsTestSpec extends AnyFlatSpec {
     assert(sizesArray.forall(_ == 1024))
   }
 
-  it should "produce sparse lexical weights in the metadata when enabled" taggedAs SlowTest in {
+  it should "produce sparse lexical weights in the metadata when enabled" taggedAs (SlowTest, ONNX, Embeddings, Text) in {
 
     import ResourceHelper.spark.implicits._
 
@@ -120,7 +120,7 @@ class BGEM3EmbeddingsTestSpec extends AnyFlatSpec {
     assert(annotations.head.embeddings.length == 1024)
   }
 
-  it should "not compute sparse weights by default (dense only)" taggedAs SlowTest in {
+  it should "not compute sparse weights by default (dense only)" taggedAs (SlowTest, ONNX, Embeddings, Text) in {
 
     import ResourceHelper.spark.implicits._
 
@@ -151,7 +151,7 @@ class BGEM3EmbeddingsTestSpec extends AnyFlatSpec {
     assert(annotations.head.embeddings.length == 1024)
   }
 
-  it should "not misalign sparse weights across a mixed-length batch" taggedAs SlowTest in {
+  it should "not misalign sparse weights across a mixed-length batch" taggedAs (SlowTest, ONNX, Embeddings, Text) in {
 
     import ResourceHelper.spark.implicits._
 
@@ -187,7 +187,7 @@ class BGEM3EmbeddingsTestSpec extends AnyFlatSpec {
     assert(shortWeights.size < longWeights.size)
   }
 
-  it should "handle a mixed-language batch in a single call" taggedAs SlowTest in {
+  it should "handle a mixed-language batch in a single call" taggedAs (SlowTest, ONNX, Embeddings, Text) in {
 
     import ResourceHelper.spark.implicits._
 
@@ -214,7 +214,7 @@ class BGEM3EmbeddingsTestSpec extends AnyFlatSpec {
     assert(sizes.forall(_ == 1024))
   }
 
-  it should "handle batchSize=1 and a batch smaller than the configured batchSize" taggedAs SlowTest in {
+  it should "handle batchSize=1 and a batch smaller than the configured batchSize" taggedAs (SlowTest, ONNX, Embeddings, Text) in {
 
     import ResourceHelper.spark.implicits._
 
@@ -246,7 +246,7 @@ class BGEM3EmbeddingsTestSpec extends AnyFlatSpec {
     assert(fewSizes.forall(_ == 1024))
   }
 
-  it should "handle long documents close to the 8192 token ceiling" taggedAs SlowTest in {
+  it should "handle long documents close to the 8192 token ceiling" taggedAs (SlowTest, ONNX, Embeddings, Text) in {
 
     import ResourceHelper.spark.implicits._
 

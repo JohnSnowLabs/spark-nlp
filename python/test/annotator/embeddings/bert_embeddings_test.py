@@ -23,6 +23,7 @@ from test.util import SparkContextForTest
 
 
 @pytest.mark.slow
+@pytest.mark.onnx
 class BertEmbeddingsTestSpec(unittest.TestCase, HasMaxSentenceLengthTests):
 
     def setUp(self):
@@ -33,6 +34,8 @@ class BertEmbeddingsTestSpec(unittest.TestCase, HasMaxSentenceLengthTests):
             .setInputCols(["sentence", "token"]) \
             .setOutputCol("embeddings")
 
+    @pytest.mark.embeddings
+    @pytest.mark.text
     def test_run(self):
         document_assembler = DocumentAssembler() \
             .setInputCol("text") \
@@ -63,6 +66,9 @@ class BertEmbeddingsLoadSavedModelTestSpec(unittest.TestCase):
         self.data = SparkContextForTest.spark.read.option("header", "true") \
             .csv(path="file:///" + os.getcwd() + "/../src/test/resources/embeddings/sentence_embeddings.csv")
 
+    @pytest.mark.tensorflow
+    @pytest.mark.embeddings
+    @pytest.mark.text
     def runTest(self):
         document_assembler = DocumentAssembler() \
             .setInputCol("text") \

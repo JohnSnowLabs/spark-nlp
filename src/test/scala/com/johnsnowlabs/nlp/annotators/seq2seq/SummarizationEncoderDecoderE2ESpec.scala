@@ -16,7 +16,7 @@
 package com.johnsnowlabs.nlp.annotators.seq2seq
 
 import com.johnsnowlabs.nlp.annotators.sbd.pragmatic.SentenceDetector
-import com.johnsnowlabs.tags.SlowTest
+import com.johnsnowlabs.tags.{Generation, SlowTest, TensorFlow, Text}
 import org.apache.spark.ml.{Pipeline, PipelineModel}
 import org.scalatest.flatspec.AnyFlatSpec
 
@@ -25,7 +25,7 @@ import org.scalatest.flatspec.AnyFlatSpec
   */
 class SummarizationEncoderDecoderE2ESpec extends AnyFlatSpec with SummarizationE2EBase {
 
-  "Summarization encoder_decoder (e2e)" should "summarize real documents, chunking long ones" taggedAs SlowTest in {
+  "Summarization encoder_decoder (e2e)" should "summarize real documents, chunking long ones" taggedAs (SlowTest, TensorFlow, Generation, Text) in {
     val data = df(shortDoc, swiftDoc, wikiDoc)
     val fitted = fit(summarizer("encoder_decoder").setMaxSummaryLength(80), data)
 
@@ -80,7 +80,7 @@ class SummarizationEncoderDecoderE2ESpec extends AnyFlatSpec with SummarizationE
 
   // Gap #1 — the generative path explodes/regroups per DOCUMENT annotation and sorts them back
   // by index (the struct-with-map ordering path). Verify a multi-annotation row round-trips.
-  it should "align one summary per DOCUMENT annotation in a multi-annotation row" taggedAs SlowTest in {
+  it should "align one summary per DOCUMENT annotation in a multi-annotation row" taggedAs (SlowTest, TensorFlow, Generation, Text) in {
     val doc = documentAssembler
     val sentences = new SentenceDetector()
       .setInputCols("document")
@@ -96,7 +96,7 @@ class SummarizationEncoderDecoderE2ESpec extends AnyFlatSpec with SummarizationE
 
   // Gap #2 — force the hierarchical reduce to run several rounds: many small chunks whose
   // combined intermediate summaries still exceed the budget, recursing until they fit.
-  it should "summarize across multiple hierarchical reduce rounds" taggedAs SlowTest in {
+  it should "summarize across multiple hierarchical reduce rounds" taggedAs (SlowTest, TensorFlow, Generation, Text) in {
     val multiRoundDoc = ((shortDoc + " ") * 6).trim
     val summ = summarizer("encoder_decoder")
       .setMaxSummaryLength(40)
@@ -110,7 +110,7 @@ class SummarizationEncoderDecoderE2ESpec extends AnyFlatSpec with SummarizationE
   }
 
   // Gap #6 — empty / whitespace inputs must not crash and must still yield one row each.
-  it should "handle empty and whitespace inputs" taggedAs SlowTest in {
+  it should "handle empty and whitespace inputs" taggedAs (SlowTest, TensorFlow, Generation, Text) in {
     val data = df("", "   ", shortDoc)
     val fitted = fit(summarizer("encoder_decoder").setMaxSummaryLength(30), data)
     val anns = annotations(fitted.transform(data))
@@ -119,7 +119,7 @@ class SummarizationEncoderDecoderE2ESpec extends AnyFlatSpec with SummarizationE
   }
 
   // Gap #8 — a smaller maxSummaryLength must actually bound the generated output.
-  it should "let maxSummaryLength bound the output length" taggedAs SlowTest in {
+  it should "let maxSummaryLength bound the output length" taggedAs (SlowTest, TensorFlow, Generation, Text) in {
     val fitted = fit(summarizer("encoder_decoder").setMaxSummaryLength(120), df(shortDoc))
     val model = summarizationStage(fitted)
     model.setMaxSummaryLength(120)
@@ -132,7 +132,7 @@ class SummarizationEncoderDecoderE2ESpec extends AnyFlatSpec with SummarizationE
 
   // Gap #9 — regression guard for the coalesce(1) fix: many input partitions must not
   // reintroduce the BART concurrency shape crash.
-  it should "stay correct when the input is spread across many partitions" taggedAs SlowTest in {
+  it should "stay correct when the input is spread across many partitions" taggedAs (SlowTest, TensorFlow, Generation, Text) in {
     val data = df(swiftDoc).repartition(8)
     val fitted = fit(summarizer("encoder_decoder").setMaxSummaryLength(50), data)
     val ann = annotations(fitted.transform(data)).head
@@ -142,7 +142,7 @@ class SummarizationEncoderDecoderE2ESpec extends AnyFlatSpec with SummarizationE
 
   // Gap #10 — a genuinely empty input annotation array must yield an empty output array, while a
   // real document in the same batch is still summarized (empty in -> empty out).
-  it should "return an empty summary array for an empty input annotation array" taggedAs SlowTest in {
+  it should "return an empty summary array for an empty input annotation array" taggedAs (SlowTest, TensorFlow, Generation, Text) in {
     val model =
       summarizationStage(fit(summarizer("encoder_decoder").setMaxSummaryLength(30), df(shortDoc)))
     val data = documentsDF(Seq.empty[String], Seq(shortDoc)) // row 0 empty, row 1 one document
@@ -156,7 +156,7 @@ class SummarizationEncoderDecoderE2ESpec extends AnyFlatSpec with SummarizationE
 
   // Gap #11 — hierarchical chunking with a positive sentence overlap must run end-to-end and
   // still produce a summary (exercises packChunks overlap seeding in the generative path).
-  it should "chunk long documents with sentence overlap between chunks" taggedAs SlowTest in {
+  it should "chunk long documents with sentence overlap between chunks" taggedAs (SlowTest, TensorFlow, Generation, Text) in {
     val summ = summarizer("encoder_decoder")
       .setMaxSummaryLength(40)
       .setChunkSize(150)

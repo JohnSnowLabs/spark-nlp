@@ -19,7 +19,7 @@ package com.johnsnowlabs.nlp.annotators.cv
 import com.johnsnowlabs.nlp.base.LightPipeline
 import com.johnsnowlabs.nlp.util.io.ResourceHelper
 import com.johnsnowlabs.nlp.{Annotation, AssertAnnotations, ImageAssembler}
-import com.johnsnowlabs.tags.{FastTest, SlowTest}
+import com.johnsnowlabs.tags.{FastTest, Generation, Mixed, OpenVINO, SlowTest}
 import org.apache.spark.ml.Pipeline
 import org.apache.spark.sql.DataFrame
 import org.apache.spark.sql.functions.lit
@@ -29,7 +29,7 @@ class PaliGemmaForMultiModalTestSpec extends AnyFlatSpec {
 
   lazy val model = getPaliGemmaForMultiModalPipelineModel
 
-  "PaliGemmaForMultiModal" should "answer a question for a given image" taggedAs SlowTest in {
+  "PaliGemmaForMultiModal" should "answer a question for a given image" taggedAs (SlowTest, OpenVINO, Generation, Mixed) in {
 
     val testDF = getTestDF
     val result = model.transform(testDF)

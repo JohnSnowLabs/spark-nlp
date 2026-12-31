@@ -61,6 +61,9 @@ class SwinForImageClassificationTestSpec(SwinForImageClassificationTestSetUp, un
     def setUp(self):
         super().setUp()
 
+    @pytest.mark.tensorflow
+    @pytest.mark.classification
+    @pytest.mark.vision
     def runTest(self):
         result = self.model.transform(self.data).select("image.origin", "class.result").collect()
 

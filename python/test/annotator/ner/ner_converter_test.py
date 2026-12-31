@@ -10,6 +10,9 @@ from test.util import SparkSessionForTest
 @pytest.mark.slow
 class NerConverterTestSpec(unittest.TestCase):
 
+    @pytest.mark.tensorflow
+    @pytest.mark.extraction
+    @pytest.mark.text
     def runTest(self):
         documentAssembler = DocumentAssembler() \
             .setInputCol("text") \

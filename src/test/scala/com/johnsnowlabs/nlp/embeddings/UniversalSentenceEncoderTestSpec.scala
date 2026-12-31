@@ -21,7 +21,7 @@ import com.johnsnowlabs.nlp.annotator._
 import com.johnsnowlabs.nlp.base._
 import com.johnsnowlabs.nlp.training.CoNLL
 import com.johnsnowlabs.nlp.util.io.ResourceHelper
-import com.johnsnowlabs.tags.SlowTest
+import com.johnsnowlabs.tags.{Embeddings, SlowTest, TensorFlow, Text}
 import com.johnsnowlabs.util.Benchmark
 import org.apache.spark.ml.Pipeline
 import org.apache.spark.ml.feature.{
@@ -35,7 +35,7 @@ import org.scalatest.flatspec.AnyFlatSpec
 
 class UniversalSentenceEncoderTestSpec extends AnyFlatSpec {
 
-  "UniversalSentenceEncoder" should "correctly calculate sentence embeddings for a sentence" taggedAs SlowTest in {
+  "UniversalSentenceEncoder" should "correctly calculate sentence embeddings for a sentence" taggedAs (SlowTest, TensorFlow, Embeddings, Text) in {
 
     val smallCorpus = ResourceHelper.spark.read
       .option("header", "true")
@@ -65,7 +65,7 @@ class UniversalSentenceEncoderTestSpec extends AnyFlatSpec {
 
   }
 
-  "UniversalSentenceEncoder" should "integrate into Spark ML" taggedAs SlowTest in {
+  "UniversalSentenceEncoder" should "integrate into Spark ML" taggedAs (SlowTest, TensorFlow, Embeddings, Text) in {
 
     import ResourceHelper.spark.implicits._
 
@@ -135,7 +135,7 @@ class UniversalSentenceEncoderTestSpec extends AnyFlatSpec {
       .show()
   }
 
-  "UniversalSentenceEncoder" should "not fail on empty inputs" taggedAs SlowTest in {
+  "UniversalSentenceEncoder" should "not fail on empty inputs" taggedAs (SlowTest, TensorFlow, Embeddings, Text) in {
 
     val testData = ResourceHelper.spark
       .createDataFrame(
@@ -168,7 +168,7 @@ class UniversalSentenceEncoderTestSpec extends AnyFlatSpec {
 
   }
 
-  "UniversalSentenceEncoder" should "correctly calculate sentence embeddings for multi-lingual" taggedAs SlowTest in {
+  "UniversalSentenceEncoder" should "correctly calculate sentence embeddings for multi-lingual" taggedAs (SlowTest, TensorFlow, Embeddings, Text) in {
 
     val smallCorpus = ResourceHelper.spark.read
       .option("header", "true")
