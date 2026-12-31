@@ -17,7 +17,16 @@
 package com.johnsnowlabs.ml.ai
 
 import com.johnsnowlabs.nlp.AnnotatorType.{DOCUMENT, IMAGE, SENTENCE_EMBEDDINGS}
-import com.johnsnowlabs.tags.{Embeddings, ExternalServiceTest, FastTest, SlowTest, TensorFlow, Text}
+import com.johnsnowlabs.tags.{
+  Embeddings,
+  ExternalServiceTest,
+  FastTest,
+  Mixed,
+  OpenVINO,
+  SlowTest,
+  TensorFlow,
+  Text
+}
 import org.apache.spark.ml.Pipeline
 import org.apache.spark.sql.SparkSession
 import org.apache.spark.sql.types._
