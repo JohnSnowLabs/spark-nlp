@@ -21,7 +21,7 @@ moduleName := sparkArtifactBaseName
 
 organization := "com.johnsnowlabs.nlp"
 
-version := "7.0.2"
+version := "7.0.3"
 
 (ThisBuild / scalaVersion) := scalaVer
 

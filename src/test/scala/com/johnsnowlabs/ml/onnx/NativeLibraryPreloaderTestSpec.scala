@@ -120,7 +120,9 @@ class NativeLibraryPreloaderTestSpec extends AnyFlatSpec with BeforeAndAfterEach
   "packaged CUDA dependency manifest" should "match the ONNX Runtime 1.23.2 GPU provider order and active runtime version" taggedAs FastTest in {
     assert(NativeLibraryPreloader.packagedDependencies == requiredLibraries)
     assert(
-      NativeLibraryPreloader.packagedManifestVersion == OrtEnvironment.getEnvironment().getVersion)
+      NativeLibraryPreloader.packagedManifestVersion == OrtEnvironment
+        .getEnvironment()
+        .getVersion)
   }
 
   "runtime CUDA source discovery" should "discover target libraries without platform-specific leaf names" taggedAs FastTest in {
