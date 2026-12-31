@@ -238,7 +238,8 @@ class DocumentCharacterTextSplitterTest extends AnyFlatSpec {
   }
 
   it should "keep the position of repeated text" taggedAs FastTest in {
-    val note = "Patient name: Margaret Holloway. The pain is worse. Signed by Dr. Alan Whitcombe.\n"
+    val note =
+      "Patient name: Margaret Holloway. The pain is worse. Signed by Dr. Alan Whitcombe.\n"
     val regexPatterns = Array("\\s+|(?<=\\G.{40})")
 
     for {
