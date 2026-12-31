@@ -1,4 +1,23 @@
 =======
+7.0.3
+=======
+---------------------------
+Enhancements & Bug Fixes
+---------------------------
+Spark 3.x and 4.x Lane
+
+* [SPARKNLP-1476] Optimize ZeroShot GLiNER ONNX runtime safety and upgrade ORT to 1.23.2 #14940
+* [SPARKNLP-1473] Remediate Spark 3 dependency security vulnerabilities #14943
+* [SPARKNLP-1471] Set default pretrained download progress to bar #14931
+* [SPARKNLP-1476] Expose package-private hasSession check on OnnxWrapper #14949
+* [SPARKNLP-1473] Pin commons-lang3 3.22.0, commons-codec 1.23.0, and conscrypt 2.10.0 for Spark 3 RC2 #14952
+* [SPARKNLP-1489] Upgrade google-cloud-storage to 2.82.0 with GCPGateway TLS fallback (Spark 3) #14954
+* [SPARKNLP-1489] Update GCP cache_folder setup notebook for shaded GCS connector #14960
+* Fix wrong chunk positions for repeated text in document splitters #14957
+* [SPARKNLP-1488] Exclude unused Lombok from liblevenshtein on Spark 3 #14962
+
+
+=======
 7.0.2
 =======
 ---------------------------

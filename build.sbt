@@ -6,7 +6,7 @@ name := getPackageName(is_silicon, is_gpu, is_aarch64)
 
 organization := "com.johnsnowlabs.nlp"
 
-version := "7.0.2"
+version := "7.0.3"
 
 (ThisBuild / scalaVersion) := scalaVer
 
