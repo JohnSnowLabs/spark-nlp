@@ -58,6 +58,8 @@ class TaxonomySelectionSpec extends AnyFunSuite {
     assume(SparkSession.getDefaultSession.isEmpty, "Spark was already started in this JVM")
     new com.johnsnowlabs.ml.ai.VectorDBConnectorTest
     assert(SparkSession.getDefaultSession.isEmpty)
+  }
+
   test("building the llama.cpp suites starts no Spark session") {
     assume(SparkSession.getDefaultSession.isEmpty, "Spark was already started in this JVM")
     new com.johnsnowlabs.nlp.annotators.seq2seq.DocumentTranslatorTestSpec

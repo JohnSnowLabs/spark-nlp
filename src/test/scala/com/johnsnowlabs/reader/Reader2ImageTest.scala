@@ -18,8 +18,16 @@ package com.johnsnowlabs.reader
 import com.johnsnowlabs.nlp.annotators.SparkSessionTest
 import com.johnsnowlabs.nlp.annotators.cv.{Qwen2VLTransformer, SmolVLMTransformer}
 import com.johnsnowlabs.nlp.annotators.seq2seq.AutoGGUFVisionModel
-import com.johnsnowlabs.nlp.{AnnotationImage, AnnotatorType, AssertAnnotations}
-import com.johnsnowlabs.tags.{FastTest, Ingestion, Mixed, OpenVINO, ResourceIntensiveTest, SlowTest}
+import com.johnsnowlabs.nlp.{Annotation, AnnotationImage, AnnotatorType, AssertAnnotations}
+import com.johnsnowlabs.tags.{
+  FastTest,
+  Ingestion,
+  LlamaCpp,
+  Mixed,
+  OpenVINO,
+  ResourceIntensiveTest,
+  SlowTest
+}
 import org.apache.spark.ml.Pipeline
 import org.apache.spark.sql.functions.{col, explode}
 import org.scalatest.flatspec.AnyFlatSpec
