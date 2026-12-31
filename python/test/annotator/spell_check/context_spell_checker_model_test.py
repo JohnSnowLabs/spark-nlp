@@ -30,6 +30,9 @@ class ContextSpellCheckerModelTestSpec(unittest.TestCase):
         self.train_data = SparkContextForTest.spark.read.text(text_file)
         self.train_data = self.train_data.withColumnRenamed("value", "text")
 
+    @pytest.mark.tensorflow
+    @pytest.mark.text_processing
+    @pytest.mark.text
     def runTest(self):
         document_assembler = DocumentAssembler() \
             .setInputCol("text") \
