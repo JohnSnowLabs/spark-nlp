@@ -359,8 +359,11 @@ private[johnsnowlabs] class RoBerta(
           val tokensWithEmbeddings =
             sentence._1.tokens.zip(tokenEmbeddings).flatMap { case (token, tokenEmbedding) =>
               val tokenWithEmbeddings = TokenPieceEmbeddings(token, tokenEmbedding)
+              // only a token's first piece: byte-level BPE offsets drift on multi-byte characters,
+              // so a later piece can start where the next token starts
               val originalTokensWithEmbeddings = originalIndexedTokens.indexedTokens
-                .find(p => p.begin == tokenWithEmbeddings.begin)
+                .find(p =>
+                  tokenWithEmbeddings.isWordStart && p.begin == tokenWithEmbeddings.begin)
                 .map { token =>
                   val originalTokenWithEmbedding = TokenPieceEmbeddings(
                     TokenPiece(

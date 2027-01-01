@@ -477,6 +477,24 @@ class ContextSpellCheckerTestSpec extends AnyFlatSpec {
     assert(date.separate("10/25/1982").equals(date.label))
   }
 
+  "a Spell Checker" should "return its annotations in sentence order" taggedAs FastTest in {
+    // stands in for the language model: every token is its own correction
+    val checker = new ContextSpellCheckerModel {
+      override def computeMask(annotations: Seq[Annotation]): Array[Boolean] =
+        annotations.map(_ => false).toArray
+      override def computeTrellis(annotations: Seq[Annotation], mask: Seq[Boolean]) =
+        annotations.map(token => Array((token.result, 0.0, token.result))).toArray
+      override def decodeViterbi(trellis: Array[Array[(String, Double, String)]]) =
+        (trellis.map(_.head._1), 0.0)
+    }
+    val words = (0 until 12).map(i => s"word$i")
+    val tokens = words.zipWithIndex.map { case (word, i) =>
+      Annotation("token", 10 * i, 10 * i + word.length - 1, word, Map("sentence" -> i.toString))
+    }
+
+    assert(checker.annotate(tokens).map(_.result) == words)
+  }
+
   "suffixes and prefixes" should "recognized and handled properly" taggedAs FastTest in {
     val suffixedToken = SuffixedToken(Array(")", ","))
     val prefixedToken = PrefixedToken(Array("("))

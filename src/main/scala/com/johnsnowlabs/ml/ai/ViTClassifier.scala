@@ -43,7 +43,9 @@ private[johnsnowlabs] object ViTClassifier {
   def topScoresMetadata(
       scores: Array[Float],
       tags: Map[String, BigInt]): Array[(String, String)] = {
-    val indexToLabel = tags.map { case (label, idx) => idx.toInt -> label }
+    // some models hold their indexes as strings (see ViTForImageClassification.loadSavedModel)
+    val indexToLabel =
+      tags.asInstanceOf[Map[String, Any]].map { case (label, idx) => idx.toString.toInt -> label }
     scores.zipWithIndex
       .sortBy { case (score, _) => -score }
       .take(10)
