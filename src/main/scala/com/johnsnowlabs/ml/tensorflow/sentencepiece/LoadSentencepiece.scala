@@ -107,7 +107,7 @@ private[johnsnowlabs] object LoadSentencepiece {
       LoadSentencepiece.loadedToTensorflow = true
 
       val path = sentencepiecePaths.get
-      val uri = new java.net.URI(path.replaceAllLiterally("\\", "/"))
+      val uri = ResourceHelper.hadoopUriFromPath(path)
       val inputStream = ResourceHelper.getResourceStream(uri.toString)
 
       // 1. Create tmp folder

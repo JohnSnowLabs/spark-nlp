@@ -529,7 +529,7 @@ class LightPipeline(
 
   def fullAnnotateImageJava(
       pathToImage: String): java.util.Map[String, java.util.List[IAnnotation]] = {
-    fullAnnotateImage(pathToImage).mapValues(_.asJava).asJava
+    fullAnnotateImage(pathToImage).mapValues(_.map(castToJavaAnnotation).asJava).asJava
   }
 
   def fullAnnotateImageJava(
@@ -539,7 +539,7 @@ class LightPipeline(
     if (texts.isEmpty) {
       pathToImages.asScala.par
         .map { imageFilePath =>
-          fullAnnotateInternal(imageFilePath).mapValues(_.asJava).asJava
+          fullAnnotateInternal(imageFilePath).mapValues(_.map(castToJavaAnnotation).asJava).asJava
         }
         .toList
         .asJava
@@ -553,7 +553,9 @@ class LightPipeline(
 
       imageTextPairs
         .map { case (imageFilePath, text) =>
-          fullAnnotateImage(imageFilePath, text).mapValues(_.asJava).asJava
+          fullAnnotateImage(imageFilePath, text)
+            .mapValues(_.map(castToJavaAnnotation).asJava)
+            .asJava
         }
         .toList
         .asJava
@@ -562,14 +564,14 @@ class LightPipeline(
 
   def fullAnnotateSingleAudioJava(
       audio: java.util.ArrayList[Double]): java.util.Map[String, java.util.List[IAnnotation]] = {
-    fullAnnotate(audio.asScala.toArray).mapValues(_.asJava).asJava
+    fullAnnotate(audio.asScala.toArray).mapValues(_.map(castToJavaAnnotation).asJava).asJava
   }
 
   def fullAnnotateAudiosJava(audios: java.util.ArrayList[java.util.ArrayList[Double]])
       : java.util.List[java.util.Map[String, java.util.List[IAnnotation]]] = {
     audios.asScala.par
       .map { audio =>
-        fullAnnotate(audio.asScala.toArray).mapValues(_.asJava).asJava
+        fullAnnotate(audio.asScala.toArray).mapValues(_.map(castToJavaAnnotation).asJava).asJava
       }
       .toList
       .asJava

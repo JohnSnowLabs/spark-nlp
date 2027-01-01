@@ -88,7 +88,7 @@ object NerDLModelPythonReader {
       useBundle: Boolean = false,
       tags: Array[String] = Array.empty[String]): NerDLModel = {
 
-    val uri = new java.net.URI(folder.replaceAllLiterally("\\", "/"))
+    val uri = com.johnsnowlabs.nlp.util.io.ResourceHelper.hadoopUriFromPath(folder)
     val fs = FileSystem.get(uri, spark.sparkContext.hadoopConfiguration)
 
     val tmpFolder = Files

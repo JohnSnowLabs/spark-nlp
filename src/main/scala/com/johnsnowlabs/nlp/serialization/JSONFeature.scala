@@ -23,7 +23,6 @@ import org.apache.spark.sql.SparkSession
 import org.json4s.JValue
 import org.json4s.native.JsonMethods.parse
 
-import java.net.URI
 import scala.reflect.ClassTag
 
 trait JSONFeature {
@@ -77,7 +76,7 @@ trait JSONFeature {
       spark: SparkSession,
       path: String,
       field: String): (FileSystem, Path) = {
-    val uri = new URI(ResourceHelper.resolvePath(path))
+    val uri = ResourceHelper.hadoopUriFromPath(ResourceHelper.resolvePath(path))
     val fs: FileSystem = FileSystem.get(uri, spark.sparkContext.hadoopConfiguration)
     val dataPath = fieldPath(path, field)
     (fs, dataPath)

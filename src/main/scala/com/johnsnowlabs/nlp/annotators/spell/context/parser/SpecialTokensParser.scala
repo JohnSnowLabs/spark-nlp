@@ -60,7 +60,7 @@ class TransducerSeqFeature(model: HasFeatures, override val name: String)
       path: String,
       field: String): Option[Seq[SpecialClassParser]] = {
 
-    val uri = new java.net.URI(path.replaceAllLiterally("\\", "/"))
+    val uri = com.johnsnowlabs.nlp.util.io.ResourceHelper.hadoopUriFromPath(path)
     val fs: FileSystem = FileSystem.get(uri, spark.sparkContext.hadoopConfiguration)
     val dataPath = getFieldPath(path, field)
 
@@ -106,7 +106,7 @@ class TransducerSeqFeature(model: HasFeatures, override val name: String)
       spark: SparkSession,
       path: String,
       field: String): Option[Seq[SpecialClassParser]] = {
-    val uri = new java.net.URI(path.replaceAllLiterally("\\", "/"))
+    val uri = com.johnsnowlabs.nlp.util.io.ResourceHelper.hadoopUriFromPath(path)
     val fs: FileSystem = FileSystem.get(uri, spark.sparkContext.hadoopConfiguration)
     val dataPath = getFieldPath(path, field)
 

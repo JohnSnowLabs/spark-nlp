@@ -16,6 +16,7 @@
 
 package com.johnsnowlabs.ml.onnx
 
+import com.johnsnowlabs.nlp.util.io.ResourceHelper
 import org.apache.commons.io.FileUtils
 import org.apache.hadoop.fs.{FileSystem, Path}
 import org.apache.spark.sql.SparkSession
@@ -32,7 +33,7 @@ trait WriteOnnxModel {
       onnxWrappersWithNames: Seq[(OnnxWrapper, String)],
       suffix: String): Unit = {
 
-    val uri = new java.net.URI(path.replaceAllLiterally("\\", "/"))
+    val uri = ResourceHelper.hadoopUriFromPath(path)
     val fileSystem = FileSystem.get(uri, spark.sparkContext.hadoopConfiguration)
 
     // 1. Create tmp folder
@@ -141,7 +142,7 @@ trait ReadOnnxModel {
   }
 
   private def getFileSystem(path: String, sparkSession: SparkSession): FileSystem = {
-    val uri = new java.net.URI(path.replaceAllLiterally("\\", "/"))
+    val uri = ResourceHelper.hadoopUriFromPath(path)
     val fileSystem = FileSystem.get(uri, sparkSession.sparkContext.hadoopConfiguration)
     fileSystem
   }

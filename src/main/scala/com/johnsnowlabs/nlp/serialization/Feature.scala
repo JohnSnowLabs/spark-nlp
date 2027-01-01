@@ -234,7 +234,7 @@ class StructFeature[TValue: ClassTag](model: HasFeatures, override val name: Str
       spark: SparkSession,
       path: String,
       field: String): Option[TValue] = {
-    val uri = new java.net.URI(path.replace("\\", "/"))
+    val uri = ResourceHelper.hadoopUriFromPath(path)
     val fs: FileSystem = FileSystem.get(uri, spark.sparkContext.hadoopConfiguration)
     val dataPath = getFieldPath(path, field)
     if (fs.exists(dataPath)) {
@@ -257,7 +257,7 @@ class StructFeature[TValue: ClassTag](model: HasFeatures, override val name: Str
       spark: SparkSession,
       path: String,
       field: String): Option[TValue] = {
-    val uri = new java.net.URI(path.replace("\\", "/"))
+    val uri = ResourceHelper.hadoopUriFromPath(path)
     val fs: FileSystem = FileSystem.get(uri, spark.sparkContext.hadoopConfiguration)
     val dataPath = getFieldPath(path, field)
     if (fs.exists(dataPath)) {
@@ -288,7 +288,7 @@ class MapFeature[TKey: ClassTag, TValue: ClassTag](model: HasFeatures, override 
       spark: SparkSession,
       path: String,
       field: String): Option[Map[TKey, TValue]] = {
-    val uri = new java.net.URI(path.replace("\\", "/"))
+    val uri = ResourceHelper.hadoopUriFromPath(path)
     val fs: FileSystem = FileSystem.get(uri, spark.sparkContext.hadoopConfiguration)
     val dataPath = getFieldPath(path, field)
     if (fs.exists(dataPath)) {
@@ -312,7 +312,7 @@ class MapFeature[TKey: ClassTag, TValue: ClassTag](model: HasFeatures, override 
       spark: SparkSession,
       path: String,
       field: String): Option[Map[TKey, TValue]] = {
-    val uri = new java.net.URI(path.replace("\\", "/"))
+    val uri = ResourceHelper.hadoopUriFromPath(path)
     val fs: FileSystem = FileSystem.get(uri, spark.sparkContext.hadoopConfiguration)
     val dataPath = getFieldPath(path, field)
     if (fs.exists(dataPath)) {
@@ -342,7 +342,7 @@ class ArrayFeature[TValue: ClassTag](model: HasFeatures, override val name: Stri
       spark: SparkSession,
       path: String,
       field: String): Option[Array[TValue]] = {
-    val uri = new java.net.URI(path.replace("\\", "/"))
+    val uri = ResourceHelper.hadoopUriFromPath(path)
     val fs: FileSystem = FileSystem.get(uri, spark.sparkContext.hadoopConfiguration)
     val dataPath = getFieldPath(path, field)
     if (fs.exists(dataPath)) {
@@ -365,7 +365,7 @@ class ArrayFeature[TValue: ClassTag](model: HasFeatures, override val name: Stri
       spark: SparkSession,
       path: String,
       field: String): Option[Array[TValue]] = {
-    val uri = new java.net.URI(path.replace("\\", "/"))
+    val uri = ResourceHelper.hadoopUriFromPath(path)
     val fs: FileSystem = FileSystem.get(uri, spark.sparkContext.hadoopConfiguration)
     val dataPath = getFieldPath(path, field)
     if (fs.exists(dataPath)) {
@@ -395,7 +395,7 @@ class SetFeature[TValue: ClassTag](model: HasFeatures, override val name: String
       spark: SparkSession,
       path: String,
       field: String): Option[Set[TValue]] = {
-    val uri = new java.net.URI(path.replace("\\", "/"))
+    val uri = ResourceHelper.hadoopUriFromPath(path)
     val fs: FileSystem = FileSystem.get(uri, spark.sparkContext.hadoopConfiguration)
     val dataPath = getFieldPath(path, field)
     if (fs.exists(dataPath)) {
@@ -418,7 +418,7 @@ class SetFeature[TValue: ClassTag](model: HasFeatures, override val name: String
       spark: SparkSession,
       path: String,
       field: String): Option[Set[TValue]] = {
-    val uri = new java.net.URI(path.replace("\\", "/"))
+    val uri = ResourceHelper.hadoopUriFromPath(path)
     val fs: FileSystem = FileSystem.get(uri, spark.sparkContext.hadoopConfiguration)
     val dataPath = getFieldPath(path, field)
     if (fs.exists(dataPath)) {
@@ -448,7 +448,7 @@ class TransducerFeature(model: HasFeatures, override val name: String)
       path: String,
       field: String): Option[VocabParser] = {
     val serializer = new PlainTextSerializer
-    val uri = new java.net.URI(path.replace("\\", "/"))
+    val uri = ResourceHelper.hadoopUriFromPath(path)
     val fs: FileSystem = FileSystem.get(uri, spark.sparkContext.hadoopConfiguration)
     val dataPath = getFieldPath(path, field)
     if (fs.exists(dataPath)) {
@@ -474,7 +474,7 @@ class TransducerFeature(model: HasFeatures, override val name: String)
       path: String,
       field: String): Option[VocabParser] = {
     implicit val encoder: Encoder[VocabParser] = Encoders.kryo[VocabParser]
-    val uri = new java.net.URI(path.replace("\\", "/"))
+    val uri = ResourceHelper.hadoopUriFromPath(path)
     val fs: FileSystem = FileSystem.get(uri, spark.sparkContext.hadoopConfiguration)
     val dataPath = getFieldPath(path, field)
     if (fs.exists(dataPath)) {

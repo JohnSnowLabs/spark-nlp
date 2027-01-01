@@ -37,7 +37,7 @@ trait WriteTensorflowModel {
       filename: String,
       configProtoBytes: Option[Array[Byte]] = None): Unit = {
 
-    val uri = new java.net.URI(path.replaceAllLiterally("\\", "/"))
+    val uri = com.johnsnowlabs.nlp.util.io.ResourceHelper.hadoopUriFromPath(path)
     val fs = FileSystem.get(uri, spark.sparkContext.hadoopConfiguration)
 
     // 1. Create tmp folder
@@ -67,7 +67,7 @@ trait WriteTensorflowModel {
       configProtoBytes: Option[Array[Byte]] = None,
       savedSignatures: Option[Map[String, String]] = None): Unit = {
 
-    val uri = new java.net.URI(path.replaceAllLiterally("\\", "/"))
+    val uri = com.johnsnowlabs.nlp.util.io.ResourceHelper.hadoopUriFromPath(path)
     val fs = FileSystem.get(uri, spark.sparkContext.hadoopConfiguration)
 
     // 1. Create tmp folder
@@ -94,7 +94,7 @@ trait WriteTensorflowModel {
       spark: SparkSession,
       suffix: String = "_use"): Unit = {
 
-    val uri = new java.net.URI(path.replaceAllLiterally("\\", "/"))
+    val uri = com.johnsnowlabs.nlp.util.io.ResourceHelper.hadoopUriFromPath(path)
     val fs = FileSystem.get(uri, spark.sparkContext.hadoopConfiguration)
 
     // 1. Create tmp folder
@@ -132,7 +132,7 @@ trait ReadTensorflowModel {
 
     LoadsContrib.loadContribToCluster(spark)
 
-    val uri = new java.net.URI(path.replaceAllLiterally("\\", "/"))
+    val uri = com.johnsnowlabs.nlp.util.io.ResourceHelper.hadoopUriFromPath(path)
     val fs = FileSystem.get(uri, spark.sparkContext.hadoopConfiguration)
 
     // 1. Create tmp directory
@@ -173,7 +173,7 @@ trait ReadTensorflowModel {
       LoadSentencepiece.loadSPToCluster(spark)
     }
 
-    val uri = new java.net.URI(path.replaceAllLiterally("\\", "/"))
+    val uri = com.johnsnowlabs.nlp.util.io.ResourceHelper.hadoopUriFromPath(path)
     val fs = FileSystem.get(uri, spark.sparkContext.hadoopConfiguration)
 
     // 1. Create tmp directory
@@ -210,7 +210,7 @@ trait ReadTensorflowModel {
 
     LoadsContrib.loadContribToCluster(spark)
 
-    val uri = new java.net.URI(path.replaceAllLiterally("\\", "/"))
+    val uri = com.johnsnowlabs.nlp.util.io.ResourceHelper.hadoopUriFromPath(path)
     val fs = FileSystem.get(uri, spark.sparkContext.hadoopConfiguration)
 
     // 1. Create tmp directory
@@ -243,7 +243,7 @@ trait ReadTensorflowModel {
       useBundle: Boolean = false,
       tags: Array[String] = Array.empty): TensorflowWrapper = {
 
-    val uri = new java.net.URI(path.replaceAllLiterally("\\", "/"))
+    val uri = com.johnsnowlabs.nlp.util.io.ResourceHelper.hadoopUriFromPath(path)
     val fs = FileSystem.get(uri, spark.sparkContext.hadoopConfiguration)
 
     // 1. Create tmp directory

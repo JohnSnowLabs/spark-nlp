@@ -86,7 +86,8 @@ trait HasStorage extends HasStorageRef with HasStorageOptions with HasCaseSensit
     if (resource.isDefined && new Path(resource.get.path)
         .getFileSystem(spark.hadoopConfiguration)
         .getScheme != "file") {
-      val uri = new java.net.URI(storageSourcePath.get.replaceAllLiterally("\\", "/"))
+      val uri =
+        com.johnsnowlabs.nlp.util.io.ResourceHelper.hadoopUriFromPath(storageSourcePath.get)
       val fs = FileSystem.get(uri, spark.hadoopConfiguration)
 
       /** ToDo: What if the file is too large to copy to local? Index directly from hadoop? */
@@ -130,8 +131,9 @@ trait HasStorage extends HasStorageRef with HasStorageOptions with HasCaseSensit
 
     tmpLocalDestinations.zip(locators).foreach { case (tmpLocalDestination, locator) =>
       /** tmpFiles indexed must be explicitly set to be local files */
-      val uri =
-        "file://" + new java.net.URI(tmpLocalDestination.replaceAllLiterally("\\", "/")).getPath
+      val uri = "file://" + com.johnsnowlabs.nlp.util.io.ResourceHelper
+        .hadoopUriFromPath(tmpLocalDestination)
+        .getPath
       StorageHelper.sendToCluster(
         new Path(uri),
         locator.clusterFilePath,
@@ -145,7 +147,7 @@ trait HasStorage extends HasStorageRef with HasStorageOptions with HasCaseSensit
   }
 
   private def importIfS3(path: String, spark: SparkContext): Path = {
-    val uri = new java.net.URI(path.replaceAllLiterally("\\", "/"))
+    val uri = com.johnsnowlabs.nlp.util.io.ResourceHelper.hadoopUriFromPath(path)
     var src = new Path(path)
     // if the path contains s3a download to local cache if not present
     if (uri.getScheme != null) {
