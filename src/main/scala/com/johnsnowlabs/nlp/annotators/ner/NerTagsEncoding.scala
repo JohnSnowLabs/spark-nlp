@@ -42,9 +42,22 @@ object NerTagsEncoding {
       format: String = "IOB2"): Seq[NamedEntity] = {
 
     val noChunk = "O"
-    var beginningTagChunk = "B-"
-    if (format != "IOB2") {
-      beginningTagChunk = "I-"
+    val beginningPrefix = "B-"
+    val insidePrefix = "I-"
+
+    // Both IOB and IOB2 share one state machine: `B-` always opens a fresh entity,
+    // `I-` continues the open entity only when its type matches (otherwise it closes
+    // the current one and opens a new entity), and `O` closes the current entity.
+    // `format` is kept in the signature for API compatibility.
+    def tagEntityType(tag: String): String =
+      if (nerHasNoSchema) tag else tag.substring(2)
+
+    def shouldFlushEntity(tag: String, openEntity: String): Boolean = {
+      if (tag == noChunk) true
+      else if (nerHasNoSchema) false
+      else if (tag.startsWith(beginningPrefix)) true
+      else if (tag.startsWith(insidePrefix)) tagEntityType(tag) != openEntity
+      else false
     }
 
     val result = ArrayBuffer[NamedEntity]()
@@ -102,7 +115,7 @@ object NerTagsEncoding {
 
     for (i <- 0 until words) {
       val tag = sentence.tags(i)
-      if (lastTag.isDefined && (tag.startsWith(beginningTagChunk) || tag == noChunk)) {
+      if (lastTag.isDefined && shouldFlushEntity(tag, lastTag.get)) {
         flushEntity(lastTagStart, i - 1)
       }
 
