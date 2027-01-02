@@ -71,7 +71,7 @@ private[johnsnowlabs] class MPNet(
     */
   private def getSentenceEmbedding(batch: Seq[Array[Int]]): Array[Array[Float]] = {
     val maxSentenceLength = batch.map(pieceIds => pieceIds.length).max
-    val paddedBatch = batch.map(arr => padArrayWithZeros(arr, maxSentenceLength))
+    val paddedBatch = batch.map(arr => padArray(arr, maxSentenceLength))
     val embeddings = detectedEngine match {
       case ONNX.name =>
         getSentenceEmbeddingFromOnnx(paddedBatch)
@@ -84,11 +84,11 @@ private[johnsnowlabs] class MPNet(
     embeddings
   }
 
-  private def padArrayWithZeros(arr: Array[Int], maxLength: Int): Array[Int] = {
+  private def padArray(arr: Array[Int], maxLength: Int): Array[Int] = {
     if (arr.length >= maxLength) {
       arr
     } else {
-      arr ++ Array.fill(maxLength - arr.length)(0)
+      arr ++ Array.fill(maxLength - arr.length)(paddingTokenId)
     }
   }
 
