@@ -184,6 +184,18 @@ class LinAlgTest extends AnyFlatSpec with Matchers {
     assert(pooled(1) sameElements Array(3.0f, 3.0f))
   }
 
+  "avgPooling" should "pool each sequence of a batch with its own attention mask" in {
+    val embeddings: Array[Array[Array[Float]]] =
+      Array(
+        Array(Array(1.0f, 1.0f), Array(2.0f, 2.0f), Array(3.0f, 3.0f)),
+        Array(Array(4.0f, 4.0f), Array(6.0f, 6.0f), Array(-9.0f, -9.0f)))
+    val attentionMask = Array(Array(1L, 1L, 1L), Array(1L, 1L, 0L))
+    val pooled =
+      LinAlg.avgPooling(embeddings.flatten.flatten, attentionMask, Array(2L, 3L, 2L))
+
+    assert(denseMatrixToArray(pooled) === Array(Array(2f, 2f), Array(5f, 5f)))
+  }
+
   "clsAvgPooling" should "correctly pool tokens" in {
     val embeddings: Array[Array[Array[Float]]] =
       Array(

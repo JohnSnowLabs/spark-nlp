@@ -53,6 +53,7 @@ from sparknlp.annotator.document_token_splitter import *
 from sparknlp.annotator.vector_db import *
 from sparknlp.annotator.similarity.bm25 import *
 from sparknlp.annotator.similarity.pairwise_vector_similarity import *
+from sparknlp.annotator.topic import *
 
 if sys.version_info[0] == 2:
     raise ImportError(
